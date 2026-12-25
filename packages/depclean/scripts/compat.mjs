@@ -67,11 +67,13 @@ async function knipCases() {
     const started = parse(readFileSync(runs, 'utf8'));
     const usesBinary = new Set(started.filter((test) => test.runs).map(key));
     const isOutside = new Set(started.filter((test) => test.outside.length).map(key));
+    const isInternal = new Set(started.filter((test) => test.replaces).map(key));
     return parse(stdout).map((test) => {
       const [file, name] = key(test).split('\n', 2);
       let status = test.passed ? 'passed' : 'failed';
       if (!test.passed && isOutside.has(key(test))) status = 'outside';
       if (test.passed && !usesBinary.has(key(test))) status = 'internal';
+      if (isInternal.has(key(test))) status = 'internal';
       if (test.skipped) status = 'skipped';
       return { file, name, status };
     });
@@ -135,9 +137,9 @@ The unmodified test cases of depcheck and Knip, run against the \`depclean\` bin
 ${summary}
 
 - ✅ passed
-- ❌ failed. For Knip this is mostly because the case needs one of its plugins that depclean doesn't have yet.
+- ❌ failed. For Knip this is mostly because the case needs something about a tool that depclean doesn't know yet.
 - 🚫 out of scope: depclean does what Knip does with its default configuration, or with \`--production\`. The case fails, and needs another option of Knip, such as \`--fix\`, \`--trace\` or \`--workspace\`, or its fixture has files in a language for components, such as Vue or Svelte. The lists are in \`packages/depclean/scripts/knip/scope.mjs\`. It doesn't count towards the pass rate.
-- ➖ not applicable: the case is skipped upstream, or passes without starting depclean because it only tests Knip's own functions. It doesn't count towards the pass rate.
+- ➖ not applicable: the case is skipped upstream, or only tests Knip's own functions: it passes without starting depclean, or it replaces a method of a class in Knip's source. It doesn't count towards the pass rate.
 
 ## depcheck
 
