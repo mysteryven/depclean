@@ -20,6 +20,8 @@ pub struct TsConfig {
     pub source_maps: Vec<SourceMap>,
     /// Aliases, with absolute targets.
     pub paths: Vec<(String, Vec<String>)>,
+    /// Directories that count as one.
+    pub root_dirs: Vec<String>,
     pub files: Vec<String>,
     pub include: Vec<String>,
     pub exclude: Vec<String>,
@@ -99,6 +101,7 @@ pub fn read(dir: &str) -> Option<TsConfig> {
     Some(TsConfig {
         source_maps: maps,
         paths,
+        root_dirs: options.root_dirs.unwrap_or_default(),
         files: options.files.unwrap_or_default(),
         include,
         exclude,
@@ -111,6 +114,7 @@ struct Options {
     root_dir: Option<String>,
     base_url: Option<String>,
     paths: Vec<(String, Vec<String>)>,
+    root_dirs: Option<Vec<String>>,
     references: Vec<String>,
     files: Option<Vec<String>>,
     /// Absolute patterns.
@@ -133,6 +137,7 @@ impl Options {
                 options.out_dir = base.out_dir.or(options.out_dir);
                 options.root_dir = base.root_dir.or(options.root_dir);
                 options.base_url = base.base_url.or(options.base_url);
+                options.root_dirs = base.root_dirs.or(options.root_dirs);
                 options.files = base.files.or(options.files);
                 options.include = base.include.or(options.include);
                 options.exclude = base.exclude.or(options.exclude);
@@ -155,6 +160,11 @@ impl Options {
         if let Some(Value::Object(paths)) = compiler.get("paths") {
             let base = options.base_url.clone().unwrap_or_else(|| dir.to_string());
             options.paths = resolve_paths(paths, &base);
+        }
+        if let Some(dirs) = strings(compiler.get("rootDirs")) {
+            let dirs = dirs.into_iter();
+            let dirs = dirs.map(|path| join(dir, &path.replace("${configDir}", ".")));
+            options.root_dirs = Some(dirs.collect());
         }
         let to_absolute = |key: &str| -> Option<Vec<String>> {
             let paths = strings(config.get(key))?.into_iter();

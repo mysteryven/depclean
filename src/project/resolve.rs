@@ -22,6 +22,7 @@ pub struct Scope {
     pub exports: Value,
     pub imports: Value,
     pub paths: Vec<(String, Vec<String>)>,
+    pub root_dirs: Vec<String>,
     pub source_maps: Vec<SourceMap>,
 }
 
@@ -125,6 +126,7 @@ impl Resolver {
         let found = self
             .locate(specifier, file)
             .or_else(|| self.find_alias(specifier, file))
+            .or_else(|| self.find_in_root_dirs(specifier, file))
             .map(|path| match self.is_compiled(&path) {
                 true => path,
                 false => self.source_of(&path).unwrap_or(path),
@@ -203,6 +205,19 @@ impl Resolver {
                 targets.find_map(|target| self.locate(&target.replacen('*', rest, 1), file))
             })
         })
+    }
+
+    /// Generated types can be in a directory that TypeScript merges with the code.
+    fn find_in_root_dirs(&self, specifier: &str, file: &str) -> Option<String> {
+        let dirs = &self
+            .scope(file)
+            .filter(|_| specifier.starts_with('.'))?
+            .root_dirs;
+        let path = join(dirname(file), specifier);
+        let around = dirs.iter().filter_map(|dir| relative(dir, &path));
+        let path = around.min_by_key(|path| path.len())?;
+        dirs.iter()
+            .find_map(|dir| self.locate(&join(dir, path), file))
     }
 
     /// The patterns that an alias at the start of one stands for. The longest

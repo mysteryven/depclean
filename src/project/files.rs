@@ -812,6 +812,7 @@ fn read_workspace(
             exports: get("exports").cloned().unwrap_or_default(),
             imports: get("imports").cloned().unwrap_or_default(),
             paths,
+            root_dirs: tsconfig.root_dirs,
             source_maps: tsconfig.source_maps,
         },
         published: Published {

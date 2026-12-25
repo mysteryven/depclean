@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 983 | 175 | 293 | 625 | 84.8% |
+| [Knip](https://knip.dev) 6.58.0 | 1005 | 153 | 293 | 625 | 86.7% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs something about a tool that depclean doesn't know yet.
@@ -958,7 +958,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | namespaces | 15 | 0 | 0 | 0 | 100.0% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
 | plugin-config | 19 | 8 | 4 | 44 | 70.3% |
-| plugins | 532 | 105 | 58 | 44 | 83.5% |
+| plugins | 554 | 83 | 58 | 44 | 86.9% |
 | re-exports | 28 | 0 | 0 | 18 | 100.0% |
 | resolution | 45 | 2 | 11 | 3 | 95.7% |
 | session | 0 | 0 | 2 | 68 | – |
@@ -3746,10 +3746,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the MCP plugin
 
 </details>
-<details><summary>❌ test/plugins/mdx-content-mapper.test.ts: 0 of 2</summary>
+<details><summary>❌ test/plugins/mdx-content-mapper.test.ts: 1 of 2</summary>
 
 - ❌ Find dependencies with the MDX content mapper
-- ❌ Find dependencies with the MDX content mapper (production)
+- ✅ Find dependencies with the MDX content mapper (production)
 
 </details>
 <details><summary>✅ test/plugins/mdx.test.ts: 1 of 1</summary>
@@ -4110,14 +4110,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve Oxlint runtime disabled
 
 </details>
-<details><summary>❌ test/plugins/oxlint-runtime-extends.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/oxlint-runtime-extends.test.ts: 1 of 1</summary>
 
-- ❌ Resolve lint extends and local plugins relative to each original config file
+- ✅ Resolve lint extends and local plugins relative to each original config file
 
 </details>
-<details><summary>❌ test/plugins/oxlint-runtime-function.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/oxlint-runtime-function.test.ts: 1 of 1</summary>
 
-- ❌ Resolve Oxlint runtime function
+- ✅ Resolve Oxlint runtime function
 
 </details>
 <details><summary>✅ test/plugins/oxlint-runtime-imports.test.ts: 1 of 1</summary>
@@ -4125,9 +4125,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Resolve Oxlint runtime imports
 
 </details>
-<details><summary>❌ test/plugins/oxlint-runtime-preset.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/oxlint-runtime-preset.test.ts: 1 of 1</summary>
 
-- ❌ Filter external lint preset dependencies without filtering Vitest coverage
+- ✅ Filter external lint preset dependencies without filtering Vitest coverage
 
 </details>
 <details><summary>❌ test/plugins/oxlint-runtime-replacement.test.ts: 0 of 1</summary>
@@ -4150,9 +4150,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve Oxlint runtime vite-excluded
 
 </details>
-<details><summary>❌ test/plugins/oxlint-vite-config-import.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/oxlint-vite-config-import.test.ts: 1 of 1</summary>
 
-- ❌ Resolve oxlint jsPlugins from a lint block imported into vite.config.ts
+- ✅ Resolve oxlint jsPlugins from a lint block imported into vite.config.ts
 
 </details>
 <details><summary>✅ test/plugins/oxlint-vite-config-scope.test.ts: 1 of 1</summary>
@@ -4160,14 +4160,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Resolve oxlint lint objects in vite.config.ts and imported files from the scope of the file they appear in
 
 </details>
-<details><summary>❌ test/plugins/oxlint-vite-config-spread.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/oxlint-vite-config-spread.test.ts: 1 of 1</summary>
 
-- ❌ Resolve oxlint jsPlugins from imported objects spread into lint and overrides in vite.config.ts
+- ✅ Resolve oxlint jsPlugins from imported objects spread into lint and overrides in vite.config.ts
 
 </details>
-<details><summary>❌ test/plugins/oxlint-vite-config.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/oxlint-vite-config.test.ts: 1 of 1</summary>
 
-- ❌ Resolve oxlint jsPlugins from the vite-plus vite.config.ts lint block and its overrides
+- ✅ Resolve oxlint jsPlugins from the vite-plus vite.config.ts lint block and its overrides
 
 </details>
 <details><summary>✅ test/plugins/oxlint.test.ts: 1 of 1</summary>
@@ -4377,11 +4377,11 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the react-cosmos plugin
 
 </details>
-<details><summary>❌ test/plugins/react-email.test.ts: 0 of 3</summary>
+<details><summary>✅ test/plugins/react-email.test.ts: 3 of 3</summary>
 
-- ❌ Find dependencies with the react-email plugin
-- ❌ Find dependencies with the react-email plugin (v6)
-- ❌ Keep templates of the react-email plugin that production code imports (production)
+- ✅ Find dependencies with the react-email plugin
+- ✅ Find dependencies with the react-email plugin (v6)
+- ✅ Keep templates of the react-email plugin that production code imports (production)
 
 </details>
 <details><summary>✅ test/plugins/react-native-ts.test.ts: 2 of 2</summary>
@@ -4470,9 +4470,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the Remark plugin
 
 </details>
-<details><summary>❌ test/plugins/remix.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/remix.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Remix plugin
+- ✅ Find dependencies with the Remix plugin
 
 </details>
 <details><summary>✅ test/plugins/remix3.test.ts: 1 of 1</summary>
@@ -4502,10 +4502,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Follow resolve.alias in Rsbuild config and environments
 
 </details>
-<details><summary>❌ test/plugins/rsbuild-function.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/rsbuild-function.test.ts: 2 of 2</summary>
 
-- ❌ Find entries in Rsbuild function config
-- ❌ Find entries in Rsbuild function config (production)
+- ✅ Find entries in Rsbuild function config
+- ✅ Find entries in Rsbuild function config (production)
 
 </details>
 <details><summary>✅ test/plugins/rsbuild-swc.test.ts: 1 of 1</summary>
@@ -4513,10 +4513,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find SWC plugins in Rsbuild tools.swc
 
 </details>
-<details><summary>❌ test/plugins/rsbuild.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/rsbuild.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies with the rsbuild plugin
-- ❌ Find dependencies with the rsbuild plugin (production)
+- ✅ Find dependencies with the rsbuild plugin
+- ✅ Find dependencies with the rsbuild plugin (production)
 - ➖ Propagate Rspack callback errors instead of returning partial inputs
 - ➖ Read object and callback inputs from a tools.rspack array
 - ➖ Read resolve.alias as a chain of an object and a function
@@ -4787,10 +4787,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Read svelte-package options through redirects and shell command wrappers
 
 </details>
-<details><summary>❌ test/plugins/sveltekit-monorepo.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/sveltekit-monorepo.test.ts: 1 of 1</summary>
 
 - 🚫 Report unresolved ./$types when the selected tsconfig omits the SvelteKit workspace
-- ❌ Resolve SvelteKit ./$types in a monorepo despite an ancestor tsconfig (#1778)
+- ✅ Resolve SvelteKit ./$types in a monorepo despite an ancestor tsconfig (#1778)
 
 </details>
 <details><summary>✅ test/plugins/sveltekit.test.ts: 1 of 1</summary>
@@ -4945,10 +4945,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the Trigger.dev plugin
 
 </details>
-<details><summary>❌ test/plugins/ts-node.test.ts: 1 of 2</summary>
+<details><summary>✅ test/plugins/ts-node.test.ts: 2 of 2</summary>
 
 - ✅ Find dependencies with the ts-node plugin (compiler, transpiler)
-- ❌ Find dependencies with the ts-node plugin (require, swc, extends)
+- ✅ Find dependencies with the ts-node plugin (require, swc, extends)
 
 </details>
 <details><summary>✅ test/plugins/tsd.test.ts: 1 of 1</summary>
@@ -5016,15 +5016,15 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the typedoc plugin (string options)
 
 </details>
-<details><summary>❌ test/plugins/typescript-content-mapper.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/typescript-content-mapper.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies with the TypeScript Content Mapper plugin
-- ❌ Find dependencies with the TypeScript Content Mapper plugin (production)
+- ✅ Find dependencies with the TypeScript Content Mapper plugin
+- ✅ Find dependencies with the TypeScript Content Mapper plugin (production)
 
 </details>
-<details><summary>❌ test/plugins/typescript.test.ts: 1 of 2</summary>
+<details><summary>✅ test/plugins/typescript.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies with the TypeScript plugin
+- ✅ Find dependencies with the TypeScript plugin
 - ✅ Find dependencies with the TypeScript plugin (production)
 
 </details>
@@ -5279,9 +5279,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find the vitepress config in the .vitepress/config/ directory form
 
 </details>
-<details><summary>❌ test/plugins/vitepress-root.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/vitepress-root.test.ts: 1 of 1</summary>
 
-- ❌ Find the vitepress config and route paths loaders in the root directory passed in scripts
+- ✅ Find the vitepress config and route paths loaders in the root directory passed in scripts
 
 </details>
 <details><summary>✅ test/plugins/vitepress.test.ts: 1 of 1</summary>
@@ -5503,9 +5503,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find entry files and build command inputs with the wrangler plugin
 
 </details>
-<details><summary>❌ test/plugins/wxt.test.ts: 1 of 2</summary>
+<details><summary>✅ test/plugins/wxt.test.ts: 2 of 2</summary>
 
-- ❌ Find configured entrypoints, app config and modules with the wxt plugin
+- ✅ Find configured entrypoints, app config and modules with the wxt plugin
 - ✅ Find dependencies with the wxt plugin (--config and -c)
 
 </details>

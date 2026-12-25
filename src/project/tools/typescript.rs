@@ -2,7 +2,9 @@
 
 use serde_json::Value;
 
-use super::{ConfigFile, Input};
+use super::{
+    items, markdown::mdx_options, module_or_package, quote, texts, ConfigFile, Input, Project,
+};
 use crate::{path::join, value::strings};
 
 pub fn resolve(config: &Value, file: &ConfigFile) -> Vec<Input> {
@@ -14,8 +16,16 @@ pub fn resolve(config: &Value, file: &ConfigFile) -> Vec<Input> {
             .flatten()
     };
     let mut inputs = Vec::new();
-    let mappers = list("contentMappers").filter_map(|mapper| mapper.get("package")?.as_str());
-    inputs.extend(mappers.map(Input::package));
+    for mapper in items(config.get("contentMappers")) {
+        let name = mapper.get("package").and_then(Value::as_str);
+        inputs.extend(name.map(Input::package));
+        if matches!(name, Some("mdx-content-mapper" | "@mdx-js/content-mapper")) {
+            inputs.extend(mapper.get("options").into_iter().flat_map(mdx_options));
+        }
+    }
+    let node = config.get("ts-node");
+    let node = node.filter(|_| file.project.uses("ts-node"));
+    inputs.extend(node.into_iter().flat_map(ts_node));
     let extended = strings(config.get("extends")).into_iter();
     inputs.extend(extended.map(|path| Input::config("typescript", path)));
     let references = list("references").filter_map(|reference| reference.get("path")?.as_str());
@@ -51,4 +61,25 @@ pub fn resolve(config: &Value, file: &ConfigFile) -> Vec<Input> {
         inputs.push(shared(Input::package(source).production()));
     }
     inputs
+}
+
+/// See https://typestrong.org/ts-node/docs/options.
+fn ts_node(options: &Value) -> Vec<Input> {
+    let mut names = strings(options.get("require"));
+    names.extend(options.get("compiler").and_then(Value::as_str));
+    // The first item is its name, and the others are options.
+    names.extend(texts(options.get("transpiler")).first());
+    names.into_iter().map(module_or_package).collect()
+}
+
+/// The command that `package.json` has for TypeScript.
+pub fn content_mapper(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    let command = quote(&strings(config.get("exec")));
+    let inputs = file.commands([command]).into_iter();
+    inputs.map(Input::production).collect()
+}
+
+pub fn uses_content_mapper(project: &Project) -> bool {
+    let mapper = project.manifest.pointer("/typescript/contentMapper");
+    mapper.is_some()
 }
