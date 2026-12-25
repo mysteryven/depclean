@@ -1,0 +1,4 @@
+[submodule "third_party/knip"]
+	path = third_party/knip
+	url = https://github.com/webpro-nl/knip.git
+	shallow = true

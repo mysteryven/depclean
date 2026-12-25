@@ -440,8 +440,13 @@ impl<'p, 'a> Evaluator<'p, 'a> {
         }
         // Helpers like `defineConfig` return their argument, and those like
         // `merge` combine them.
-        let objects = arguments().into_iter().filter(Value::is_object);
-        objects.reduce(merge)
+        let (objects, others): (Vec<_>, Vec<_>) =
+            arguments().into_iter().partition(Value::is_object);
+        let lists = others.into_iter().filter(Value::is_array);
+        objects
+            .into_iter()
+            .reduce(merge)
+            .or_else(|| lists.reduce(merge))
     }
 
     /// Reads another file of the project.
