@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use super::{
     config::Config,
     files::Report,
-    issues::{Issue, KINDS},
+    issues::{Issue, Settings, KINDS},
+    path::{join, relative},
 };
 
 pub fn to_text(report: &Report, config: &Config) -> String {
@@ -41,6 +42,47 @@ pub fn to_text(report: &Report, config: &Config) -> String {
         ));
     }
     parts.join("\n\n")
+}
+
+/// Commands for GitHub, which shows the issues in the changes of a pull request. See
+/// https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands.
+pub fn to_annotations(
+    report: &Report,
+    settings: &Settings,
+    root: &str,
+    repository: &str,
+) -> String {
+    let mut text = String::new();
+    for (kind, title) in KINDS {
+        let level = match settings.severity(kind) {
+            "error" => "error",
+            _ => "warning",
+        };
+        for issue in report.issues.iter().filter(|issue| issue.kind == kind) {
+            let path = join(root, &issue.file);
+            let file = escape(relative(repository, &path).unwrap_or(&path));
+            let place = match issue.position.line {
+                0 => String::new(),
+                line => format!(",line={line},col={}", issue.position.column),
+            };
+            let name = escape(&name_of(issue));
+            text += &format!("\n::{level} file={file}{place},title={title}::{name}");
+        }
+    }
+    text
+}
+
+fn escape(text: &str) -> String {
+    let marks = [
+        ('%', "%25"),
+        ('\r', "%0D"),
+        ('\n', "%0A"),
+        (':', "%3A"),
+        (',', "%2C"),
+    ];
+    marks.iter().fold(text.to_string(), |text, (mark, code)| {
+        text.replace(*mark, code)
+    })
 }
 
 /// What each issue is about, and where. A package that many files use is there once.

@@ -84,8 +84,9 @@ struct Options {
     has_exit_code: bool,
 }
 
-/// Returns what to print, and the exit code.
-pub fn run(args: &[String]) -> Result<(String, u8), String> {
+/// Returns what to print, and the exit code. `repository` is there if GitHub is to
+/// show the issues.
+pub fn run(args: &[String], repository: Option<&str>) -> Result<(String, u8), String> {
     let mut options = Options {
         dir: ".".to_string(),
         has_exit_code: true,
@@ -156,7 +157,13 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
     let has_issue = kinds.any(|kind| settings.severity(kind) == "error") && options.has_exit_code;
     let output = match options.is_json {
         true => to_json(&report, &settings, &workspaces),
-        false => report::to_text(&report, &config),
+        false => {
+            let mut text = report::to_text(&report, &config);
+            if let Some(repository) = repository {
+                text += &report::to_annotations(&report, &settings, &root, repository);
+            }
+            text
+        }
     };
     Ok((output, has_issue.into()))
 }

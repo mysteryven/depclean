@@ -11,7 +11,7 @@ export function exec(command, { cwd, env }) {
   checkFiles(cwd);
   // depclean never shows progress.
   const args = all.filter((arg) => !['--no-progress', '-n'].includes(arg));
-  const { stdout, stderr, status } = run(withDefaults(args), { cwd, env: { ...process.env, ...env, NO_COLOR: '1', CI: '' } });
+  const { stdout, stderr, status } = run(withDefaults(args), { cwd, env: { ...process.env, ...env, NO_COLOR: '1', CI: '', GITHUB_ACTIONS: '' } });
   // A test that expects a failure must not pass because of this.
   if (stderr.startsWith('Unknown option')) throw new Error(stderr);
   return { stdout: stdout.trim(), stderr: stderr.trim(), status };

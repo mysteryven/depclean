@@ -110,3 +110,19 @@ fn knows_indirect_uses() {
         ["  unused  packages/generated/package.json:1:79"]
     );
 }
+
+#[test]
+fn marks_lines_on_github() {
+    let manifest = "{\n  \"dependencies\": {\n    \"unused\": \"1\"\n  }\n}";
+    let dir = create("github", &[("app, 1/package.json", manifest)]);
+    let root = fs::canonicalize(&dir).unwrap();
+    let app = root.join("app, 1").to_string_lossy().into_owned();
+    let (output, code) = depclean::run_on_github(&[app], root.to_str()).unwrap();
+    fs::remove_dir_all(&dir).unwrap();
+    let last = output.lines().last().unwrap();
+    assert_eq!(
+        last,
+        "::error file=app%2C 1/package.json,line=3,col=6,title=Unused dependencies::unused"
+    );
+    assert_eq!(code, 1);
+}
