@@ -9,16 +9,16 @@
 // some valid TypeScript, such as `<a>b` in a `.ts` file. Files that only the
 // reference rejects are counted separately, along with what is found in them.
 import { execFile } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import cases from './compare-cases.js';
 
 const root = resolve(import.meta.dirname, '..');
 const BINARY = process.env.DEPCLEAN_BINARY ?? join(root, '../../target/release/depclean');
 const REFERENCE = join(root, 'bin/depcheck.js');
-// The detectors ported so far.
-const SPECIALS = '--specials=bin,eslint,gatsby,mocha';
+// Finds its configuration files by its own name, which the reference doesn't have.
+const RELEASED = join(root, 'node_modules/depcheck/bin/depcheck.js');
 
 const run = (file, args) =>
   new Promise((done, fail) => {
@@ -50,7 +50,7 @@ function flatten(report, dir, skipped, found) {
 }
 
 async function compare(dir, name = relative(root, dir), describe = (row) => row) {
-  const args = [dir, '--json', SPECIALS];
+  const args = [dir, '--json'];
   let fixed;
   const [expected, actual] = await Promise.all([
     run(process.execPath, [REFERENCE, ...args]),
@@ -94,10 +94,65 @@ async function compareCases() {
   }
 }
 
+// Compares the text output with that of the released depcheck, for options in
+// configuration files and arguments.
+async function compareConfigurations() {
+  const dependencies = { a: '*', b: '*' };
+  const projects = {
+    rc: { '.depcheckrc': 'ignores: ["a"]\nskip-missing: true' },
+    yml: { '.depcheckrc.yml': 'ignores: [a]\nskip-missing: true' },
+    yaml: { '.depcheckrc.yaml': 'ignores: [a]\nskipMissing: true' },
+    json: { '.depcheckrc.json': '{ "ignores": ["a"], "ignore-patterns": ["x.js"] }' },
+    ignore: { '.depcheckignore': 'x.js' },
+    manifest: { 'package.json': JSON.stringify({ dependencies, depcheck: { ignores: ['a'] } }) },
+    above: { '../.depcheckrc': 'ignores: ["a"]' },
+  };
+  const argumentLists = [[], ['--ignores=b'], ['--ignores', '*,!b', '--skip-missing'], ['--oneline'], ['--ignore-path=none'], ['--skip-missing=false'], ['--config=other.json'], ['--parsers=*.none:jsx'], ['--detectors=none']];
+  const base = mkdtempSync(join(tmpdir(), 'depclean-config-'));
+  const text = (file, args, cwd) =>
+    new Promise((done) => {
+      execFile(file, args, { cwd }, (error, stdout, stderr) => done(JSON.stringify([error?.code ?? 0, stdout, stderr])));
+    });
+  let different = 0;
+  try {
+    for (const [name, files] of Object.entries(projects)) {
+      const dir = join(base, name, 'project');
+      const all = {
+        'package.json': JSON.stringify({ dependencies }),
+        'x.js': 'import "c"; import "a"',
+        'other.json': '{ "ignores": ["c"] }',
+        ...files,
+      };
+      for (const [file, content] of Object.entries(all)) {
+        const path = join(dir, file);
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, content);
+      }
+      const results = argumentLists.map(async (args) => {
+        const [expected, actual] = await Promise.all([
+          text(process.execPath, [RELEASED, dir, ...args], dir),
+          text(BINARY, [dir, ...args], dir),
+        ]);
+        if (expected === actual) return;
+        different += 1;
+        console.log(`configuration ${name} ${args.join(' ')}\n  - ${expected}\n  + ${actual}`);
+      });
+      await Promise.all(results);
+    }
+  } finally {
+    rmSync(base, { recursive: true });
+  }
+  console.log(`configurations: ${Object.keys(projects).length * argumentLists.length - different} same, ${different} different`);
+  return different;
+}
+
 const bench = join(root, '.bench');
 const given = process.argv.slice(2).map((dir) => resolve(dir));
 const dirs = given.length ? given : (existsSync(bench) ? readdirSync(bench) : []).map((name) => join(bench, name));
 const projects = dirs.filter((dir) => existsSync(join(dir, 'package.json')));
 const counts = await Promise.all(projects.map((dir) => compare(dir)));
-if (!given.length) await compareCases();
+if (!given.length) {
+  await compareCases();
+  counts.push(await compareConfigurations());
+}
 process.exitCode = counts.some(Boolean) ? 1 : 0;

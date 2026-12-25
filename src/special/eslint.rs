@@ -1,14 +1,10 @@
-use std::{
-    collections::HashSet,
-    fs,
-    path::{Path, PathBuf},
-};
+use std::{collections::HashSet, fs, path::PathBuf};
 
 use serde_json::Value;
 
 use super::File;
 use crate::{
-    package::{keys, package_name},
+    package::{keys, package_name, resolve_module},
     value::{parse_config, strings},
 };
 
@@ -25,29 +21,15 @@ pub fn parse(file: &File) -> Vec<String> {
     let config = if is_config {
         parse_config(file.path, file.source)
     } else {
-        read_script_config(file).or_else(|| {
-            let manifest = file.manifest.filter(|_| file.is_root_manifest())?;
-            manifest.get("eslintConfig").cloned()
-        })
+        file.script_config("eslint", &["--config", "-c"])
+            .or_else(|| {
+                let manifest = file.manifest.filter(|_| file.is_root_manifest())?;
+                manifest.get("eslintConfig").cloned()
+            })
     };
     config.map_or_else(Vec::new, |config| {
         check(&config, file, &[], &mut HashSet::new())
     })
-}
-
-/// Reads the configuration that a script passes to `eslint --config`.
-fn read_script_config(file: &File) -> Option<Value> {
-    let script = file
-        .scripts
-        .iter()
-        .find(|script| script.split_whitespace().any(|word| word == "eslint"))?;
-    let command = script
-        .split("&&")
-        .find(|command| command.starts_with("eslint"))?;
-    let mut words = command.split_whitespace();
-    words.find(|word| matches!(*word, "--config" | "-c"))?;
-    let path = file.root.join(words.next()?);
-    parse_config(&path, &fs::read_to_string(&path).ok()?)
 }
 
 /// `included` are the dependencies of the preset itself. The project doesn't
@@ -142,6 +124,8 @@ fn resolve_preset(preset: &str) -> String {
 /// Expands the short name of a package: `a` is `eslint-plugin-a`, `@a` is
 /// `@a/eslint-plugin`, and `@a/b` is `@a/eslint-plugin-b`.
 fn normalize(name: &str, prefix: &str) -> String {
+    // ESLint accepts Windows separators.
+    let name = &name.replace('\\', "/");
     let is_full = |name: &str| {
         name.strip_prefix(prefix)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
@@ -162,24 +146,4 @@ fn normalize(name: &str, prefix: &str) -> String {
         Some((_, rest)) if is_full(rest.split('/').next().unwrap_or(rest)) => name.to_string(),
         Some((scope, rest)) => format!("{scope}/{prefix}-{rest}"),
     }
-}
-
-/// Finds the file that `require` would load.
-fn resolve_module(path: &Path) -> Option<PathBuf> {
-    let with_extension = |path: &Path| {
-        ["", ".js", ".json", ".cjs"]
-            .iter()
-            .map(|extension| {
-                let mut file = path.as_os_str().to_owned();
-                file.push(extension);
-                PathBuf::from(file)
-            })
-            .find(|file| file.is_file())
-    };
-    with_extension(path).or_else(|| {
-        let manifest = crate::package::read_json(&path.join("package.json")).ok();
-        manifest
-            .and_then(|manifest| with_extension(&path.join(manifest.get("main")?.as_str()?)))
-            .or_else(|| with_extension(&path.join("index")))
-    })
 }

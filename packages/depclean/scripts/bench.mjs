@@ -24,8 +24,6 @@ const PROJECTS = [
 
 const BASELINE = join(root, 'node_modules/depcheck/bin/depcheck.js');
 const SUBJECT = process.env.DEPCLEAN_BINARY ?? join(root, '../../target/release/depclean');
-// The detectors ported so far, so that both sides do the same work.
-const SPECIALS = '--specials=bin,eslint,gatsby,mocha';
 
 async function fetchProject({ repo, commit, subdir = '' }) {
   const dir = join(cache, `${repo.split('/')[1]}-${commit.slice(0, 12)}`);
@@ -43,7 +41,7 @@ async function fetchProject({ repo, commit, subdir = '' }) {
 
 function time(command, dir) {
   const start = performance.now();
-  const { status, stdout, stderr } = spawnSync(command[0], [...command.slice(1), dir, '--json', SPECIALS], {
+  const { status, stdout, stderr } = spawnSync(command[0], [...command.slice(1), dir, '--json'], {
     encoding: 'utf8',
     maxBuffer: 1 << 30,
   });

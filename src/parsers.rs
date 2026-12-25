@@ -141,7 +141,7 @@ pub fn parse_file(path: &Path, parser: Parser, context: &Context) -> Parsed {
                 parsed.error = Some(format!("SyntaxError: {error}\n    at {}", path.display()));
             }
         },
-        Parser::Storybook => match value::parse_module(&source) {
+        Parser::Storybook => match value::parse_module(path, &source) {
             Some(config) => parsed.found = parse_storybook(&config),
             None => {
                 parsed.error = Some(format!(

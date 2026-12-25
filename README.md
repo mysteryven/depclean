@@ -38,7 +38,6 @@ It reads JavaScript, JSX, TypeScript, Vue, Svelte, CoffeeScript, Sass, GraphQL, 
 - It doesn't run configuration files such as `.eslintrc.js`, but works out their value from the code. It may miss packages in a configuration that is computed.
 - Custom parsers and detectors written in JavaScript aren't supported.
 - It accepts valid TypeScript that depcheck reports as invalid, such as `<a>b` in a `.ts` file. If a file really is invalid, dependencies it seems to import still count as used.
-- Of the detectors for configuration files, `bin`, `eslint`, `gatsby` and `mocha` are available. The others are being ported.
 
 ## Development
 
@@ -46,7 +45,7 @@ It reads JavaScript, JSX, TypeScript, Vue, Svelte, CoffeeScript, Sass, GraphQL, 
 cargo build --release
 cd packages/depclean # depcheck's own implementation and tests
 npm ci --ignore-scripts
-npm run test:rust    # depcheck's command line tests against the binary
+npm run test:rust    # depcheck's tests against the binary
 npm run build && npm run compare # both implementations on whole projects
 ```
 

@@ -78,9 +78,12 @@ pub fn check(root: &Path, options: &Options) -> Result<Report, String> {
         specials: match &options.specials {
             Some(names) => names
                 .iter()
-                .filter_map(|name| Special::from_name(name))
+                .filter_map(|name| special::by_name(name))
                 .collect(),
-            None => Special::ALL.to_vec(),
+            None => special::SPECIALS
+                .iter()
+                .map(|(_, special)| *special)
+                .collect(),
         },
         detectors: match &options.detectors {
             Some(names) => Detectors::from_names(names),
@@ -210,7 +213,7 @@ impl Checker<'_> {
         Ok(self
             .specials
             .iter()
-            .flat_map(|special| special.parse(&file))
+            .flat_map(|special| special(&file))
             .collect())
     }
 }

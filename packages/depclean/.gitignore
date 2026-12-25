@@ -3,3 +3,5 @@
 /.bench
 # Fixtures ship their own node_modules.
 !/test/**/node_modules
+# Projects of scripts/test-rust.js, if it gets killed.
+/test/*/temp-rust-*

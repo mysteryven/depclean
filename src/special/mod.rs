@@ -1,46 +1,52 @@
 //! Finds the packages used by configuration files.
 
-use std::path::Path;
+use std::{fs, path::Path};
 
 use serde_json::Value;
 
-use crate::package::Packages;
+use crate::{package::Packages, value::parse_config};
 
+mod babel;
 mod bin;
 mod eslint;
 mod gatsby;
+mod gulp;
+mod jest;
+mod karma;
+mod manifest;
 mod mocha;
+mod tools;
+mod webpack;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Special {
-    Bin,
-    ESLint,
-    Gatsby,
-    Mocha,
-}
+/// Returns package names. Files the tool doesn't use give none.
+pub type Special = fn(&File) -> Vec<String>;
 
-impl Special {
-    pub const ALL: &'static [Self] = &[Self::Bin, Self::ESLint, Self::Gatsby, Self::Mocha];
+/// The names are those depcheck uses.
+pub const SPECIALS: &[(&str, Special)] = &[
+    ("babel", babel::parse),
+    ("bin", bin::parse),
+    ("commitizen", manifest::commitizen),
+    ("eslint", eslint::parse),
+    ("feross-standard", manifest::feross_standard),
+    ("gatsby", gatsby::parse),
+    ("gulp-load-plugins", gulp::parse),
+    ("husky", manifest::husky),
+    ("istanbul", tools::istanbul),
+    ("jest", jest::parse),
+    ("karma", karma::parse),
+    ("lint-staged", manifest::lint_staged),
+    ("mocha", mocha::parse),
+    ("prettier", manifest::prettier),
+    ("react17", manifest::react17),
+    ("serverless", tools::serverless),
+    ("tslint", tools::tslint),
+    ("ttypescript", tools::ttypescript),
+    ("webpack", webpack::parse),
+];
 
-    pub fn from_name(name: &str) -> Option<Self> {
-        Some(match name {
-            "bin" => Self::Bin,
-            "eslint" => Self::ESLint,
-            "gatsby" => Self::Gatsby,
-            "mocha" => Self::Mocha,
-            _ => return None,
-        })
-    }
-
-    /// Returns package names. Files the tool doesn't use give none.
-    pub fn parse(self, file: &File) -> Vec<String> {
-        match self {
-            Self::Bin => bin::parse(file),
-            Self::ESLint => eslint::parse(file),
-            Self::Gatsby => gatsby::parse(file),
-            Self::Mocha => mocha::parse(file),
-        }
-    }
+pub fn by_name(name: &str) -> Option<Special> {
+    let special = SPECIALS.iter().find(|(special, _)| *special == name);
+    special.map(|(_, special)| *special)
 }
 
 /// A file that may be a configuration file.
@@ -58,8 +64,28 @@ pub struct File<'a> {
 }
 
 impl File<'_> {
+    /// Reads the file as configuration.
+    pub fn config(&self) -> Option<Value> {
+        parse_config(self.path, self.source)
+    }
+
     pub fn has_dep(&self, name: &str) -> bool {
         self.deps.iter().any(|dep| dep == name)
+    }
+
+    /// Reads the configuration that a script passes to a command, as in
+    /// `eslint --config a.json`.
+    pub fn script_config(&self, command: &str, options: &[&str]) -> Option<Value> {
+        let mut scripts = self.scripts.iter();
+        let script =
+            scripts.find(|script| script.split_whitespace().any(|word| word == command))?;
+        let mut commands = script.split("&&");
+        let mut words = commands
+            .find(|text| text.starts_with(command))?
+            .split_whitespace();
+        words.find(|word| options.contains(word))?;
+        let path = self.root.join(words.next()?);
+        parse_config(&path, &fs::read_to_string(&path).ok()?)
     }
 
     /// Whether this is the `package.json` of the project itself.
@@ -70,11 +96,31 @@ impl File<'_> {
 
 /// Whether specials may read this file at all. Most files aren't configuration.
 pub fn is_candidate(name: &str) -> bool {
-    matches!(
-        name,
-        "package.json" | ".travis.yml" | "gatsby-config.js" | "mocha.opts"
-    ) || name.starts_with(".eslintrc")
-        || name.starts_with(".mocharc.")
+    const NAMES: &[&str] = &[
+        ".travis.yml",
+        "gatsby-config.js",
+        "gulpfile.babel.js",
+        "gulpfile.js",
+        "karma.conf.js",
+        "karma.conf.ts",
+        "mocha.opts",
+        "nyc.config.js",
+        "package.json",
+        "serverless.yml",
+    ];
+    const PREFIXES: &[&str] = &[
+        ".babelrc",
+        ".eslintrc",
+        ".mocharc.",
+        ".nycrc",
+        "babel.config.",
+        "tslint.",
+    ];
+    NAMES.contains(&name)
+        || PREFIXES.iter().any(|prefix| name.starts_with(prefix))
+        || jest::is_config(name)
+        || tools::is_tsconfig(name)
+        || webpack::is_config(name)
 }
 
 /// The commands a file runs.
