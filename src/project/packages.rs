@@ -171,11 +171,6 @@ impl<'w> Packages<'w> {
         found.filter(|index| self.listed[*index].workspace.is_included)
     }
 
-    /// The workspace and those around it, the closest first.
-    pub fn around(&self, workspace: usize) -> &[usize] {
-        &self.listed[workspace].around
-    }
-
     pub fn is_workspace(&self, name: &str) -> bool {
         let mut listed = self.listed.iter();
         listed.any(|listed| listed.workspace.is_included && listed.name == name)

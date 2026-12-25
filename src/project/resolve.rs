@@ -100,6 +100,13 @@ impl Resolver {
         }
     }
 
+    /// Adds a name that stands for paths in the workspace at `dir`.
+    pub fn add_alias(&mut self, dir: &str, alias: String, targets: Vec<String>) {
+        if let Some(scope) = self.scopes.iter_mut().find(|scope| scope.dir == dir) {
+            scope.paths.push((alias, targets));
+        }
+    }
+
     fn is_compiled(&self, path: &str) -> bool {
         self.compiled.iter().any(|other| other == extension(path))
     }

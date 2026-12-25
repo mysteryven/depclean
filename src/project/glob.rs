@@ -153,6 +153,13 @@ pub fn is_glob(pattern: &str) -> bool {
     is_dynamic(&pattern) || expand_braces(&pattern).len() > 1
 }
 
+/// The patterns that the braces of one stand for.
+pub fn expand(pattern: &str) -> Vec<String> {
+    let pattern: Vec<char> = pattern.chars().collect();
+    let expanded = expand_braces(&pattern).into_iter();
+    expanded.map(|pattern| pattern.iter().collect()).collect()
+}
+
 /// Makes the special characters of a path literal.
 pub fn escape(path: &str) -> String {
     let mut escaped = String::with_capacity(path.len());

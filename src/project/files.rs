@@ -36,8 +36,9 @@ use super::{
     manifest,
     packages::{self, Packages, Reference},
     path::{dirname, extension, is_declaration, is_in_node_modules, join, relative, to_text},
+    plugins::{self, Project},
     published,
-    resolve::{package_of, without_extension, Resolver, Scope, Target, ALIASES},
+    resolve::{package_of, without_extension, Resolver, Scope, Subpath, Target, ALIASES},
     scripts,
     tsconfig::{self, SourceMap, TsConfig},
     uses::{self, declares, Dirs},
@@ -70,8 +71,10 @@ pub fn find_issues(
     // Entries that have to use what they export, unlike those of a tool.
     let mut own_entries: HashSet<String> = HashSet::new();
     let mut published = Vec::new();
-    let read = workspaces.par_iter();
-    let read = read.map(|workspace| read_workspace(root, workspace, &files, config.mode));
+    let projects = plugins::projects(root, workspaces, &files, config.mode.is_production());
+    let read = workspaces.par_iter().zip(&projects);
+    let read = read
+        .map(|(workspace, project)| read_workspace(root, workspace, project, &files, config.mode));
     for (workspace, found) in workspaces.iter().zip(read.collect::<Vec<_>>()) {
         published.push(found.published);
         if !workspace.is_included {
@@ -90,24 +93,19 @@ pub fn find_issues(
     project.retain(is_accepted);
     project.extend(entries.iter().cloned());
 
-    let resolver = Resolver::new(scopes, &reader.extensions);
+    let mut resolver = Resolver::new(scopes, &reader.extensions);
     let mut packages = Packages::new(workspaces, config.mode);
     for (index, workspace) in workspaces.iter().enumerate() {
         packages.credit_compilers(index, &workspace.compilers);
     }
     let is_ignored = Ignored::new(config, workspaces);
-    let ignores = Ignores::new(config, workspaces, settings, &is_ignored);
-    let mut scripts = scripts::read(
-        root,
-        config,
-        workspaces,
-        &files,
-        &resolver,
-        &mut packages,
-        &ignores,
-    );
-    entries.retain(|file| !scripts.development.contains(file));
-    let commands = std::mem::take(&mut scripts.entries);
+    let mut ignores = Ignores::new(config, workspaces, settings, &is_ignored);
+    let mut found = plugins::run(&projects, &resolver, &mut packages, &mut ignores);
+    for (dir, alias, targets) in std::mem::take(&mut found.aliases) {
+        resolver.add_alias(&dir, alias, targets);
+    }
+    entries.retain(|file| !found.development.contains(file));
+    let commands = std::mem::take(&mut found.entries);
     let started = commands.iter().cloned();
     let started: HashSet<String> = started.filter(is_accepted).collect();
     entries.extend(started.iter().cloned());
@@ -125,7 +123,7 @@ pub fn find_issues(
         project,
         started,
         packages: &mut packages,
-        scripts: &mut scripts,
+        found: &mut found,
     };
     let (modules, subpaths, declared) = follower.follow();
     let Follower {
@@ -134,6 +132,7 @@ pub fn find_issues(
         mut started,
         ..
     } = follower;
+    started.extend(config.file.clone());
     started.retain(|file| !own_entries.contains(file));
     let used: HashMap<&String, usize> = modules.keys().zip(0..).collect();
     let unused: Vec<&String> = project
@@ -155,7 +154,8 @@ pub fn find_issues(
     let mut tag_hints = Vec::new();
     if settings.kinds.contains("files") {
         let unused = unused.into_iter();
-        let unused = unused.filter(|file| !scripts.development.contains(*file));
+        let unused = unused
+            .filter(|file| !found.development.contains(*file) && !found.referenced.contains(*file));
         let unused = unused.filter_map(|file| relative(root, file));
         issues.extend(unused.map(|file| Issue {
             kind: "files",
@@ -189,14 +189,11 @@ pub fn find_issues(
     }
     let mut known = HashSet::new();
     if settings.has("unlisted") {
-        let unlisted = scripts
-            .issues
-            .iter()
-            .filter(|issue| issue.kind == "unlisted");
+        let unlisted = found.issues.iter().filter(|issue| issue.kind == "unlisted");
         known.extend(unlisted.map(|issue| (issue.file.clone(), issue.symbol.clone())));
     }
     issues.extend(
-        scripts
+        found
             .issues
             .into_iter()
             .filter(|issue| settings.has(issue.kind)),
@@ -256,7 +253,7 @@ pub fn find_issues(
         issues.extend(find_subpaths(root, workspaces, &subpaths));
     }
     if settings.has("catalog") || settings.has("catalogReferences") {
-        let found = catalog::find_issues(root, workspaces, scripts.catalogs).into_iter();
+        let found = catalog::find_issues(root, workspaces, found.catalogs).into_iter();
         issues.extend(found.filter(|issue| settings.has(issue.kind)));
     }
     if settings.needs_exports() {
@@ -721,7 +718,13 @@ struct Found {
     published: Published,
 }
 
-fn read_workspace(root: &str, workspace: &Workspace, files: &[String], mode: Mode) -> Found {
+fn read_workspace(
+    root: &str,
+    workspace: &Workspace,
+    tools: &Project,
+    files: &[String],
+    mode: Mode,
+) -> Found {
     let tsconfig = tsconfig::read(&workspace.dir).unwrap_or_default();
     let entry = workspace.entry_globs(mode);
     let targets = manifest_targets(workspace);
@@ -729,7 +732,8 @@ fn read_workspace(root: &str, workspace: &Workspace, files: &[String], mode: Mod
         manifest_entries(root, workspace, &targets, &tsconfig.source_maps, files);
     let published = Globs::new(published);
     let declared = declarations(root, &tsconfig);
-    let project = workspace.project_globs(mode);
+    let project =
+        workspace.project_globs(mode, &tools.project_patterns(), &tools.config_patterns());
 
     let find = |is_wanted: &(dyn Fn(&String) -> bool + Sync)| -> Vec<String> {
         let found = files.par_iter().filter(|file| is_wanted(file));
@@ -880,7 +884,7 @@ struct Follower<'r, 'w> {
     /// Entries that aren't in the configuration, but something runs or loads.
     started: HashSet<String>,
     packages: &'r mut Packages<'w>,
-    scripts: &'r mut scripts::Found,
+    found: &'r mut plugins::Found,
 }
 
 impl Follower<'_, '_> {
@@ -892,10 +896,10 @@ impl Follower<'_, '_> {
             .iter()
             .filter(|(tool, _)| self.tools.contains(tool));
         let scripts: Vec<&str> = scripts.map(|(_, script)| script.as_str()).collect();
-        if !scripts.is_empty() {
-            self.code.read(file, &scripts, self.packages, self.scripts);
-        }
-        let mut entries = std::mem::take(&mut self.scripts.entries);
+        let mut entries = match scripts.is_empty() {
+            true => Vec::new(),
+            false => self.code.read(file, &scripts, self.packages, self.found),
+        };
         let mut found = Vec::new();
         let patterns = calls.patterns.iter();
         for pattern in patterns.filter(|pattern| self.tools.contains(&pattern.tool)) {
@@ -967,6 +971,35 @@ impl Follower<'_, '_> {
         files.collect()
     }
 
+    /// Files that `package.json` has for a subpath are entry files once it's used.
+    /// Returns the new ones. `target` is what the import leads to.
+    fn claim(
+        &mut self,
+        subpath: Subpath,
+        target: Option<&String>,
+        subpaths: &mut UsedSubpaths,
+        declared: &mut Declared,
+    ) -> Vec<String> {
+        let mut added = Vec::new();
+        for file in subpath.files {
+            let code = target.filter(|target| **target != file);
+            if let Some(code) = code.filter(|_| is_declaration(&file)) {
+                let codes = declared.entry(file.clone()).or_default();
+                codes.insert(code.clone());
+            }
+            let is_wanted = self.reader.accepts(&file)
+                && !is_in_node_modules(&file)
+                && !self.entries.contains(&file);
+            if is_wanted && !self.resolver.git.is_ignored(&file) {
+                self.project.insert(file.clone());
+                self.entries.insert(file.clone());
+                added.push(file);
+            }
+        }
+        subpaths.insert((subpath.dir, subpath.key));
+        added
+    }
+
     /// Follows the imports, one level at a time.
     fn follow(&mut self) -> (BTreeMap<String, Followed>, UsedSubpaths, Declared) {
         let Self {
@@ -974,6 +1007,11 @@ impl Follower<'_, '_> {
         } = *self;
         let mut subpaths = UsedSubpaths::new();
         let mut declared = Declared::new();
+        for (specifier, file) in std::mem::take(&mut self.found.specifiers) {
+            if let Some(subpath) = resolver.subpath(&specifier, &file, None) {
+                self.claim(subpath, None, &mut subpaths, &mut declared);
+            }
+        }
         // The same import in the same directory is about the same subpath.
         let mut seen_specifiers = HashSet::new();
         let mut seen = self.entries.clone();
@@ -991,26 +1029,11 @@ impl Follower<'_, '_> {
                     let is_relative = import.specifier.starts_with('.');
                     if !is_relative && seen_specifiers.insert(key) {
                         let found = resolver.subpath(&import.specifier, &file, target.as_deref());
-                        if let Some(subpath) = found {
-                            for file in subpath.files {
-                                let code = target.as_ref().filter(|target| **target != file);
-                                if let Some(code) = code.filter(|_| is_declaration(&file)) {
-                                    let codes = declared.entry(file.clone()).or_default();
-                                    codes.insert(code.clone());
-                                }
-                                let is_wanted = reader.accepts(&file)
-                                    && !is_in_node_modules(&file)
-                                    && !self.entries.contains(&file);
-                                if is_wanted && !resolver.git.is_ignored(&file) {
-                                    self.project.insert(file.clone());
-                                    self.entries.insert(file.clone());
-                                    if seen.insert(file.clone()) {
-                                        level.push(file);
-                                    }
-                                }
-                            }
-                            subpaths.insert((subpath.dir, subpath.key));
-                        }
+                        let files = found.map(|subpath| {
+                            self.claim(subpath, target.as_ref(), &mut subpaths, &mut declared)
+                        });
+                        let files = files.into_iter().flatten();
+                        level.extend(files.filter(|file| seen.insert(file.clone())));
                     }
                     let Some(target) = target else {
                         continue;
