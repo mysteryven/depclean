@@ -4,8 +4,6 @@ use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
 
-use super::markup::{style_language, styles};
-
 /// Strings and block comments, which can have something in them that looks like
 /// an import.
 const SKIPPED: &str = concat!(
@@ -213,27 +211,6 @@ pub fn tailwind(text: &str) -> String {
         }
     }
     imports.finish()
-}
-
-/// What the styles in markup refer to, if they aren't plain CSS.
-pub fn in_markup(text: &str) -> String {
-    let mut sources = [(); 3].map(|()| Vec::new());
-    for (attributes, body) in styles(text) {
-        let index = match style_language(attributes).as_deref() {
-            Some("scss" | "sass") => 0,
-            Some("less") => 1,
-            Some("styl" | "stylus") => 2,
-            _ => continue,
-        };
-        sources[index].push(body);
-    }
-    let [scss_source, less_source, stylus_source] = sources.map(|bodies| bodies.join("\n"));
-    let parts = [
-        scss(&scss_source),
-        less(&less_source),
-        stylus(&stylus_source),
-    ];
-    super::markup::join_parts(parts, "\n")
 }
 
 #[cfg(test)]

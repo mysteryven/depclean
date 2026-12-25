@@ -26,6 +26,8 @@ Without options, it reports dependencies of the project and its workspaces that 
 
 It reads the configuration of Knip, such as `knip.json`, but not every tool that Knip has a plugin for is known yet, so it can report files and exports that are in use.
 
+It follows imports in JavaScript, TypeScript, Sass, Less, Stylus and Tailwind CSS. In languages for components, such as Vue and Svelte, it only looks for the packages they name.
+
 The options of depcheck, such as `--json` and `--ignores`, still work and give its report. So does a project with a configuration for depcheck, such as `.depcheckrc`, if there are no options.
 
 ## Compatibility
@@ -34,10 +36,10 @@ The options of depcheck, such as `--json` and `--ignores`, still work and give i
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 413 | 860 | 225 | 578 | 32.4% |
+| [Knip](https://knip.dev) 6.58.0 | 405 | 797 | 296 | 578 | 33.6% |
 <!-- /compat -->
 
-[COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. The goal for Knip is what it does with its default configuration, or with `--production`; cases for its other options, such as `--fix`, are out of scope. Most of the ones that fail need Knip's plugins.
+[COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. The goal for Knip is what it does with its default configuration, or with `--production`; cases for its other options, such as `--fix`, and for languages such as Vue and Svelte are out of scope. Most of the ones that fail need Knip's plugins.
 
 For single checks, depclean and Knip give the same result in this many of Knip's 428 fixtures without plugins: 399 for unused dependencies, 387 for unused files, 424 for unresolved imports and 425 for unlisted packages. For unused dependencies, that is 459 of its 602 plugin fixtures.
 

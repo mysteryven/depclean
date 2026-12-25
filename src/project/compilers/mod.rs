@@ -1,5 +1,5 @@
-//! Finds the code in files that aren't JavaScript, such as Vue components and
-//! stylesheets. What a compiler returns is TypeScript with the same imports.
+//! Finds the imports of files that aren't JavaScript, such as stylesheets. What a
+//! compiler returns is TypeScript with the same imports.
 
 use std::collections::HashMap;
 
@@ -11,22 +11,12 @@ use super::{
     path::{extension, relative},
 };
 
-mod astro;
-mod ember;
-mod markup;
-mod mdx;
 mod prisma;
 mod styles;
-mod svelte;
-mod vue;
 
 #[derive(Clone, Copy)]
 enum Compiler {
-    Astro,
-    AstroMdx,
-    Ember,
     Less,
-    Mdx,
     /// For files without imports, such as images.
     Nothing,
     Prisma {
@@ -34,28 +24,18 @@ enum Compiler {
     },
     Scss,
     Stylus,
-    Svelte,
     Tailwind,
-    Tsrx,
-    Vue,
 }
 
 impl Compiler {
     fn compile(self, text: &str) -> String {
         match self {
-            Self::Astro => astro::compile(text),
-            Self::AstroMdx => mdx::compile_for_astro(text),
-            Self::Ember => ember::compile(text),
             Self::Less => styles::less(text),
-            Self::Mdx => mdx::compile(text),
             Self::Nothing => String::new(),
             Self::Prisma { has_client } => prisma::compile(text, has_client),
             Self::Scss => styles::scss(text),
             Self::Stylus => styles::stylus(text),
-            Self::Svelte => svelte::compile(text),
             Self::Tailwind => styles::tailwind(text),
-            Self::Tsrx => markup::imports(text).join("\n"),
-            Self::Vue => vue::compile(text),
         }
     }
 }
@@ -82,69 +62,17 @@ const fn rule(
 /// These can also be turned on in the configuration.
 const BUILT_IN: &[Rule] = &[
     rule(
-        &[".mdx"],
-        Compiler::Mdx,
-        &[
-            "@mdx-js/esbuild",
-            "@mdx-js/loader",
-            "@mdx-js/mdx",
-            "@mdx-js/node-loader",
-            "@mdx-js/preact",
-            "@mdx-js/react",
-            "@mdx-js/rollup",
-            "@mdx-js/vue",
-            "remark-mdx",
-        ],
-    ),
-    rule(
         &[".sass", ".scss"],
         Compiler::Scss,
         &["sass", "sass-embedded", "node-sass"],
     ),
     rule(&[".less"], Compiler::Less, &["less"]),
     rule(&[".styl", ".stylus"], Compiler::Stylus, &["stylus"]),
-    rule(
-        &[".tsrx"],
-        Compiler::Tsrx,
-        &[
-            "@tsrx/core",
-            "@tsrx/react",
-            "@tsrx/preact",
-            "@tsrx/vue",
-            "@tsrx/solid",
-            "@tsrx/ripple",
-        ],
-    ),
 ];
 
 /// Those that belong to a tool. The configuration can turn them off by its name.
 /// The first one for an extension applies.
 const FROM_PLUGINS: &[(&str, Rule)] = &[
-    ("astro", rule(&[".astro"], Compiler::Astro, &["astro"])),
-    (
-        "astro",
-        rule(
-            &[".mdx"],
-            Compiler::AstroMdx,
-            &["@astrojs/mdx", "@astrojs/starlight"],
-        ),
-    ),
-    (
-        "ember",
-        rule(
-            &[".gjs", ".gts"],
-            Compiler::Ember,
-            &["ember-cli", "ember-source"],
-        ),
-    ),
-    (
-        "fumadocs",
-        rule(&[".mdx"], Compiler::Mdx, &["fumadocs-mdx"]),
-    ),
-    (
-        "nuxt",
-        rule(&[".vue"], Compiler::Vue, &["nuxt", "nuxt-nightly"]),
-    ),
     (
         "prisma",
         rule(
@@ -154,26 +82,9 @@ const FROM_PLUGINS: &[(&str, Rule)] = &[
         ),
     ),
     (
-        "qwik",
-        rule(&[".mdx"], Compiler::Mdx, &["@builder.io/qwik-city"]),
-    ),
-    (
-        "rspress",
-        rule(&[".mdx"], Compiler::Mdx, &["@rspress/core", "rspress"]),
-    ),
-    (
         "stencil",
         rule(&[".scss", ".sass"], Compiler::Scss, &["@stencil/sass"]),
     ),
-    (
-        "storybook",
-        rule(
-            &[".mdx"],
-            Compiler::Mdx,
-            &["@storybook/addon-docs", "@storybook/addon-essentials"],
-        ),
-    ),
-    ("svelte", rule(&[".svelte"], Compiler::Svelte, &["svelte"])),
     (
         "tailwind",
         rule(
@@ -186,14 +97,6 @@ const FROM_PLUGINS: &[(&str, Rule)] = &[
                 "@tailwindcss/postcss",
                 "@tailwindcss/cli",
             ],
-        ),
-    ),
-    (
-        "vue",
-        rule(
-            &[".vue"],
-            Compiler::Vue,
-            &["vue", "nuxt", "unplugin-vue", "@vitejs/plugin-vue"],
         ),
     ),
 ];
@@ -243,9 +146,7 @@ impl Compilers {
             compilers.packages.extend(packages);
         }
         for (plugin, rule) in FROM_PLUGINS {
-            let is_used = rule.packages.iter().any(|name| has(name))
-                // Addons only have it as a peer dependency.
-                || *plugin == "ember" && has_any("ember-source");
+            let is_used = rule.packages.iter().any(|name| has(name));
             if !is_used || settings.get(*plugin) == Some(&Value::Bool(false)) {
                 continue;
             }
@@ -354,18 +255,19 @@ mod tests {
     #[test]
     fn turns_on_by_dependency() {
         let manifest = json!({
-            "dependencies": { "vue": "*" },
+            "dependencies": { "tailwindcss": "*" },
             "devDependencies": { "sass": "*" },
-            "peerDependencies": { "svelte": "*", "ember-source": "*" },
+            "peerDependencies": { "less": "*" },
         });
-        let all = [".sass", ".scss", ".gjs", ".gts", ".vue"];
+        let all = [".sass", ".scss", ".css"];
         assert_eq!(extensions(manifest.clone(), json!({})), all);
-        assert_eq!(extensions(manifest, json!({ "vue": false })), all[..4]);
+        assert_eq!(extensions(manifest, json!({ "tailwind": false })), all[..2]);
     }
 
     #[test]
     fn turns_on_by_configuration() {
-        let config = json!({ "compilers": { "mdx": true, ".less": true, "vue": true, "jpg": "" } });
-        assert_eq!(extensions(json!({}), config), [".mdx", ".less", ".jpg"]);
+        let config =
+            json!({ "compilers": { "scss": true, ".less": true, "vue": true, "jpg": "" } });
+        assert_eq!(extensions(json!({}), config), [".scss", ".less", ".jpg"]);
     }
 }
