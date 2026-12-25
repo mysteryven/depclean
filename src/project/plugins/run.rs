@@ -122,6 +122,7 @@ fn resolve_all(projects: &[Project]) -> HashMap<ConfigKey, Vec<Input>> {
             let file = ConfigFile {
                 project,
                 path: &path,
+                is_nested: false,
             };
             let inputs = file.resolve(plugin);
             ((index, plugin.name, path), inputs)
@@ -165,7 +166,7 @@ impl Runner<'_, '_, '_> {
         for plugin in &project.plugins {
             let mut files = project.config_files(&config_patterns(project, plugin));
             files.extend(self.take_pending(index, plugin.name));
-            items.extend(self.run_plugin(index, plugin, &files));
+            items.extend(self.run_plugin(index, plugin, &files, false));
         }
         // Those that configuration files name.
         while let Some(next) = self.pending.iter().find(|pending| pending.0 == index) {
@@ -179,7 +180,7 @@ impl Runner<'_, '_, '_> {
                     let mut files = files;
                     files.retain(|path| !self.seen.contains(&key(path)));
                     if !files.is_empty() {
-                        items.extend(self.run_plugin(index, plugin, &files));
+                        items.extend(self.run_plugin(index, plugin, &files, true));
                     }
                 }
                 _ => items.extend(files.into_iter().map(|path| Item {
@@ -239,7 +240,13 @@ impl Runner<'_, '_, '_> {
         }
     }
 
-    fn run_plugin(&mut self, index: usize, plugin: &'static Plugin, files: &[String]) -> Vec<Item> {
+    fn run_plugin(
+        &mut self,
+        index: usize,
+        plugin: &'static Plugin,
+        files: &[String],
+        is_nested: bool,
+    ) -> Vec<Item> {
         let project = &self.projects[index];
         let manifest = manifest_path(project);
         let overrides = Overrides::new(project.workspace, plugin);
@@ -272,7 +279,12 @@ impl Runner<'_, '_, '_> {
                 continue;
             }
             let inputs = self.resolved.remove(&key);
-            let inputs = inputs.unwrap_or_else(|| ConfigFile { project, path }.resolve(plugin));
+            let file = ConfigFile {
+                project,
+                path,
+                is_nested,
+            };
+            let inputs = inputs.unwrap_or_else(|| file.resolve(plugin));
             for input in inputs {
                 self.add_input(index, input, path, &mut items);
             }

@@ -656,7 +656,7 @@ fn without_version(name: &str) -> &str {
 }
 
 /// The program that `./node_modules/.bin/program` starts.
-fn extract_binary(command: &str) -> Cow<'_, str> {
+pub fn extract_binary(command: &str) -> Cow<'_, str> {
     const MODULES: &str = "node_modules/";
     let mut command = Cow::Borrowed(command);
     if let Some(start) = command.find(MODULES) {

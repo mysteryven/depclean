@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::project::{
     args::Args,
     path::join,
-    plugins::{self, markdown},
+    plugins::{self, markdown, vite},
 };
 
 use super::{
@@ -164,65 +164,26 @@ fn eslint_formatter(name: &str, context: &Context) -> Input {
 
 fn vitest(args: &Args, context: &Context) -> Vec<Input> {
     let root = join(&context.dir, args.get("root").unwrap_or("."));
-    let in_root = |name: &str| module(name).at(Some(root.clone()));
     let mut inputs = Vec::new();
     if args.has("ui") {
         inputs.push(package("@vitest/ui").optional(true));
     }
     match args.get("coverage.provider") {
-        Some(provider @ ("v8" | "istanbul" | "c8")) => {
-            inputs.push(package(format!("@vitest/coverage-{provider}")));
+        Some(provider) => {
+            let custom = args.get("coverage.customProviderModule");
+            inputs.extend(vite::coverage_provider(provider, custom, &root));
         }
-        Some(_) => inputs.extend(args.get("coverage.customProviderModule").map(in_root)),
         None if args.has("coverage") || args.has_nested("coverage") => {
             inputs.push(package("@vitest/coverage-v8").optional(true));
         }
         None => {}
     }
-    const REPORTERS: &[&str] = &[
-        "agent",
-        "basic",
-        "blob",
-        "default",
-        "dot",
-        "github-actions",
-        "hanging-process",
-        "html",
-        "json",
-        "junit",
-        "minimal",
-        "tap",
-        "tap-flat",
-        "tree",
-        "verbose",
-    ];
-    let reporters = args
-        .all("reporter")
-        .filter(|name| !REPORTERS.contains(name));
-    inputs.extend(reporters.map(|name| match is_internal(name) {
-        true => in_root(name),
-        false => package(name),
-    }));
-    match args.get("environment") {
-        None | Some("node") => {}
-        Some(name) if is_internal(name) => inputs.push(in_root(name)),
-        Some(name @ ("jsdom" | "happy-dom")) => inputs.push(package(name)),
-        Some("edge-runtime") => inputs.push(package("@edge-runtime/vm")),
-        Some(name) => {
-            let name = format!("vitest-environment-{name}");
-            let is_optional = name == "vitest-environment-nuxt";
-            inputs.push(package(name).optional(is_optional));
-        }
-    }
-    inputs.extend(args.get("typecheck.checker").map(|checker| match checker {
-        "tsc" => package("typescript"),
-        "vue-tsc" => package(checker),
-        _ if checker.contains("node_modules/.bin/") => {
-            Input::new(Kind::Binary, super::extract_binary(checker))
-        }
-        _ if checker.starts_with(['.', '/']) => in_root(checker),
-        _ => Input::new(Kind::Binary, checker),
-    }));
+    let reporters = args.all("reporter");
+    inputs.extend(reporters.filter_map(|name| vite::reporter(name, &root)));
+    let environment = args.get("environment");
+    inputs.extend(environment.and_then(|name| vite::environment(name, Some(&root))));
+    let checker = args.get("typecheck.checker");
+    inputs.extend(checker.map(|name| vite::checker(name, &root)));
     inputs
 }
 

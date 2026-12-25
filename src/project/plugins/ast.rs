@@ -1,7 +1,12 @@
 //! Reads the code of configuration files, for what their value doesn't show.
 
+use std::collections::HashSet;
+
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
+use serde_json::Value;
+
+use super::ConfigFile;
 
 pub fn string_value<'e>(expression: &'e Expression) -> Option<&'e str> {
     match expression {
@@ -149,4 +154,112 @@ fn required<'e>(expression: &'e Expression) -> Option<&'e str> {
             .filter(|_| is_require)?
             .as_expression()?,
     )
+}
+
+/// The options in calls of what these modules export, such as plugins.
+pub fn options_of(program: &Program, file: &ConfigFile, modules: &[&str]) -> Vec<Value> {
+    let is_wanted = |source: &str| {
+        let mut modules = modules.iter();
+        modules.any(|module| {
+            let rest = source.strip_prefix(module);
+            rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    };
+    let mut names = HashSet::new();
+    for statement in &program.body {
+        match statement {
+            Statement::ImportDeclaration(import)
+                if import.source.value.as_str().is_some_and(is_wanted) =>
+            {
+                let specifiers = import.specifiers.iter().flatten();
+                names.extend(specifiers.map(|specifier| specifier.local().name.as_str()));
+            }
+            Statement::VariableDeclaration(declaration) => {
+                for declarator in &declaration.declarations {
+                    let source = declarator.init.as_ref().and_then(required);
+                    let name = declarator.id.get_identifier_name();
+                    let name = name.filter(|_| source.is_some_and(is_wanted));
+                    names.extend(name.map(|name| name.as_str()));
+                }
+            }
+            _ => {}
+        }
+    }
+    let is_wanted = |name: &str| names.contains(name);
+    collect(program, file, Wanted::Call(&is_wanted))
+}
+
+/// The values of all properties with this name.
+pub fn values_of(program: &Program, file: &ConfigFile, key: &str) -> Vec<Value> {
+    collect(program, file, Wanted::Property(key))
+}
+
+/// The options in `new Class({ ... })` and `new a.Class({ ... })`.
+pub fn instance_options(program: &Program, file: &ConfigFile, class: &str) -> Vec<Value> {
+    collect(program, file, Wanted::Class(class))
+}
+
+enum Wanted<'w> {
+    Call(&'w dyn Fn(&str) -> bool),
+    Class(&'w str),
+    Property(&'w str),
+}
+
+/// Goes through all of the code, as configurations can be built in many ways.
+struct Collector<'f, 'a> {
+    program: &'f Program<'a>,
+    file: &'f ConfigFile<'f>,
+    wanted: Wanted<'f>,
+    found: Vec<Value>,
+}
+
+fn collect(program: &Program, file: &ConfigFile, wanted: Wanted) -> Vec<Value> {
+    let mut collector = Collector {
+        program,
+        file,
+        wanted,
+        found: Vec::new(),
+    };
+    collector.visit_program(program);
+    collector.found
+}
+
+impl Collector<'_, '_> {
+    fn add(&mut self, value: Option<&Expression>) {
+        let value = value.and_then(|value| self.file.evaluate(self.program, value));
+        self.found.push(value.unwrap_or_default());
+    }
+}
+
+impl<'a> Visit<'a> for Collector<'_, 'a> {
+    fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+        let is_wanted = match (&self.wanted, &call.callee) {
+            (Wanted::Call(is_wanted), Expression::Identifier(name)) => is_wanted(&name.name),
+            _ => false,
+        };
+        if is_wanted {
+            self.add(call.arguments.first().and_then(Argument::as_expression));
+        }
+        walk::walk_call_expression(self, call);
+    }
+
+    fn visit_new_expression(&mut self, new: &NewExpression<'a>) {
+        let name = match &new.callee {
+            Expression::Identifier(name) => name.name.as_str(),
+            Expression::StaticMemberExpression(member) => member.property.name.as_str(),
+            _ => "",
+        };
+        if matches!(self.wanted, Wanted::Class(class) if class == name) {
+            self.add(new.arguments.first().and_then(Argument::as_expression));
+        }
+        walk::walk_new_expression(self, new);
+    }
+
+    fn visit_object_property(&mut self, property: &ObjectProperty<'a>) {
+        if matches!(self.wanted, Wanted::Property(key) if key_of(property).as_deref() == Some(key))
+        {
+            self.add(Some(&property.value));
+        }
+        walk::walk_object_property(self, property);
+    }
 }

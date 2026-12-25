@@ -28,9 +28,7 @@ pub enum Kind {
     Config(&'static str),
     /// A package in a catalog of pnpm.
     Catalog(String),
-    /// Imports of the name lead to one of these. The plugins for Vite and the like
-    /// need it, which are to come.
-    #[allow(dead_code)]
+    /// Imports of the name lead to one of these.
     Alias(Vec<String>),
     /// The name is not an issue, for a setting such as `ignoreDependencies`.
     Ignore(&'static str),

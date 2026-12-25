@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 use super::{lists, values, ConfigFile, Input, Plugin};
-use crate::{project::path::join, value::strings};
+use crate::{path::join, value::strings};
 
 /// See https://github.com/tarmolov/git-hooks-js.
 pub const GIT_HOOKS: Plugin = Plugin {

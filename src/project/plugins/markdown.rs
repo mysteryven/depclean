@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 use super::{file, is_internal, items, lists, module_or_package, names, Input, Plugin};
-use crate::{project::path::is_in_node_modules, value::strings};
+use crate::{path::is_in_node_modules, value::strings};
 
 /// See https://github.com/igorshubovych/markdownlint-cli#configuration.
 pub const MARKDOWNLINT: Plugin = Plugin {

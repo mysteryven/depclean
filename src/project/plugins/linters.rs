@@ -8,7 +8,7 @@ use super::{
     ast, cosmiconfig, eslint, is_internal, items, major, module_or_package, names, ConfigFile,
     FromProgram, Input, Plugin,
 };
-use crate::{package::keys, project::path::join, value::strings};
+use crate::{package::keys, path::join, value::strings};
 
 const BIOME_FILES: &[&str] = &["biome.json", "biome.jsonc", ".biome.json", ".biome.jsonc"];
 

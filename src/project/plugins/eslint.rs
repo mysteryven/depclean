@@ -12,10 +12,7 @@ use super::{
     },
     babel, is_internal, major, ConfigFile, FromProgram, Input, Plugin,
 };
-use crate::{
-    project::resolve::installed_name,
-    value::{self, strings},
-};
+use crate::{project::resolve::installed_name, value::strings};
 
 pub const PLUGIN: Plugin = Plugin {
     name: "eslint",
@@ -301,9 +298,8 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
                     json!({ method: names })
                 }
                 "config" if is_compat => {
-                    let path = std::path::Path::new(self.file.path);
                     let mut values =
-                        arguments.filter_map(|config| value::evaluate(self.program, path, config));
+                        arguments.filter_map(|config| self.file.evaluate(self.program, config));
                     values.next().unwrap_or_default()
                 }
                 _ => Value::Null,

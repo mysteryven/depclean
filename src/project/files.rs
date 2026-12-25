@@ -90,10 +90,9 @@ pub fn find_issues(
         project.extend(found.project);
         scopes.push(found.scope);
     }
-    let reader = Reader::new(workspaces);
-    let is_accepted = |file: &String| reader.accepts(file);
-    entries.retain(is_accepted);
-    project.retain(is_accepted);
+    let mut reader = Reader::new(workspaces);
+    entries.retain(|file| reader.accepts(file));
+    project.retain(|file| reader.accepts(file));
     project.extend(entries.iter().cloned());
 
     let mut resolver = Resolver::new(scopes, &reader.extensions);
@@ -109,8 +108,9 @@ pub fn find_issues(
     }
     entries.retain(|file| !found.development.contains(file));
     let commands = std::mem::take(&mut found.entries);
+    reader.add_pages(commands.iter());
     let started = commands.iter().cloned();
-    let started: HashSet<String> = started.filter(is_accepted).collect();
+    let started: HashSet<String> = started.filter(|file| reader.accepts(file)).collect();
     entries.extend(started.iter().cloned());
     project.extend(started.iter().cloned());
     let code = scripts::CodeReader::new(root, config, workspaces, &files, &resolver, &ignores);

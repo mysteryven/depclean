@@ -18,7 +18,7 @@ use self::{
     issues::{Settings, DEPENDENCIES, EXPORTS},
 };
 
-use crate::package::read_json;
+use crate::{package::read_json, path};
 
 mod args;
 mod calls;
@@ -41,7 +41,6 @@ mod issues;
 mod lines;
 mod manifest;
 mod packages;
-pub mod path;
 mod plugins;
 mod published;
 mod report;

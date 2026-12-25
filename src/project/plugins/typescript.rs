@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 use super::{ConfigFile, Input, Plugin};
-use crate::{project::path::join, value::strings};
+use crate::{path::join, value::strings};
 
 pub const PLUGIN: Plugin = Plugin {
     name: "typescript",

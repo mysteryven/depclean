@@ -77,7 +77,8 @@ fn with_preset(config: Map<String, Value>, dir: &str, depth: usize) -> Map<Strin
         return config;
     };
     let source = std::fs::read_to_string(&path).unwrap_or_default();
-    match value::parse_config_with_unknown(Path::new(&path), &source) {
+    let mut presets = value::parse_variants(Path::new(&path), &source, dir).into_iter();
+    match presets.next() {
         Some(Value::Object(preset)) => {
             let mut combined = with_preset(preset, dirname(&path), depth - 1);
             combined.extend(config);

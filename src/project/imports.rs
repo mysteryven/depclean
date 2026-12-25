@@ -482,6 +482,8 @@ impl<'s, 'a> Finder<'s, 'a> {
             (child, parent) = (parent, nodes.parent_id(parent));
         }
         match nodes.kind(parent) {
+            // Nothing else of the module is in use.
+            AstKind::CallExpression(call) if self.is_replaced(call) => return,
             AstKind::VariableDeclarator(declarator) => {
                 let is_named = matches!(declarator.id, BindingPattern::BindingIdentifier(_));
                 if is_awaited || !is_named {
@@ -535,6 +537,44 @@ impl<'s, 'a> Finder<'s, 'a> {
             _ => {}
         }
         self.add_use(index, Use::opaque());
+    }
+
+    /// Whether it's `vi.mock(import("./a"), () => ({ ... }))` for tests, without
+    /// the exports of the module.
+    fn is_replaced(&self, call: &CallExpression) -> bool {
+        let Expression::StaticMemberExpression(member) = &call.callee else {
+            return false;
+        };
+        let Expression::Identifier(object) = &member.object else {
+            return false;
+        };
+        let Some(Argument::ArrowFunctionExpression(function)) = call.arguments.get(1) else {
+            return false;
+        };
+        let body = function
+            .get_expression()
+            .map(Expression::without_parentheses);
+        let Some(Expression::ObjectExpression(exports)) = body else {
+            return false;
+        };
+        let mut properties = exports.properties.iter();
+        let is_plain = !function.r#async
+            && function.params.is_empty()
+            && !properties.any(|property| property.is_spread());
+        is_plain
+            && matches!(member.property.name.as_str(), "mock" | "doMock")
+            && matches!(object.name.as_str(), "vi" | "rs" | "rstest")
+            && self.is_from(object, &["vitest", "@rstest/core"])
+    }
+
+    /// Whether a name is an import from one of these modules.
+    fn is_from(&self, name: &IdentifierReference, modules: &[&str]) -> bool {
+        let scoping = self.semantic.scoping();
+        let symbol = scoping.get_reference(name.reference_id()).symbol_id();
+        let declaration = symbol.map(|symbol| scoping.symbol_declaration(symbol));
+        let import = declaration.map(|id| self.semantic.nodes().parent_kind(id));
+        matches!(import, Some(AstKind::ImportDeclaration(import))
+            if import.source.value.as_str().is_some_and(|name| modules.contains(&name)))
     }
 
     fn read_member_of(&mut self, import: usize, name: &str) {

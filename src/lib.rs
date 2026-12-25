@@ -11,6 +11,7 @@ mod mentions;
 mod options;
 mod package;
 mod parsers;
+mod path;
 mod project;
 mod scan;
 mod special;

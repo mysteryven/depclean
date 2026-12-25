@@ -5,12 +5,16 @@ use std::{cell::Cell, collections::HashMap, fs, path::Path, rc::Rc};
 
 use oxc_ast::ast::*;
 use oxc_span::SourceType;
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 /// The key of the pattern in the value of a regular expression.
 pub const REGEX: &str = "$regex";
 
-use crate::{package::resolve_module, project::path, scan, toml};
+use crate::{
+    package::resolve_module,
+    path::{dirname, join, to_text},
+    scan, toml,
+};
 
 /// Reads a configuration file. The extension only decides what to try first.
 /// Gives `None` if it isn't valid.
@@ -18,28 +22,64 @@ pub fn parse_config(path: &Path, source: &str) -> Option<Value> {
     parse_config_at(path, source, Limits::default())
 }
 
-/// The same, but properties that aren't constant are there as `null`.
-pub fn parse_config_with_unknown(path: &Path, source: &str) -> Option<Value> {
-    let limits = Limits {
-        keeps_unknown: true,
-        ..Limits::default()
-    };
-    parse_config_at(path, source, limits)
+/// The values that a configuration can have, as what it is can depend on the mode
+/// and such. Properties that aren't constant are there as `null`. `cwd` is where
+/// the tool runs.
+pub fn parse_variants(path: &Path, source: &str, cwd: &str) -> Vec<Value> {
+    let count = Cell::new(1);
+    let mut found: Vec<Value> = Vec::new();
+    for choice in 0..MAX_VARIANTS {
+        if choice >= count.get() {
+            break;
+        }
+        let limits = Limits {
+            variant: Some(Variant {
+                choice,
+                count: &count,
+                cwd,
+            }),
+            ..Limits::default()
+        };
+        let value = parse_config_at(path, source, limits);
+        found.extend(value.filter(|value| !found.contains(value)));
+    }
+    found
 }
 
 #[derive(Clone, Copy)]
-struct Limits {
+struct Limits<'l> {
     /// How many more files to follow `require` into.
     files: usize,
-    keeps_unknown: bool,
+    variant: Option<Variant<'l>>,
 }
 
-impl Default for Limits {
+/// Which of the possible values to take.
+#[derive(Clone, Copy)]
+struct Variant<'l> {
+    /// What to take where there is a choice.
+    choice: usize,
+    /// The most that there are to choose from in one place.
+    count: &'l Cell<usize>,
+    cwd: &'l str,
+}
+
+impl Default for Limits<'_> {
     fn default() -> Self {
         Self {
             files: MAX_FILES,
-            keeps_unknown: false,
+            variant: None,
         }
+    }
+}
+
+impl Limits<'_> {
+    /// Gives the indices of `count` things in the order to try them.
+    fn choose(&self, count: usize) -> impl Iterator<Item = usize> {
+        let start = self.variant.map_or(0, |variant| {
+            variant.count.set(variant.count.get().max(count));
+            variant.choice
+        });
+        (0..count).map(move |index| (start + index) % count)
     }
 }
 
@@ -99,22 +139,40 @@ pub fn parse_module(path: &Path, source: &str) -> Option<Value> {
 }
 
 fn parse_module_at(path: &Path, source: &str, limits: Limits) -> Option<Value> {
-    let read = |program: &Program| Evaluator::new(program, path, limits).exports(program);
+    parse_export(path, source, "default", limits)
+}
+
+fn parse_export(path: &Path, source: &str, name: &str, limits: Limits) -> Option<Value> {
+    let read = |program: &Program| Evaluator::new(program, path, limits).export(program, name);
     [SourceType::mjs().with_jsx(true), SourceType::ts()]
         .into_iter()
         .find_map(|source_type| scan::parse(source, source_type, read).ok())
         .flatten()
 }
 
-/// The value of an expression in a module, without what isn't constant.
-pub fn evaluate(program: &Program, path: &Path, expression: &Expression) -> Option<Value> {
-    Evaluator::new(program, path, Limits::default()).evaluate(expression, MAX_DEPTH)
+/// The value of an expression in a module, with `null` for what isn't constant.
+pub fn evaluate(
+    program: &Program,
+    path: &Path,
+    cwd: &str,
+    expression: &Expression,
+) -> Option<Value> {
+    let variant = Variant {
+        choice: 0,
+        count: &Cell::new(1),
+        cwd,
+    };
+    let limits = Limits {
+        variant: Some(variant),
+        ..Limits::default()
+    };
+    Evaluator::new(program, path, limits).evaluate(expression, MAX_DEPTH)
 }
 
 #[derive(Clone)]
 struct Evaluator<'p, 'a> {
     path: &'p Path,
-    limits: Limits,
+    limits: Limits<'p>,
     /// How many more steps to take.
     budget: Rc<Cell<usize>>,
     /// What the names in scope stand for.
@@ -123,12 +181,14 @@ struct Evaluator<'p, 'a> {
     changes: HashMap<&'p str, Vec<Change<'p, 'a>>>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Binding<'p, 'a> {
     Value(&'p Expression<'a>),
     Function(&'p Function<'a>),
-    /// The default export of another file.
-    Import(&'p str),
+    /// The export of another file with this name.
+    Import(&'p str, &'p str),
+    /// What a parameter stands for.
+    Constant(Rc<Value>),
     Unknown,
 }
 
@@ -150,9 +210,10 @@ enum ChangeKind<'p, 'a> {
 const MAX_DEPTH: usize = 64;
 const MAX_STEPS: usize = 100_000;
 const MAX_FILES: usize = 8;
+const MAX_VARIANTS: usize = 8;
 
 impl<'p, 'a> Evaluator<'p, 'a> {
-    fn new(program: &'p Program<'a>, path: &'p Path, limits: Limits) -> Self {
+    fn new(program: &'p Program<'a>, path: &'p Path, limits: Limits<'p>) -> Self {
         let mut evaluator = Self {
             path,
             limits,
@@ -160,7 +221,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             names: HashMap::new(),
             changes: HashMap::new(),
         };
-        evaluator.declare(&program.body);
+        evaluator.declare(&program.body, MAX_DEPTH);
         evaluator
     }
 
@@ -174,49 +235,109 @@ impl<'p, 'a> Evaluator<'p, 'a> {
         self.changes.remove(name);
     }
 
-    fn declare(&mut self, statements: &'p [Statement<'a>]) {
+    fn declare(&mut self, statements: &'p [Statement<'a>], depth: usize) {
         for statement in statements {
-            self.declare_statement(statement);
+            self.declare_statement(statement, depth);
         }
     }
 
-    fn declare_statement(&mut self, statement: &'p Statement<'a>) {
-        match statement {
-            Statement::VariableDeclaration(declaration) => {
-                for declarator in &declaration.declarations {
-                    if let Some(name) = declarator.id.get_identifier_name() {
-                        let value = declarator.init.as_ref();
-                        let binding = value.map_or(Binding::Unknown, Binding::Value);
-                        self.bind(name.as_str(), binding);
+    fn declare_variables(&mut self, declaration: &'p VariableDeclaration<'a>, depth: usize) {
+        for declarator in &declaration.declarations {
+            let value = declarator.init.as_ref();
+            if let Some(name) = declarator.id.get_identifier_name() {
+                let binding = value.map_or(Binding::Unknown, Binding::Value);
+                self.bind(name.as_str(), binding);
+            } else if self.limits.variant.is_some() {
+                let value = value.and_then(|value| self.evaluate(value, depth));
+                self.bind_pattern(&declarator.id, value);
+            }
+        }
+    }
+
+    fn declare_function(&mut self, function: &'p Function<'a>) {
+        if let Some(id) = &function.id {
+            self.bind(id.name.as_str(), Binding::Function(function));
+        }
+    }
+
+    /// Binds the names in a pattern such as `{ a, b: [c] }` to parts of the value.
+    fn bind_pattern(&mut self, pattern: &'p BindingPattern<'a>, value: Option<Value>) {
+        let value = value.filter(|value| !value.is_null());
+        match pattern {
+            BindingPattern::BindingIdentifier(name) => {
+                let binding =
+                    value.map_or(Binding::Unknown, |value| Binding::Constant(Rc::new(value)));
+                self.bind(name.name.as_str(), binding);
+            }
+            BindingPattern::AssignmentPattern(pattern) => {
+                match (value, pattern.left.get_identifier_name()) {
+                    (None, Some(name)) => {
+                        self.bind(name.as_str(), Binding::Value(&pattern.right));
+                    }
+                    (value, _) => self.bind_pattern(&pattern.left, value),
+                }
+            }
+            BindingPattern::ObjectPattern(pattern) => {
+                for property in &pattern.properties {
+                    let key = property.key.static_name();
+                    let key = key.as_ref().and_then(|key| key.as_str());
+                    let part = key.and_then(|key| value.as_ref()?.get(key).cloned());
+                    self.bind_pattern(&property.value, part);
+                }
+            }
+            BindingPattern::ArrayPattern(pattern) => {
+                for (index, element) in pattern.elements.iter().enumerate() {
+                    if let Some(element) = element {
+                        let part = value.as_ref().and_then(|value| value.get(index).cloned());
+                        self.bind_pattern(element, part);
                     }
                 }
             }
-            Statement::FunctionDeclaration(function) => {
-                if let Some(id) = &function.id {
-                    self.bind(id.name.as_str(), Binding::Function(function));
-                }
+        }
+    }
+
+    fn declare_statement(&mut self, statement: &'p Statement<'a>, depth: usize) {
+        match statement {
+            Statement::VariableDeclaration(declaration) => {
+                self.declare_variables(declaration, depth);
             }
+            Statement::FunctionDeclaration(function) => self.declare_function(function),
+            Statement::ExportDeclaration(export) => match &export.declaration {
+                Declaration::VariableDeclaration(declaration) => {
+                    self.declare_variables(declaration, depth);
+                }
+                Declaration::FunctionDeclaration(function) => {
+                    self.declare_function(function);
+                }
+                _ => {}
+            },
             Statement::ImportDeclaration(import) => {
                 let Some(source) = import.source.value.as_str() else {
                     return;
                 };
                 for specifier in import.specifiers.iter().flatten() {
-                    let is_default = matches!(
-                        specifier,
-                        ImportDeclarationSpecifier::ImportDefaultSpecifier(_)
-                    );
-                    if is_default {
-                        let name = specifier.local().name.as_str();
-                        self.bind(name, Binding::Import(source));
-                    }
+                    let exported = match specifier {
+                        ImportDeclarationSpecifier::ImportDefaultSpecifier(_) => "default",
+                        ImportDeclarationSpecifier::ImportSpecifier(specifier)
+                            if self.limits.variant.is_some() =>
+                        {
+                            match &specifier.imported {
+                                ModuleExportName::IdentifierName(name) => name.name.as_str(),
+                                _ => continue,
+                            }
+                        }
+                        _ => continue,
+                    };
+                    let name = specifier.local().name.as_str();
+                    self.bind(name, Binding::Import(source, exported));
                 }
             }
             Statement::ExpressionStatement(statement) => self.add_change(&statement.expression),
-            Statement::BlockStatement(block) => self.declare(&block.body),
+            Statement::BlockStatement(block) => self.declare(&block.body, depth),
             Statement::IfStatement(statement) => {
-                self.declare_statement(&statement.consequent);
+                self.declare_statement(&statement.consequent, depth);
                 if let Some(alternate) = &statement.alternate {
-                    self.declare_statement(alternate);
+                    self.declare_statement(alternate, depth);
                 }
             }
             _ => {}
@@ -263,12 +384,17 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                 Statement::ExportDefaultDeclaration(export) => {
                     exports = match &export.declaration {
                         ExportDefaultDeclarationKind::FunctionDeclaration(function) => {
-                            self.returned_by(function, MAX_DEPTH)
+                            self.returned_by(function, &[], MAX_DEPTH)
                         }
                         declaration => declaration
                             .as_expression()
                             .and_then(|expression| self.evaluate(expression, MAX_DEPTH)),
                     };
+                }
+                Statement::ExportNamedDeclaration(_) | Statement::ExportFromDeclaration(_)
+                    if self.limits.variant.is_some() =>
+                {
+                    exports = self.named_export(statement, "default").or(exports);
                 }
                 Statement::ExpressionStatement(statement) => {
                     self.assign_exports(&statement.expression, &mut exports);
@@ -277,6 +403,50 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             }
         }
         exports
+    }
+
+    /// The value of the export with this name, if the statement has that.
+    fn named_export(&self, statement: &'p Statement<'a>, name: &str) -> Option<Value> {
+        let find = |specifiers: &'p [ExportSpecifier<'a>]| {
+            let mut specifiers = specifiers.iter();
+            let found = specifiers.find(|specifier| specifier.exported.name() == name)?;
+            Some(found.local.name())
+        };
+        match statement {
+            Statement::ExportDeclaration(export) => {
+                let is_wanted = match &export.declaration {
+                    Declaration::VariableDeclaration(declaration) => {
+                        let names = declaration.declarations.iter();
+                        let mut names = names.filter_map(|item| item.id.get_identifier_name());
+                        names.any(|id| id == name)
+                    }
+                    Declaration::FunctionDeclaration(function) => {
+                        function.id.as_ref().is_some_and(|id| id.name == name)
+                    }
+                    _ => false,
+                };
+                is_wanted.then(|| self.variable(name, MAX_DEPTH))?
+            }
+            Statement::ExportNamedDeclaration(export) => {
+                self.variable(find(&export.specifiers)?.as_str(), MAX_DEPTH)
+            }
+            Statement::ExportFromDeclaration(export) => {
+                let local = find(&export.specifiers)?;
+                self.load(export.source.value.as_str()?, local.as_str())
+            }
+            _ => None,
+        }
+    }
+
+    /// The value of the export with this name, or else that property of the default
+    /// export, which is what CommonJS has.
+    fn export(&self, program: &'p Program<'a>, name: &str) -> Option<Value> {
+        if name == "default" {
+            return self.exports(program);
+        }
+        let mut statements = program.body.iter();
+        let found = statements.find_map(|statement| self.named_export(statement, name));
+        found.or_else(|| self.exports(program)?.get(name).cloned())
     }
 
     /// Handles `module.exports = a`, `exports.a = b` and `module.exports.a = b`.
@@ -331,35 +501,29 @@ impl<'p, 'a> Evaluator<'p, 'a> {
         self.take_steps(1)?;
         match expression {
             Expression::StringLiteral(literal) => literal.value.as_str().map(Value::from),
-            Expression::TemplateLiteral(template) => match template.quasis.as_slice() {
-                [quasi] => quasi.value.cooked.as_ref()?.as_str().map(Value::from),
-                quasis => {
-                    let mut text = String::new();
-                    for (index, quasi) in quasis.iter().enumerate() {
-                        text += quasi.value.cooked.as_ref()?.as_str()?;
-                        if let Some(expression) = template.expressions.get(index) {
-                            text += self.evaluate(expression, depth)?.as_str()?;
-                        }
+            Expression::TemplateLiteral(template) => {
+                let mut text = String::new();
+                for (index, quasi) in template.quasis.iter().enumerate() {
+                    text.push_str(quasi.value.cooked.as_ref()?.as_str()?);
+                    if let Some(part) = template.expressions.get(index) {
+                        text.push_str(&to_piece(&self.evaluate(part, depth)?)?);
                     }
-                    Some(text.into())
                 }
-            },
+                Some(text.into())
+            }
+            Expression::BinaryExpression(binary) if binary.operator == BinaryOperator::Addition => {
+                let left = self.evaluate(&binary.left, depth)?;
+                let right = self.evaluate(&binary.right, depth)?;
+                Some(format!("{}{}", left.as_str()?, right.as_str()?).into())
+            }
             Expression::BooleanLiteral(literal) => Some(literal.value.into()),
             Expression::NumericLiteral(literal) => Some(literal.value.into()),
             Expression::NullLiteral(_) => Some(Value::Null),
             Expression::RegExpLiteral(literal) => {
                 let pattern = literal.regex.pattern.text.to_string();
-                Some(serde_json::json!({ REGEX: pattern }))
+                Some(json!({ REGEX: pattern }))
             }
-            Expression::Identifier(identifier) if identifier.name == "__dirname" => self.dir(),
             Expression::Identifier(identifier) => self.variable(identifier.name.as_str(), depth),
-            // `import.meta.dirname`
-            Expression::StaticMemberExpression(member)
-                if member.property.name == "dirname"
-                    && matches!(member.object, Expression::ImportMeta(_)) =>
-            {
-                self.dir()
-            }
             Expression::ArrayExpression(array) => {
                 Some(Value::Array(self.evaluate_all(&array.elements, depth)))
             }
@@ -383,7 +547,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                                 }),
                             };
                             let value = self.evaluate(&property.value, depth);
-                            let unknown = self.limits.keeps_unknown.then_some(Value::Null);
+                            let unknown = self.limits.variant.map(|_| Value::Null);
                             if let (Some(key), Some(value)) = (key, value.or(unknown)) {
                                 map.insert(key, value);
                             }
@@ -393,12 +557,28 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                 Some(Value::Object(map))
             }
             // Either side may be used, so prefer the one that is known.
-            Expression::ConditionalExpression(conditional) => self
-                .evaluate(&conditional.consequent, depth)
-                .or_else(|| self.evaluate(&conditional.alternate, depth)),
-            Expression::LogicalExpression(logical) => self
-                .evaluate(&logical.right, depth)
-                .or_else(|| self.evaluate(&logical.left, depth)),
+            Expression::ConditionalExpression(_) => {
+                let mut sides = Vec::new();
+                let mut rest = expression;
+                while let Expression::ConditionalExpression(conditional) = rest {
+                    sides.push(&conditional.consequent);
+                    rest = &conditional.alternate;
+                }
+                sides.push(rest);
+                let mut order = self.limits.choose(sides.len());
+                order.find_map(|index| self.evaluate(sides[index], depth))
+            }
+            Expression::LogicalExpression(logical) => {
+                let sides = [&logical.right, &logical.left];
+                let find = |index: usize| self.evaluate(sides[index], depth);
+                match logical.operator {
+                    LogicalOperator::And => find(0).or_else(|| find(1)),
+                    _ => self.limits.choose(2).find_map(find),
+                }
+            }
+            Expression::TSNonNullExpression(expression) => {
+                self.evaluate(&expression.expression, depth)
+            }
             Expression::TSAsExpression(expression) => self.evaluate(&expression.expression, depth),
             Expression::TSSatisfiesExpression(expression) => {
                 self.evaluate(&expression.expression, depth)
@@ -407,20 +587,49 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                 self.evaluate(&expression.expression, depth)
             }
             Expression::AwaitExpression(expression) => self.evaluate(&expression.argument, depth),
-            Expression::ArrowFunctionExpression(function) => match &function.body {
-                ArrowFunctionBody::FunctionBody(body) => {
-                    self.returned(&function.params, body, depth)
-                }
-                body => self
-                    .enter(&function.params, &[])?
-                    .evaluate(body.as_expression()?, depth),
-            },
-            Expression::FunctionExpression(function) => self.returned_by(function, depth),
+            Expression::ArrowFunctionExpression(function) => self.arrow(function, &[], depth),
+            Expression::FunctionExpression(function) => self.returned_by(function, &[], depth),
             Expression::CallExpression(call) => self.call(call, depth),
-            Expression::StaticMemberExpression(member) => self
-                .evaluate(&member.object, depth)?
-                .get(member.property.name.as_str())
-                .cloned(),
+            Expression::NewExpression(new) if new.callee.is_specific_id("URL") => {
+                let cwd = self.limits.variant?.cwd;
+                let arguments = self.arguments(&new.arguments, depth);
+                let [Some(Value::String(path)), Some(Value::String(base))] = arguments.as_slice()
+                else {
+                    return None;
+                };
+                Some(join(&join(cwd, dirname(base)), path).into())
+            }
+            Expression::StaticMemberExpression(member) => {
+                let name = member.property.name.as_str();
+                if matches!(&member.object, Expression::ImportMeta(_)) {
+                    self.limits.variant?;
+                    let path = to_text(self.path);
+                    return match name {
+                        "url" | "filename" => Some(path.into()),
+                        "dirname" | "dir" => Some(dirname(&path).into()),
+                        _ => None,
+                    };
+                }
+                match self.evaluate(&member.object, depth)? {
+                    // Those of a URL.
+                    path @ Value::String(_) if matches!(name, "href" | "pathname") => Some(path),
+                    value => value.get(name).cloned(),
+                }
+            }
+            Expression::ComputedMemberExpression(member) if self.limits.variant.is_some() => {
+                let object = self.evaluate(&member.object, depth)?;
+                match self.evaluate(&member.expression, depth) {
+                    Some(Value::String(key)) => object.get(key).cloned(),
+                    Some(Value::Number(index)) => object.get(index.as_f64()? as usize).cloned(),
+                    Some(_) => None,
+                    // It can be any of them.
+                    None => {
+                        let values: Vec<&Value> = object.as_object()?.values().collect();
+                        let index = self.limits.choose(values.len()).next()?;
+                        Some(values[index].clone())
+                    }
+                }
+            }
             _ => None,
         }
     }
@@ -428,9 +637,19 @@ impl<'p, 'a> Evaluator<'p, 'a> {
     fn variable(&self, name: &str, depth: usize) -> Option<Value> {
         let value = match self.names.get(name) {
             Some(Binding::Value(value)) => self.evaluate(value, depth),
-            Some(Binding::Function(function)) => self.returned_by(function, depth),
-            Some(Binding::Import(source)) => self.load(source),
-            Some(Binding::Unknown) | None => None,
+            Some(Binding::Function(function)) => self.returned_by(function, &[], depth),
+            Some(Binding::Import(source, name)) => self.load(source, name),
+            Some(Binding::Constant(value)) => Some(value.as_ref().clone()),
+            Some(Binding::Unknown) => None,
+            None => {
+                self.limits.variant?;
+                let path = to_text(self.path);
+                match name {
+                    "__filename" => Some(path.into()),
+                    "__dirname" => Some(dirname(&path).into()),
+                    _ => None,
+                }
+            }
         };
         let Some(changes) = self.changes.get(name) else {
             return value;
@@ -473,22 +692,13 @@ impl<'p, 'a> Evaluator<'p, 'a> {
         match &call.callee {
             Expression::Identifier(callee) if callee.name == "require" => {
                 let source = arguments().into_iter().next()?;
-                return self.load(source.as_str()?);
-            }
-            Expression::Identifier(callee)
-                if matches!(callee.name.as_str(), "join" | "resolve")
-                    && !self.names.contains_key(callee.name.as_str()) =>
-            {
-                return join_paths(call, &arguments());
+                return self.load(source.as_str()?, "default");
             }
             Expression::StaticMemberExpression(callee) => {
                 let is_object = |name: &str| matches!(&callee.object, Expression::Identifier(object) if object.name == name);
                 match callee.property.name.as_str() {
                     // A path into the package.
                     "resolve" if is_object("require") => return arguments().into_iter().next(),
-                    "join" | "resolve" if is_object("path") => {
-                        return join_paths(call, &arguments());
-                    }
                     "filter" | "sort" | "reverse" => return self.evaluate(&callee.object, depth),
                     "concat" => {
                         let object = self.evaluate(&callee.object, depth);
@@ -506,6 +716,12 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             }
             _ => {}
         }
+        if let Some(variant) = self.limits.variant {
+            let value = self.known_call(call, variant.cwd, depth);
+            if value.is_some() {
+                return value;
+            }
+        }
         // Helpers like `defineConfig` return their argument, and those like
         // `merge` combine them.
         let (objects, others): (Vec<_>, Vec<_>) =
@@ -517,12 +733,140 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             .or_else(|| lists.reduce(merge))
     }
 
-    fn dir(&self) -> Option<Value> {
-        Some(path::to_text(self.path.parent()?).into())
+    /// Handles functions of the file, and some that configurations often use.
+    fn known_call(&self, call: &'p CallExpression<'a>, cwd: &str, depth: usize) -> Option<Value> {
+        let arguments = self.arguments(&call.arguments, depth);
+        let (object, name) = match &call.callee {
+            Expression::Identifier(callee) => (None, callee.name.as_str()),
+            Expression::StaticMemberExpression(callee) => {
+                (Some(&callee.object), callee.property.name.as_str())
+            }
+            _ => return None,
+        };
+        let is_object = |name: &str| object.is_some_and(|object| object.is_specific_id(name));
+        if object.is_none() {
+            let value = match self.names.get(name) {
+                Some(Binding::Import(source, name)) => self.load(source, name),
+                Some(_) => self.apply(&call.callee, &arguments, depth),
+                None => None,
+            };
+            if value.is_some() {
+                return value;
+            }
+        }
+        if is_object("process") && name == "cwd" {
+            return Some(cwd.into());
+        }
+        if is_object("Promise") {
+            return None;
+        }
+        if is_object("Object") {
+            let first = arguments.first()?.as_ref()?;
+            return match name {
+                "keys" => Some(first.as_object()?.keys().cloned().collect()),
+                "values" => Some(first.as_object()?.values().cloned().collect()),
+                "entries" => {
+                    let entries = first.as_object()?.iter();
+                    Some(entries.map(|(key, value)| json!([key, value])).collect())
+                }
+                "fromEntries" => {
+                    let entries = first.as_array()?.iter();
+                    let entries = entries
+                        .filter_map(|entry| Some((entry.get(0)?.as_str()?, entry.get(1)?.clone())));
+                    Some(
+                        entries
+                            .map(|(key, value)| (key.to_string(), value))
+                            .collect(),
+                    )
+                }
+                _ => None,
+            };
+        }
+        let texts = arguments.iter().map(|argument| argument.as_ref()?.as_str());
+        let texts: Option<Vec<&str>> = texts.collect();
+        if let Some(Value::Array(items)) = object.and_then(|object| self.evaluate(object, depth)) {
+            let function = call.arguments.first().and_then(Argument::as_expression);
+            return match name {
+                "map" | "flatMap" => {
+                    let function = function?;
+                    let items = items.into_iter();
+                    let items = items.filter_map(|item| self.apply(function, &[Some(item)], depth));
+                    Some(match name {
+                        "map" => items.collect(),
+                        _ => flatten(items),
+                    })
+                }
+                "flat" => Some(flatten(items.into_iter())),
+                "join" => {
+                    let items: Option<Vec<String>> = items.iter().map(to_piece).collect();
+                    Some(items?.join(texts?.first().unwrap_or(&",")).into())
+                }
+                _ => None,
+            };
+        }
+        let paths = texts.filter(|paths| !paths.is_empty())?;
+        match name {
+            "resolve" => {
+                let path = paths
+                    .iter()
+                    .fold(cwd.to_string(), |dir, path| join(&dir, path));
+                Some(path.into())
+            }
+            "join" => Some(join("", &paths.join("/")).into()),
+            "dirname" => Some(dirname(paths[0]).into()),
+            "fileURLToPath" | "pathToFileURL" | "normalizePath" => Some(paths[0].into()),
+            _ => None,
+        }
     }
 
-    /// Reads another file of the project.
-    fn load(&self, source: &str) -> Option<Value> {
+    /// The arguments of a call by their position.
+    fn arguments(&self, arguments: &'p [Argument<'a>], depth: usize) -> Vec<Option<Value>> {
+        let arguments = arguments.iter().map(Argument::as_expression);
+        arguments
+            .map(|argument| self.evaluate(argument?, depth))
+            .collect()
+    }
+
+    /// What a function returns for these arguments.
+    fn apply(
+        &self,
+        function: &'p Expression<'a>,
+        arguments: &[Option<Value>],
+        depth: usize,
+    ) -> Option<Value> {
+        let depth = depth.checked_sub(1)?;
+        match function {
+            Expression::ArrowFunctionExpression(function) => self.arrow(function, arguments, depth),
+            Expression::FunctionExpression(function) => {
+                self.returned_by(function, arguments, depth)
+            }
+            Expression::Identifier(name) => match self.names.get(name.name.as_str())? {
+                Binding::Value(value) => self.apply(value, arguments, depth),
+                Binding::Function(function) => self.returned_by(function, arguments, depth),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn arrow(
+        &self,
+        function: &'p ArrowFunctionExpression<'a>,
+        arguments: &[Option<Value>],
+        depth: usize,
+    ) -> Option<Value> {
+        match &function.body {
+            ArrowFunctionBody::FunctionBody(body) => {
+                self.returned(&function.params, body, arguments, depth)
+            }
+            body => self
+                .enter(&function.params, &[], arguments, depth)?
+                .evaluate(body.as_expression()?, depth),
+        }
+    }
+
+    /// Reads an export of another file of the project.
+    fn load(&self, source: &str, name: &str) -> Option<Value> {
         if !source.starts_with('.') {
             return None;
         }
@@ -532,23 +876,38 @@ impl<'p, 'a> Evaluator<'p, 'a> {
         };
         self.take_steps(MAX_STEPS / 100)?;
         let path = resolve_module(&self.path.parent()?.join(source))?;
-        parse_config_at(&path, &fs::read_to_string(&path).ok()?, limits)
+        let text = fs::read_to_string(&path).ok()?;
+        match name {
+            "default" => parse_config_at(&path, &text, limits),
+            name => parse_export(&path, &text, name, limits),
+        }
     }
 
-    fn returned_by(&self, function: &'p Function<'a>, depth: usize) -> Option<Value> {
-        self.returned(&function.params, function.body.as_ref()?, depth)
+    fn returned_by(
+        &self,
+        function: &'p Function<'a>,
+        arguments: &[Option<Value>],
+        depth: usize,
+    ) -> Option<Value> {
+        let body = function.body.as_ref()?;
+        self.returned(&function.params, body, arguments, depth)
     }
 
     /// The scope of a function.
-    fn enter(&self, params: &'p FormalParameters<'a>, body: &'p [Statement<'a>]) -> Option<Self> {
+    fn enter(
+        &self,
+        params: &'p FormalParameters<'a>,
+        body: &'p [Statement<'a>],
+        arguments: &[Option<Value>],
+        depth: usize,
+    ) -> Option<Self> {
         self.take_steps(self.names.len())?;
         let mut scope = self.clone();
-        for param in &params.items {
-            if let Some(name) = param.pattern.get_identifier_name() {
-                scope.bind(name.as_str(), Binding::Unknown);
-            }
+        for (index, param) in params.items.iter().enumerate() {
+            let value = arguments.get(index).cloned().flatten();
+            scope.bind_pattern(&param.pattern, value);
         }
-        scope.declare(body);
+        scope.declare(body, depth);
         Some(scope)
     }
 
@@ -557,27 +916,81 @@ impl<'p, 'a> Evaluator<'p, 'a> {
         &self,
         params: &'p FormalParameters<'a>,
         body: &'p FunctionBody<'a>,
+        arguments: &[Option<Value>],
         depth: usize,
     ) -> Option<Value> {
-        let scope = self.enter(params, &body.statements)?;
-        let mut statements = body.statements.iter().rev();
-        statements.find_map(|statement| match statement {
-            Statement::ReturnStatement(statement) => {
-                scope.evaluate(statement.argument.as_ref()?, depth)
-            }
+        let scope = self.enter(params, &body.statements, arguments, depth)?;
+        let mut returned = Vec::new();
+        find_returned(
+            &body.statements,
+            self.limits.variant.is_some(),
+            &mut returned,
+        );
+        returned.reverse();
+        let mut order = self.limits.choose(returned.len());
+        order.find_map(|index| scope.evaluate(returned[index], depth))
+    }
+}
+
+/// Finds what the statements return or pass to `config.set`. `is_deep` includes
+/// the statements in others.
+fn find_returned<'p, 'a>(
+    statements: &'p [Statement<'a>],
+    is_deep: bool,
+    found: &mut Vec<&'p Expression<'a>>,
+) {
+    for statement in statements {
+        match statement {
+            Statement::ReturnStatement(statement) => found.extend(&statement.argument),
             Statement::ExpressionStatement(statement) => {
                 let Expression::CallExpression(call) = &statement.expression else {
-                    return None;
+                    continue;
                 };
                 let Expression::StaticMemberExpression(callee) = &call.callee else {
-                    return None;
+                    continue;
                 };
-                let argument = call.arguments.first()?.as_expression()?;
-                (callee.property.name == "set").then(|| scope.evaluate(argument, depth))?
+                if callee.property.name == "set" {
+                    found.extend(call.arguments.first().and_then(Argument::as_expression));
+                }
             }
-            _ => None,
-        })
+            Statement::BlockStatement(block) if is_deep => {
+                find_returned(&block.body, is_deep, found);
+            }
+            Statement::IfStatement(statement) if is_deep => {
+                let sides = [Some(&statement.consequent), statement.alternate.as_ref()];
+                for side in sides.into_iter().flatten() {
+                    find_returned(std::slice::from_ref(side), is_deep, found);
+                }
+            }
+            Statement::SwitchStatement(statement) if is_deep => {
+                for case in &statement.cases {
+                    find_returned(&case.consequent, is_deep, found);
+                }
+            }
+            Statement::TryStatement(statement) if is_deep => {
+                find_returned(&statement.block.body, is_deep, found);
+            }
+            _ => {}
+        }
     }
+}
+
+/// A piece of a text.
+fn to_piece(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(number) => Some(number.as_f64()?.to_string()),
+        _ => None,
+    }
+}
+
+/// Replaces lists by their items.
+fn flatten(items: impl Iterator<Item = Value>) -> Value {
+    let items = items.flat_map(|item| match item {
+        Value::Array(items) => items,
+        item => vec![item],
+    });
+    items.collect()
 }
 
 enum Item<'p, 'a> {
@@ -608,21 +1021,6 @@ impl<'a> MaybeSpread<'a> for ArrayExpressionElement<'a> {
             element => element.as_expression().map_or(Item::Hole, Item::Expression),
         }
     }
-}
-
-/// The path that `path.join` or `path.resolve` gives, if all parts of it are known.
-fn join_paths(call: &CallExpression, parts: &[Value]) -> Option<Value> {
-    if call.arguments.len() != parts.len() {
-        return None;
-    }
-    let mut parts = parts.iter();
-    let first = parts.next()?.as_str()?.to_string();
-    let path = parts.try_fold(first, |path, part| {
-        // Some write `path.join(__dirname, '/a')`.
-        let part = part.as_str()?.trim_start_matches('/');
-        Some(path::join(&path, part))
-    });
-    path.map(Value::from)
 }
 
 /// Combines two configurations. Lists are joined.
@@ -674,12 +1072,10 @@ pub fn strings(value: Option<&Value>) -> Vec<&str> {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     fn parse(source: &str) -> Option<Value> {
-        parse_module(Path::new("/a/a.js"), source)
+        parse_module(Path::new("a.js"), source)
     }
 
     #[test]
@@ -734,10 +1130,6 @@ mod tests {
                 json!({ "c": "d" }),
             ),
             (
-                "module.exports = { [path.join(__dirname, '../b')]: `${join('c', 'd')}/e`, f: join(g, 'h') }",
-                json!({ "/b": "c/d/e" }),
-            ),
-            (
                 "const a = b, b = a; module.exports = { a, c: 'd' }",
                 json!({ "c": "d" }),
             ),
@@ -752,5 +1144,17 @@ mod tests {
             .map(|i| format!("const a{i} = [a{}, a{}];", i - 1, i - 1))
             .collect();
         parse(&format!("const a0 = 1; {nested} module.exports = a59"));
+    }
+
+    #[test]
+    fn paths_and_variants() {
+        let source = "module.exports = {
+            [path.join(__dirname, '../b')]: `${join('c', 'd')}/e`,
+            f: g ? 'h' : resolve('i'),
+            j: k(),
+        }";
+        let found = parse_variants(Path::new("/a/a.js"), source, "/l");
+        let expected = ["h", "/l/i"].map(|f| json!({ "/b": "c/d/e", "f": f, "j": null }));
+        assert_eq!(found, expected);
     }
 }
