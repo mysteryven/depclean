@@ -35,12 +35,16 @@ It reads JavaScript, JSX, TypeScript, Vue, Svelte, CoffeeScript, Sass, GraphQL, 
 
 ## Compatibility
 
-| compared with | on | result |
-| --- | --- | --- |
-| [depcheck] 1.4.7 | its own 841 tests for the CLI and the detectors | all pass |
-| [Knip] 6.58.0 | unused dependencies in its 594 plugin fixtures | same result in 441 |
+<!-- compat -->
+| Test cases of | passed | failed | not applicable | pass rate |
+| --- | ---: | ---: | ---: | ---: |
+| [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 100.0% |
+| [Knip](https://knip.dev) 6.58.0 | 13 | 1516 | 547 | 0.8% |
+<!-- /compat -->
 
-In those fixtures, depclean reports 188 dependencies as unused that Knip doesn't, and Knip reports 70 that depclean doesn't. Unused files and exports, which Knip also finds, aren't supported yet.
+[COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. Most of Knip's fail because depclean doesn't report unused files and exports yet.
+
+For unused dependencies alone, depclean and Knip give the same result in 441 of Knip's 594 plugin fixtures. It reports 188 dependencies as unused that Knip doesn't, and Knip reports 70 that depclean doesn't.
 
 ## Differences from depcheck
 
@@ -58,6 +62,7 @@ git submodule update --init   # Knip, for its tests and fixtures
 
 just build
 just test jest   # one of depcheck's suites against the binary
+just compat      # update COMPATIBILITY.md and the pass rates above
 just verify      # everything
 ```
 
