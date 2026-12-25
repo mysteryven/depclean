@@ -1,5 +1,9 @@
-//! Finds unused and missing dependencies of JavaScript projects. A port of
-//! [depcheck](https://github.com/depcheck/depcheck).
+//! Finds unused and missing dependencies of JavaScript projects, and unused
+//! files and exports.
+//!
+//! `project` follows the imports. The rest started as a port of
+//! [depcheck](https://github.com/depcheck/depcheck), and knows where tools name
+//! packages. A package is only unused if neither finds a use.
 
 use std::path::Path;
 
@@ -8,23 +12,54 @@ mod mentions;
 mod options;
 mod package;
 mod parsers;
-pub mod project;
+mod project;
 mod scan;
 mod special;
 mod value;
 mod vue;
 
 pub use check::{check, Report};
-pub use options::{Command, Options, HELP};
+pub use options::Options;
 
-/// Runs the command line interface. Returns what to print and whether there is
-/// an issue.
-pub fn run(args: &[String]) -> Result<(String, bool), String> {
-    let options = match Options::read(args)? {
-        Command::Help => return Ok((HELP.to_string(), false)),
-        Command::Version => return Ok((env!("CARGO_PKG_VERSION").to_string(), false)),
-        Command::Check(options) => options,
-    };
+pub const HELP: &str = "\
+Usage: depclean [DIR] [OPTIONS]
+
+Finds unused dependencies, packages that package.json doesn't list, and imports
+of files that don't exist.
+
+Options:
+  --directory DIR    The project (default: the current directory)
+  --include TYPES    What to report instead, such as files,exports,types, or all
+  --exclude TYPES    What to leave out
+  --production       Only look at code for production, not at tests and tools
+  --reporter json    Print JSON
+  -c, --config FILE  The configuration, instead of knip.json
+  -h, --help         Show this help
+  -V, --version      Show the version
+
+The options of depcheck, such as --json and --ignores, give its report.";
+
+/// What depcheck exits with if there is an issue.
+const DEPCHECK_ISSUE: u8 = 255;
+
+/// Runs the command line interface. Returns what to print, and the exit code.
+pub fn run(args: &[String]) -> Result<(String, u8), String> {
+    let has = |names: [&str; 2]| args.iter().any(|arg| names.contains(&arg.as_str()));
+    if has(["-h", "--help"]) {
+        return Ok((HELP.to_string(), 0));
+    }
+    if has(["-V", "--version"]) {
+        return Ok((env!("CARGO_PKG_VERSION").to_string(), 0));
+    }
+    match options::is_for_depcheck(args)? {
+        true => run_as_depcheck(args),
+        false => project::run(args),
+    }
+}
+
+/// Gives the report of depcheck, with its options.
+fn run_as_depcheck(args: &[String]) -> Result<(String, u8), String> {
+    let options = Options::read(args)?;
     let dir = &options.dir;
     let root = std::path::absolute(dir).map_err(|error| error.to_string())?;
     if !root.exists() {
@@ -34,7 +69,12 @@ pub fn run(args: &[String]) -> Result<(String, bool), String> {
         return Err(format!("Path {dir} does not contain a package.json file"));
     }
     let report = check(&root, &options)?;
-    Ok((format_report(&report, &options, &root), report.has_issue()))
+    let code = if report.has_issue() {
+        DEPCHECK_ISSUE
+    } else {
+        0
+    };
+    Ok((format_report(&report, &options, &root), code))
 }
 
 fn format_report(report: &Report, options: &Options, root: &Path) -> String {

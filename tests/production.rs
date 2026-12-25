@@ -38,10 +38,13 @@ fn looks_at_production_code() {
     }
     let find = |more: &[&str]| {
         let dir = dir.to_string_lossy();
-        let args = [&["--directory", &*dir, "--reporter=json"], more].concat();
+        let args = [
+            &["--directory", &*dir, "--reporter=json", "--include=all"],
+            more,
+        ]
+        .concat();
         let args: Vec<_> = args.into_iter().map(String::from).collect();
-        let report: Value =
-            serde_json::from_str(&depclean::project::run(&args).unwrap().0).unwrap();
+        let report: Value = serde_json::from_str(&depclean::run(&args).unwrap().0).unwrap();
         let mut found = Vec::new();
         for (kind, files) in report["issues"].as_object().unwrap() {
             for (file, issues) in files.as_object().unwrap() {

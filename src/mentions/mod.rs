@@ -16,7 +16,7 @@ mod files;
 mod literals;
 mod names;
 
-pub use companions::add_companions;
+pub use companions::{add_companions, companions_of};
 pub use files::Kind;
 pub use names::Index;
 use names::Names;

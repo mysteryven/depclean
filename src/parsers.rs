@@ -45,6 +45,14 @@ impl Parser {
         })
     }
 
+    /// Whether it only finds packages that the text of the file names.
+    pub fn is_code(self) -> bool {
+        matches!(
+            self,
+            Self::Es6 | Self::Es7 | Self::Jsx | Self::TypeScript | Self::Vue
+        )
+    }
+
     /// The parsers depcheck uses for a file unless told otherwise.
     pub fn defaults_for(path: &Path) -> Vec<Self> {
         let name = path.file_name().and_then(|name| name.to_str());

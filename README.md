@@ -36,7 +36,7 @@ This finds dependencies, files, exports, types, enum members and namespace membe
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 399 | 874 | 225 | 578 | 31.3% |
+| [Knip](https://knip.dev) 6.58.0 | 406 | 867 | 225 | 578 | 31.8% |
 <!-- /compat -->
 
 [COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. The goal for Knip is what it does with its default configuration, or with `--production`; cases for its other options, such as `--fix`, are out of scope. Most of the ones that fail need Knip's plugins.
