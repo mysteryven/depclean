@@ -15,11 +15,26 @@ import {
   availableSpecials,
 } from './constants';
 
+function canResolve(moduleName, paths) {
+  try {
+    require.resolve(moduleName, { paths });
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
 function registerTs(rootDir) {
   if (!require.extensions['.ts']) {
-    const ts = tryRequire('typescript', [rootDir, process.cwd(), __dirname]);
-    if (ts) {
+    const paths = [rootDir, process.cwd(), __dirname];
+    if (canResolve('typescript', paths)) {
       require.extensions['.ts'] = (module, filename) => {
+        // Loading TypeScript is slow, and few projects have a config that needs it.
+        const ts = tryRequire('typescript', paths);
+        if (!ts) {
+          require.extensions['.js'](module, filename);
+          return;
+        }
         const content = fs.readFileSync(filename, 'utf8');
         const options = tryRequire(path.join(rootDir, 'package.json')) || {};
         options.fileName = filename;

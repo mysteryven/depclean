@@ -25,7 +25,7 @@ function memoize(func, n) {
   const cache = new Map();
 
   return (...args) => {
-    const key = JSON.stringify(args);
+    const key = args.join('\0');
 
     if (cache.has(key)) {
       return cache.get(key);
