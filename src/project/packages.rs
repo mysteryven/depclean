@@ -289,6 +289,27 @@ impl<'w> Packages<'w> {
         false
     }
 
+    /// Records the packages in `names` that the workspace has as dependencies.
+    pub fn credit_dependencies(&mut self, workspace: usize, names: &HashSet<String>) {
+        let listed = &mut self.listed[workspace];
+        let used = listed.dependencies.iter();
+        let used = used.filter(|name| names.contains(*name));
+        listed.used.extend(used.cloned());
+    }
+
+    /// Whether any package that the project needs is installed.
+    pub fn is_any_installed(&self) -> bool {
+        let mut listed = self.listed.iter();
+        let mut is_empty = true;
+        listed.any(|listed| {
+            let mut names = listed.dependencies.iter().chain(&listed.dev);
+            names.any(|name| {
+                is_empty = false;
+                find_installed(name, &listed.workspace.dir, &self.cache).is_some()
+            })
+        }) || is_empty
+    }
+
     /// Records uses that aren't imports. The closest package that needs it
     /// counts, and it doesn't only have it as a peer dependency.
     pub fn credit_names(&mut self, workspace: usize, names: impl IntoIterator<Item = String>) {
@@ -428,6 +449,11 @@ impl<'w> Listed<'w> {
             dependencies,
             dev,
         };
+        // A package needs its own peers to try itself out.
+        let is_peer = |name: &&String| peers.contains(name);
+        listed
+            .used
+            .extend(listed.dev.iter().filter(is_peer).cloned());
         if let Some(imports) = manifest.get("imports") {
             listed.credit_imports(imports);
         }

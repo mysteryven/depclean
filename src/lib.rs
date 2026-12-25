@@ -1,5 +1,4 @@
-//! Finds unused and missing dependencies of JavaScript projects, and unused
-//! files and exports.
+//! Finds unused dependencies of JavaScript projects, and unused files and exports.
 //!
 //! `project` follows the imports. The rest started as a port of
 //! [depcheck](https://github.com/depcheck/depcheck), and knows where tools name
@@ -24,13 +23,12 @@ pub use options::Options;
 pub const HELP: &str = "\
 Usage: depclean [DIR] [OPTIONS]
 
-Finds unused dependencies, packages that package.json doesn't list, and imports
-of files that don't exist.
+Finds dependencies that nothing uses. Exits with 1 if there are any.
 
 Options:
-  --directory DIR    The project (default: the current directory)
-  --include TYPES    What to report instead, such as files,exports,types, or all
-  --exclude TYPES    What to leave out
+  --include TYPES    Report something else: unlisted, unresolved, files, exports,
+                     types, or all
+  --exclude TYPES    Leave something out
   --production       Only look at code for production, not at tests and tools
   --reporter json    Print JSON
   -c, --config FILE  The configuration, instead of knip.json

@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use self::{
     config::{Mode, Workspace},
     files::Report,
-    issues::{Issue, Settings, DEPENDENCIES, EXPORTS, KINDS},
+    issues::{Settings, DEPENDENCIES, EXPORTS},
 };
 
 use crate::package::read_json;
@@ -44,6 +44,7 @@ mod packages;
 mod path;
 mod plugins;
 mod published;
+mod report;
 mod resolve;
 mod scripts;
 mod shell;
@@ -135,8 +136,10 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
     // Windows
     let root = root.strip_prefix("//?/").unwrap_or(&root);
     let root = path::join("", root);
-    let manifest = read_json(&Path::new(&root).join("package.json"))
-        .map_err(|error| format!("Unable to find package.json ({error})"))?;
+    let manifest = Path::new(&root).join("package.json");
+    let problem = if manifest.exists() { "read" } else { "find" };
+    let manifest = read_json(&manifest)
+        .map_err(|error| format!("Unable to {problem} package.json ({error})"))?;
     let config = config::Config::read(&root, &manifest, options.config.as_deref(), options.mode)?;
     let (workspaces, names) = config.workspaces(&root, manifest, options.reports_subpaths);
     let Options {
@@ -154,7 +157,7 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
     let has_issue = kinds.any(|kind| settings.severity(kind) == "error") && options.has_exit_code;
     let output = match options.is_json {
         true => to_json(&report, &settings, &workspaces),
-        false => to_text(&report),
+        false => report::to_text(&report, &config),
     };
     Ok((output, has_issue.into()))
 }
@@ -182,34 +185,4 @@ fn to_json(report: &Report, settings: &Settings, workspaces: &[Workspace]) -> St
         "workspaces": included,
     });
     report.to_string()
-}
-
-fn to_text(report: &Report) -> String {
-    let sections = KINDS.iter().filter_map(|(kind, title)| {
-        let issues = report.issues.iter().filter(|issue| issue.kind == *kind);
-        let lines = issues.map(|issue| {
-            let Issue {
-                file,
-                symbol,
-                position,
-                ..
-            } = issue;
-            match *kind {
-                "files" => file.clone(),
-                _ => {
-                    let name = match &issue.parent {
-                        Some(parent) => format!("{parent}.{symbol}"),
-                        None => symbol.clone(),
-                    };
-                    match position.line {
-                        0 => format!("{name}  {file}"),
-                        line => format!("{name}  {file}:{line}:{}", position.column),
-                    }
-                }
-            }
-        });
-        let lines: Vec<String> = lines.collect();
-        (!lines.is_empty()).then(|| format!("{title} ({})\n{}", lines.len(), lines.join("\n")))
-    });
-    sections.collect::<Vec<_>>().join("\n")
 }

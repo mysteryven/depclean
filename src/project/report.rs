@@ -1,0 +1,92 @@
+//! The report for people.
+
+use std::collections::BTreeMap;
+
+use super::{
+    config::Config,
+    files::Report,
+    issues::{Issue, KINDS},
+};
+
+pub fn to_text(report: &Report, config: &Config) -> String {
+    let mut parts = Vec::new();
+    let config_file = config.file.as_ref();
+    let config_file = config_file.map(|file| file.rsplit('/').next().unwrap_or(file));
+    for (kind, title) in KINDS {
+        let issues = report.issues.iter().filter(|issue| issue.kind == kind);
+        let lines = to_lines(kind, issues);
+        if !lines.is_empty() {
+            parts.push(format!("{title} ({})\n{}", lines.len(), align(&lines)));
+        }
+    }
+    let has_unused = |issue: &Issue| matches!(issue.kind, "dependencies" | "devDependencies");
+    if report.issues.iter().any(has_unused) {
+        parts.push(match config_file {
+            Some(file) => format!("Remove them, or keep one with \"ignoreDependencies\" in {file}"),
+            None => "Remove them, or keep one with this in package.json:\n  \
+                     \"depclean\": { \"ignoreDependencies\": [\"name\"] }"
+                .to_string(),
+        });
+        if !report.is_installed {
+            parts.push(
+                "Note: the packages aren't installed, so some of these can be in use. Install \
+                 them first for a better result."
+                    .to_string(),
+            );
+        }
+    }
+    if let Some(file) = config_file.filter(|_| !config.is_readable) {
+        parts.push(format!(
+            "Note: {file} was left out, because its settings aren't constant."
+        ));
+    }
+    parts.join("\n\n")
+}
+
+/// What each issue is about, and where. A package that many files use is there once.
+fn to_lines<'r>(kind: &str, issues: impl Iterator<Item = &'r Issue>) -> Vec<(String, String)> {
+    let mut lines = Vec::new();
+    let mut groups: BTreeMap<&str, Vec<&Issue>> = BTreeMap::new();
+    for issue in issues {
+        match kind {
+            "files" => lines.push((issue.file.clone(), String::new())),
+            "unlisted" | "binaries" => groups.entry(&issue.symbol).or_default().push(issue),
+            _ => lines.push((name_of(issue), place_of(issue))),
+        }
+    }
+    lines.extend(groups.into_iter().map(|(name, issues)| {
+        let place = place_of(issues[0]);
+        let place = match issues.len() - 1 {
+            0 => place,
+            more => format!("{place} and {more} more"),
+        };
+        (name.to_string(), place)
+    }));
+    lines
+}
+
+fn name_of(issue: &Issue) -> String {
+    match &issue.parent {
+        Some(parent) => format!("{parent}.{}", issue.symbol),
+        None => issue.symbol.clone(),
+    }
+}
+
+/// In a form that editors and terminals can open.
+fn place_of(Issue { file, position, .. }: &Issue) -> String {
+    match position.line {
+        0 => file.clone(),
+        line => format!("{file}:{line}:{}", position.column),
+    }
+}
+
+/// Puts the places in a column.
+fn align(lines: &[(String, String)]) -> String {
+    let widths = lines.iter().map(|(name, _)| name.chars().count());
+    let width = widths.filter(|width| *width <= 40).max().unwrap_or(0);
+    let lines = lines.iter().map(|(name, place)| {
+        let line = format!("  {name:width$}  {place}");
+        line.trim_end().to_string()
+    });
+    lines.collect::<Vec<_>>().join("\n")
+}

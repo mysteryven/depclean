@@ -53,6 +53,8 @@ pub struct Report {
     /// Settings, and tags of exports, that make no difference.
     pub config_hints: Vec<Hint>,
     pub tag_hints: Vec<Value>,
+    /// Without this, less is known about what uses a package.
+    pub is_installed: bool,
 }
 
 /// `names` has all packages, also those to ignore.
@@ -209,6 +211,8 @@ pub fn find_issues(
             ignores: &ignores,
             packages: &mut packages,
             issues: Vec::new(),
+            imported: HashSet::new(),
+            incomplete: HashSet::new(),
         };
         let used: HashSet<&str> = modules.keys().map(String::as_str).collect();
         // The other half makes more of code that is invalid.
@@ -235,6 +239,11 @@ pub fn find_issues(
                 finder.read(path, &followed, &is_counted, nested.is_none());
                 done.extend(followed.is_valid.then_some(path.as_str()));
             }
+        }
+        // What makes the missing code can take it from other workspaces.
+        for workspace in &finder.incomplete {
+            let packages = &mut finder.packages;
+            packages.credit_dependencies(*workspace, &finder.imported);
         }
         let scope = match (is_production, reports_files) {
             (true, _) => uses::Scope::Production(&used),
@@ -305,6 +314,7 @@ pub fn find_issues(
         total,
         config_hints: checked.find_hints(&is_ignored, &ignores, cycle_hints),
         tag_hints,
+        is_installed: packages.is_any_installed(),
     })
 }
 
@@ -351,6 +361,10 @@ struct PackageFinder<'f, 'w> {
     ignores: &'f Ignores<'f>,
     packages: &'f mut Packages<'w>,
     issues: Vec<Issue>,
+    /// The packages that any code imports.
+    imported: HashSet<String>,
+    /// The workspaces with imports of code that isn't there.
+    incomplete: HashSet<usize>,
 }
 
 impl PackageFinder<'_, '_> {
@@ -367,6 +381,13 @@ impl PackageFinder<'_, '_> {
             return;
         };
         let imports = &followed.module.imports;
+        let imported = followed.packages.iter();
+        self.imported
+            .extend(imported.map(|package| package.name.clone()));
+        let mut missing = followed.missing.iter().map(|index| &imports[*index]);
+        if missing.any(|import| is_own_code(&import.specifier)) {
+            self.incomplete.insert(workspace);
+        }
         let mut references = Vec::new();
         for UsedPackage {
             import,
@@ -543,6 +564,12 @@ fn find_unresolved(
         }
     }
     issues
+}
+
+/// Whether the specifier is for code of the project.
+fn is_own_code(specifier: &str) -> bool {
+    let extension = extension(specifier);
+    specifier.starts_with('.') && (extension.is_empty() || EXTENSIONS.contains(&extension))
 }
 
 /// Whether Git ignores the missing file, so something makes it.
