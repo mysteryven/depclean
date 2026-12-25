@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 13 | 1516 | 547 | 0.8% |
+| [Knip](https://knip.dev) 6.58.0 | 18 | 1511 | 547 | 1.1% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case checks something that depclean doesn't report yet, such as unused files and exports.
@@ -952,11 +952,11 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | ignore | 0 | 20 | 0 | 0.0% |
 | ignore-exports-used-in-file | 0 | 16 | 0 | 0.0% |
 | imports | 0 | 27 | 5 | 0.0% |
-| infra | 8 | 28 | 0 | 22.2% |
+| infra | 11 | 25 | 0 | 30.5% |
 | language | 0 | 12 | 0 | 0.0% |
 | namespaces | 0 | 15 | 0 | 0.0% |
 | other | 0 | 16 | 8 | 0.0% |
-| plugin-config | 0 | 73 | 2 | 0.0% |
+| plugin-config | 1 | 72 | 2 | 1.3% |
 | plugins | 0 | 702 | 37 | 0.0% |
 | re-exports | 1 | 27 | 18 | 3.5% |
 | resolution | 0 | 58 | 3 | 0.0% |
@@ -964,7 +964,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | tags-hints | 0 | 20 | 0 | 0.0% |
 | types | 0 | 26 | 0 | 0.0% |
 | util | 0 | 5 | 313 | 0.0% |
-| workspaces | 2 | 70 | 4 | 2.7% |
+| workspaces | 3 | 69 | 4 | 4.1% |
 
 <details><summary>❌ test/cli/cli-compilers.test.ts: 0 of 5</summary>
 
@@ -2380,10 +2380,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Preserve the crawl root for mixed patterns
 
 </details>
-<details><summary>❌ test/infra/gitignore-negated-basename.test.ts: 0 of 2</summary>
+<details><summary>❌ test/infra/gitignore-negated-basename.test.ts: 1 of 2</summary>
 
 - ❌ Find an un-ignored file with a plugin entry glob that a gitignore rule matches
-- ❌ Gitignore negations un-ignore only the paths they match
+- ✅ Gitignore negations un-ignore only the paths they match
 
 </details>
 <details><summary>❌ test/infra/gitignore-negated-compiler.test.ts: 0 of 1</summary>
@@ -2391,16 +2391,16 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Gitignore negation is honored for compiler-extension glob results
 
 </details>
-<details><summary>❌ test/infra/gitignore-nested-negation.test.ts: 0 of 3</summary>
+<details><summary>❌ test/infra/gitignore-nested-negation.test.ts: 1 of 3</summary>
 
 - ❌ A literal development entry that is gitignored stays out in production mode
 - ❌ A literal plugin entry includes the named file while entry and config globs respect gitignore
-- ❌ A nested gitignore negation inside a gitignored dot-directory does not leak files
+- ✅ A nested gitignore negation inside a gitignored dot-directory does not leak files
 
 </details>
-<details><summary>❌ test/infra/gitignore-star-negation.test.ts: 0 of 1</summary>
+<details><summary>✅ test/infra/gitignore-star-negation.test.ts: 1 of 1</summary>
 
-- ❌ A dir/\* gitignore ignores nested files despite an unrelated negation
+- ✅ A dir/\* gitignore ignores nested files despite an unrelated negation
 
 </details>
 <details><summary>❌ test/infra/gitignore-static-entry.test.ts: 0 of 3</summary>
@@ -2624,12 +2624,12 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Plugin config load errors exit 2 without findings even with --no-exit-code
 
 </details>
-<details><summary>❌ test/plugin-config/load-error.test.ts: 0 of 4</summary>
+<details><summary>❌ test/plugin-config/load-error.test.ts: 1 of 4</summary>
 
 - ❌ Plugin config load errors are not cached, and recovery is cached
 - ❌ Plugin config that throws on load exits 2 even with --no-exit-code
 - ❌ Plugin config that throws on load exits 2 via CLI
-- ❌ Plugin config that throws on load should not be fatal
+- ✅ Plugin config that throws on load should not be fatal
 
 </details>
 <details><summary>❌ test/plugin-config/npm-exec.test.ts: 0 of 1</summary>
@@ -6898,9 +6898,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Type-only workspace dependencies are not flagged in production mode
 
 </details>
-<details><summary>❌ test/workspaces/utf8-bom.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/utf8-bom.test.ts: 1 of 1</summary>
 
-- ❌ Discover workspace whose package.json starts with a UTF-8 BOM
+- ✅ Discover workspace whose package.json starts with a UTF-8 BOM
 
 </details>
 <details><summary>❌ test/workspaces/workspace-export-fallback-array.test.ts: 0 of 1</summary>

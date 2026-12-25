@@ -1,17 +1,23 @@
-// Compares the unused dependencies that depclean and Knip find.
+// Compares the unused dependencies or files that depclean and Knip find.
 //
 //   npm run compare:knip [-- <dir>...]
+//   npm run compare:knip -- --files [<dir>...]
 //
-// Without arguments this runs on the fixtures of Knip's plugins. `false` is a
-// dependency only depclean reports, `missed` one that only Knip reports.
+// Without directories this runs on Knip's fixtures: those of its plugins for
+// dependencies, and the others for files. `false` is what only depclean reports,
+// `missed` is what only Knip reports.
 import { execFile } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
+import { cpSync, existsSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { availableParallelism, tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 
 const repository = resolve(import.meta.dirname, '../../..');
 const BINARY = process.env.DEPCLEAN_BINARY ?? join(repository, 'target/release/depclean');
 const KNIP = resolve(import.meta.dirname, '../node_modules/knip/bin/knip.js');
+const [flags, names] = [true, false].map((isFlag) =>
+  process.argv.slice(2).filter((arg) => arg.startsWith('--') === isFlag),
+);
+const isFiles = flags.includes('--files');
 
 const run = (file, args, cwd) =>
   new Promise((done) => {
@@ -27,24 +33,48 @@ const run = (file, args, cwd) =>
   });
 
 async function knip(dir) {
-  const args = [KNIP, '--include=dependencies', '--reporter=json', '--no-exit-code', '--no-progress'];
+  const args = [
+    KNIP,
+    `--include=${isFiles ? 'files' : 'dependencies'}`,
+    '--reporter=json',
+    '--no-exit-code',
+    '--no-progress',
+  ];
   const result = await run(process.execPath, args, dir);
   if (result.error) return result;
+  if (isFiles) {
+    const unused = result.report.issues.filter(({ files }) => files.length);
+    return { unused: unused.map(({ file }) => file), time: result.time };
+  }
   const own = result.report.issues.filter(({ file }) => file === 'package.json');
   const unused = own.flatMap((issue) => [...(issue.dependencies ?? []), ...(issue.devDependencies ?? [])]);
   return { unused: unused.map(({ name }) => name), time: result.time };
 }
 
 async function depclean(dir) {
+  if (isFiles) {
+    const result = await run(BINARY, ['--knip', '--reporter=json'], dir);
+    return { ...result, unused: result.report?.files };
+  }
   const result = await run(BINARY, [dir, '--json', '--skip-missing'], dir);
   if (result.error) return result;
   return { unused: [...result.report.dependencies, ...result.report.devDependencies], time: result.time };
 }
 
-const fixtures = join(repository, 'third_party/knip/packages/knip/fixtures/plugins');
-const given = process.argv.slice(2).map((dir) => resolve(dir));
-const all = given.length ? given : readdirSync(fixtures).map((name) => join(fixtures, name));
-const dirs = all.filter((dir) => existsSync(join(dir, 'package.json')));
+function findProjects(dir) {
+  if (existsSync(join(dir, 'package.json'))) return [dir];
+  const entries = readdirSync(dir, { withFileTypes: true });
+  const below = entries.filter((entry) => entry.isDirectory() && !(isFiles && entry.name === 'plugins'));
+  return below.flatMap((entry) => findProjects(join(dir, entry.name)));
+}
+
+const given = names.map((dir) => resolve(dir));
+// A copy, because the configuration of some fixtures writes files.
+const copy = realpathSync(mkdtempSync(join(tmpdir(), 'depclean-knip-')));
+process.on('exit', () => rmSync(copy, { recursive: true, force: true }));
+if (!given.length) cpSync(join(repository, 'third_party/knip/packages/knip/fixtures'), copy, { recursive: true });
+const fixtures = join(copy, isFiles ? '' : 'plugins');
+const dirs = given.length ? given : findProjects(fixtures);
 const totals = { projects: 0, equal: 0, false: 0, missed: 0, failed: 0 };
 const times = { knip: 0, depclean: 0 };
 
