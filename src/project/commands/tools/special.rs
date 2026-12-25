@@ -598,6 +598,31 @@ pub fn find(binary: &str) -> Option<Tool> {
             },
             ..with_config(&["config"])
         },
+        "relay-compiler" => Tool {
+            plugin: "relay",
+            others: |args, _| {
+                let path = args.positionals.first();
+                path.map(|path| config("relay", path)).into_iter().collect()
+            },
+            ..CONFIGURED
+        },
+        "remotion" => Tool {
+            plugin: "remotion",
+            others: |args, _| {
+                let words: Vec<&str> = args.positionals.iter().map(String::as_str).collect();
+                let entry = |path: &str| file(path).optional(true).production();
+                match words.as_slice() {
+                    ["lambda", "sites", "create", path, ..] => {
+                        vec![package("@remotion/lambda"), entry(path)]
+                    }
+                    ["lambda", ..] => vec![package("@remotion/lambda")],
+                    ["cloudrun", ..] => vec![package("@remotion/cloudrun")],
+                    [_, path, ..] => vec![entry(path)],
+                    _ => Vec::new(),
+                }
+            },
+            ..with_config(&["config"])
+        },
         "nest" => Tool {
             plugin: "nest",
             strings: &[&["config"]],

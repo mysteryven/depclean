@@ -377,6 +377,16 @@ pub const VERCEL: Plugin = Plugin {
     config: &["vercel.{json,toml,js,mjs,cjs,ts,mts}"],
     production: &[API[0], API[1], API[2], API[3], MIDDLEWARE],
     resolve_config: Some(resolve_vercel),
+    // `export const config` in `vercel.ts`.
+    resolve_program: Some(
+        |program, file| match ast::exported(program, file, "config") {
+            Some(config) => FromProgram::complete(resolve_vercel(&config, file)),
+            None => FromProgram {
+                inputs: Vec::new(),
+                is_complete: false,
+            },
+        },
+    ),
     ..super::PLUGIN
 };
 
