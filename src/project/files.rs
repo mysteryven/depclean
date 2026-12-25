@@ -1113,15 +1113,16 @@ fn is_ambient(file: &str) -> bool {
 
 /// The files in a directory, relative to the root.
 fn list_files(root: &str, dir: &str, respects_git: bool) -> Vec<String> {
+    let git = GitIgnore::default();
     let walk = WalkBuilder::new(dir)
         .standard_filters(false)
-        .parents(respects_git)
-        .git_ignore(respects_git)
-        .git_exclude(respects_git)
-        .require_git(false)
-        .filter_entry(|entry| {
+        .filter_entry(move |entry| {
             let name = entry.file_name();
-            name != "node_modules" && name != ".git"
+            let is_dir = entry.file_type().is_some_and(|kind| kind.is_dir());
+            // A directory that was asked for counts, even if Git ignores it.
+            let is_start = entry.depth() == 0;
+            let is_left_out = || respects_git && git.is_named(entry.path(), is_dir);
+            name != "node_modules" && name != ".git" && (is_start || !is_left_out())
         })
         .build_parallel();
     let files = Mutex::new(Vec::new());

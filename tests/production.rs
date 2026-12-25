@@ -44,7 +44,7 @@ fn looks_at_production_code() {
         ]
         .concat();
         let args: Vec<_> = args.into_iter().map(String::from).collect();
-        let report: Value = serde_json::from_str(&depclean::run(&args).unwrap().0).unwrap();
+        let report: Value = serde_json::from_str(&depclean::run(&args).unwrap().report).unwrap();
         let mut found = Vec::new();
         for (kind, files) in report["issues"].as_object().unwrap() {
             for (file, issues) in files.as_object().unwrap() {

@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use super::{
     compilers::Compilers,
     glob::{escape, is_glob, Glob, Globs},
-    path::{dirname, join, to_text},
+    path::{dirname, join, relative, to_text},
 };
 use crate::{package::read_json, value};
 
@@ -50,6 +50,8 @@ pub struct Config {
     raw: Map<String, Value>,
     /// The path of the file, unless it is `package.json`.
     pub file: Option<String>,
+    /// Where the configuration is, for people.
+    pub place: String,
     /// Whether the file has settings that can be known without running it.
     pub is_readable: bool,
 }
@@ -109,11 +111,14 @@ impl Config {
         }
         let Some(file) = found else {
             let mut keys = ["depclean", "knip"].iter();
-            let raw = keys.find_map(|key| manifest.get(key)?.as_object());
+            let found = keys.find_map(|key| Some((key, manifest.get(key)?.as_object()?)));
+            let (key, raw) = found.unzip();
+            let place = key.map(|key| format!("package.json → {key}"));
             return Ok(Self {
                 mode,
                 raw: raw.cloned().unwrap_or_default(),
                 file: None,
+                place: place.unwrap_or_default(),
                 is_readable: true,
             });
         };
@@ -132,6 +137,7 @@ impl Config {
             mode,
             is_readable: raw.is_some(),
             raw: raw.unwrap_or_default(),
+            place: relative(root, &file).unwrap_or(&file).to_string(),
             file: Some(file),
         })
     }

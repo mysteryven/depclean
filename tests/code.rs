@@ -59,7 +59,7 @@ fn follows_commands_and_patterns_in_code() {
     ];
     let result = depclean::run(&args.map(String::from));
     fs::remove_dir_all(&dir).unwrap();
-    let report: Value = serde_json::from_str(&result.unwrap().0).unwrap();
+    let report: Value = serde_json::from_str(&result.unwrap().report).unwrap();
     let symbols = |kind: &str| -> Vec<&str> {
         let files = report["issues"][kind].as_object().into_iter().flatten();
         let issues = files.flat_map(|(_, issues)| issues.as_array().unwrap());

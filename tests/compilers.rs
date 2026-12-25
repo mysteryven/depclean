@@ -53,7 +53,7 @@ fn reads_files_that_are_not_javascript() {
     let result = depclean::run(&args.map(String::from));
     fs::remove_dir_all(&dir).unwrap();
 
-    let report: Value = serde_json::from_str(&result.unwrap().0).unwrap();
+    let report: Value = serde_json::from_str(&result.unwrap().report).unwrap();
     let issues = report["issues"].as_object().unwrap();
     assert_eq!(issues.keys().collect::<Vec<_>>(), ["dependencies", "files"]);
     let unused = issues["files"].as_object().unwrap();

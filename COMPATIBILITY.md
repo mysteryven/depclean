@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 949 | 209 | 293 | 625 | 81.9% |
+| [Knip](https://knip.dev) 6.58.0 | 961 | 197 | 293 | 625 | 82.9% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs something about a tool that depclean doesn't know yet.
@@ -942,7 +942,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 
 | Group | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| cli | 11 | 51 | 150 | 0 | 17.7% |
+| cli | 18 | 44 | 150 | 0 | 29.0% |
 | compilers | 9 | 4 | 5 | 28 | 69.2% |
 | dependencies | 64 | 3 | 3 | 3 | 95.5% |
 | e2e | 0 | 2 | 0 | 0 | 0.0% |
@@ -950,7 +950,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | exports | 10 | 0 | 0 | 0 | 100.0% |
 | fix | 0 | 0 | 15 | 0 | – |
 | graph-explorer | 0 | 0 | 0 | 81 | – |
-| ignore | 17 | 3 | 0 | 0 | 85.0% |
+| ignore | 19 | 1 | 0 | 0 | 95.0% |
 | ignore-exports-used-in-file | 16 | 0 | 0 | 0 | 100.0% |
 | imports | 25 | 1 | 1 | 5 | 96.1% |
 | infra | 25 | 2 | 9 | 0 | 92.5% |
@@ -960,7 +960,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | plugin-config | 19 | 8 | 4 | 44 | 70.3% |
 | plugins | 510 | 127 | 58 | 44 | 80.0% |
 | re-exports | 28 | 0 | 0 | 18 | 100.0% |
-| resolution | 42 | 5 | 11 | 3 | 89.3% |
+| resolution | 45 | 2 | 11 | 3 | 95.7% |
 | session | 0 | 0 | 2 | 68 | – |
 | tags-hints | 18 | 2 | 0 | 0 | 90.0% |
 | types | 26 | 0 | 0 | 0 | 100.0% |
@@ -981,11 +981,11 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ test/cli/cli-config.test.ts
 
 </details>
-<details><summary>❌ test/cli/cli-gitignore-scope.test.ts: 0 of 3</summary>
+<details><summary>✅ test/cli/cli-gitignore-scope.test.ts: 3 of 3</summary>
 
-- ❌ Apply ancestor rules below the selected directory inside a Git repository
-- ❌ Apply ancestor rules below the selected directory outside a Git repository
-- ❌ Read a nested .gitignore outside the workspace directories of a monorepo
+- ✅ Apply ancestor rules below the selected directory inside a Git repository
+- ✅ Apply ancestor rules below the selected directory outside a Git repository
+- ✅ Read a nested .gitignore outside the workspace directories of a monorepo
 
 </details>
 <details><summary>✅ test/cli/cli-include.test.ts: 4 of 4</summary>
@@ -1064,9 +1064,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 knip --reporter compact (with empty issue records after ignore)
 
 </details>
-<details><summary>❌ test/cli/cli-reporter-cycles.test.ts: 0 of 1</summary>
+<details><summary>✅ test/cli/cli-reporter-cycles.test.ts: 1 of 1</summary>
 
-- ❌ knip --cycles (unused cycles.allow entry)
+- ✅ knip --cycles (unused cycles.allow entry)
 - 🚫 knip --cycles --reporter cycles (tree output)
 
 </details>
@@ -1290,17 +1290,17 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 knip --trace-export traces a star-only re-export from its origin
 
 </details>
-<details><summary>❌ test/cli/cli-treat-config-hints-as-errors.test.ts: 1 of 2</summary>
+<details><summary>✅ test/cli/cli-treat-config-hints-as-errors.test.ts: 2 of 2</summary>
 
 - ✅ knip (production)
-- ❌ knip (treatConfigHintsAsErrors: true)
+- ✅ knip (treatConfigHintsAsErrors: true)
 - 🚫 knip --treat-config-hints-as-errors
 
 </details>
-<details><summary>❌ test/cli/cli-treat-tag-hints-as-errors.test.ts: 0 of 2</summary>
+<details><summary>✅ test/cli/cli-treat-tag-hints-as-errors.test.ts: 2 of 2</summary>
 
-- ❌ knip (--no-tag-hints overrides)
-- ❌ knip (treatTagHintsAsErrors: true)
+- ✅ knip (--no-tag-hints overrides)
+- ✅ knip (treatTagHintsAsErrors: true)
 - 🚫 knip --treat-tag-hints-as-errors
 
 </details>
@@ -2207,12 +2207,12 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Support negated ignore patterns
 
 </details>
-<details><summary>❌ test/ignore/patterns.test.ts: 2 of 4</summary>
+<details><summary>✅ test/ignore/patterns.test.ts: 4 of 4</summary>
 
 - ✅ Configuration hints for unused ignore patterns
 - ✅ Configuration hints for unused ignore patterns (monorepo)
-- ❌ Configuration hints for unused ignore patterns (output)
-- ❌ Configuration hints for unused ignore patterns (output, monorepo)
+- ✅ Configuration hints for unused ignore patterns (output)
+- ✅ Configuration hints for unused ignore patterns (output, monorepo)
 
 </details>
 <details><summary>✅ test/ignore/unresolved.test.ts: 1 of 1</summary>
@@ -5759,11 +5759,11 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 Treat subpath exports as public in strict mode with a workspace filter
 
 </details>
-<details><summary>❌ test/resolution/subpath-import-from-plugin.test.ts: 0 of 3</summary>
+<details><summary>✅ test/resolution/subpath-import-from-plugin.test.ts: 3 of 3</summary>
 
-- ❌ Allows subpath-imports from plugin
-- ❌ Allows subpath-imports from plugin (production)
-- ❌ Allows subpath-imports from plugin (strict)
+- ✅ Allows subpath-imports from plugin
+- ✅ Allows subpath-imports from plugin (production)
+- ✅ Allows subpath-imports from plugin (strict)
 - ➖ Records usage of a package reached through a subpath import (session)
 
 </details>

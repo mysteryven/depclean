@@ -55,7 +55,11 @@ fn finds_settings_and_tags_that_make_no_difference() {
         "--reporter=details",
         "--include=all",
     ];
-    let (output, code) = depclean::run(&args.map(String::from)).unwrap();
+    let depclean::Output {
+        report: output,
+        code,
+        ..
+    } = depclean::run(&args.map(String::from)).unwrap();
     fs::remove_dir_all(&dir).unwrap();
 
     assert_eq!(code, 0, "{output}");

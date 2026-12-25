@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 
 use super::{
     config::{Config, IgnoredFiles, Workspace, EXTENSIONS},
+    files::Report,
     gitignore::GitIgnore,
     glob::{escape, is_glob, Glob, Globs},
     ignores::Ignores,
@@ -32,6 +33,119 @@ pub fn in_workspace(
         hint["configKey"] = key.into();
     }
     hint
+}
+
+/// What the types of hints say, in the order of the report.
+const MESSAGES: &[(&str, &str)] = &[
+    (
+        "entry-top-level",
+        "Remove unused {}, or move to \"workspaces\"",
+    ),
+    (
+        "project-top-level",
+        "Remove unused {}, or move to \"workspaces\"",
+    ),
+    ("workspaces", "Remove from {}"),
+    ("ignore", "Remove from {}"),
+    ("ignoreFiles", "Remove from {}"),
+    ("ignoreWorkspaces", "Remove from {}"),
+    ("ignoreDependencies", "Remove from {}"),
+    ("ignoreBinaries", "Remove from {}"),
+    ("ignoreUnresolved", "Remove from {}"),
+    ("cycles.allow", "Remove from {}"),
+    ("entry-empty", "Refine {} pattern (no matches)"),
+    ("project-empty", "Refine {} pattern (no matches)"),
+    ("entry-redundant", "Remove redundant pattern from {}"),
+    ("project-redundant", "Remove redundant pattern from {}"),
+    (
+        "project-extension-unregistered",
+        "Extension in {} not registered as a compiler",
+    ),
+    (
+        "project-extension-excluded",
+        "Compiled extension excluded by {} (imports not followed)",
+    ),
+    ("package-entry", "Package entry file not found in {}"),
+];
+
+/// How many hints of a type to show.
+const MAX_HINTS: usize = 10;
+
+/// What to change in the configuration, which is at `place`.
+pub fn describe(report: &Report, settings: &Settings, place: &str) -> Option<String> {
+    let get = |hint: &'_ Hint, key: &str| -> Option<String> {
+        Some(hint.get(key)?.as_str()?.to_string())
+    };
+    // The others can be about something that wasn't looked for.
+    let is_known = |kind: &str| match kind {
+        "ignoreDependencies" => true,
+        "cycles.allow" => settings.has("cycles"),
+        _ => settings.has("files"),
+    };
+    let mut lines = Vec::new();
+    let mut count = 0;
+    for (kind, message) in MESSAGES.iter().filter(|(kind, _)| is_known(kind)) {
+        let hints = report.config_hints.iter();
+        let hints = hints.filter(|hint| hint["type"] == *kind);
+        let hints: Vec<&Hint> = hints.collect();
+        count += hints.len();
+        for hint in hints.iter().take(MAX_HINTS) {
+            let pattern = hint["identifier"].get("$regex").and_then(Value::as_str);
+            let name = match pattern {
+                Some(pattern) => pattern.replace("\\/", "/"),
+                None => match hint["identifier"].as_str() {
+                    Some(".") => ". (root)".to_string(),
+                    name => name.unwrap_or_default().to_string(),
+                },
+            };
+            let mut path = vec![place.to_string()];
+            let workspace = get(hint, "configKey");
+            let workspace =
+                workspace.or_else(|| get(hint, "workspaceName").filter(|name| name != "."));
+            path.extend(workspace.map(|name| match name.as_str() {
+                "." => "(root)".to_string(),
+                _ => name,
+            }));
+            path.push(kind.split('-').next().unwrap_or(kind).to_string());
+            let path = match *kind {
+                "package-entry" => get(hint, "filePath").unwrap_or_default(),
+                _ => path.join(" → "),
+            };
+            let reason = match hint["reason"].as_str() {
+                Some("no-issues") if *kind == "ignoreFiles" => " (files are used)",
+                Some("no-issues") => " (no issues)",
+                Some("gitignored") => " (gitignored)",
+                Some("no-matches") => " (no matches)",
+                _ => "",
+            };
+            lines.push((name, message.replace("{}", &path) + reason));
+        }
+        if hints.len() > MAX_HINTS {
+            let more = hints.len() - MAX_HINTS;
+            lines.push((format!("...{more} more similar hints"), String::new()));
+        }
+    }
+    let width = lines.iter().map(|(name, _)| name.chars().count()).max()?;
+    let lines = lines.iter().map(|(name, message)| {
+        let line = format!("{name:width$}  {message}");
+        line.trim_end().to_string()
+    });
+    let lines: Vec<String> = lines.collect();
+    Some(format!(
+        "Configuration hints ({count})\n{}",
+        lines.join("\n")
+    ))
+}
+
+/// Tags in comments of exports that make no difference.
+pub fn describe_tags(report: &Report) -> Option<String> {
+    let hints = report.tag_hints.iter().map(|hint| {
+        let get = |key: &str| hint[key].as_str().unwrap_or_default();
+        let (file, name, tag) = (get("filePath"), get("identifier"), get("tagName"));
+        format!("\nUnused tag in {file}: {name} → {tag}")
+    });
+    let hints: Vec<String> = hints.collect();
+    (!hints.is_empty()).then(|| format!("Tag hints ({}){}", hints.len(), hints.concat()))
 }
 
 /// The root first, and then packages before those that they depend on.

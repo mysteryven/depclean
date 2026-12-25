@@ -6,7 +6,10 @@ use std::{
     sync::{Arc, RwLock},
 };
 
-use ignore::gitignore::{Gitignore, GitignoreBuilder};
+use ignore::{
+    gitignore::{Gitignore, GitignoreBuilder},
+    Match,
+};
 
 /// Reads the rules of each directory once.
 #[derive(Default)]
@@ -28,11 +31,25 @@ impl GitIgnore {
         {
             return true;
         }
-        let path = Path::new(path);
+        self.has_rule(Path::new(path), |rules, path| {
+            rules.matched_path_or_any_parents(path, false)
+        })
+    }
+
+    /// Whether a rule names this file or directory, and not one that it is in.
+    pub fn is_named(&self, path: &Path, is_dir: bool) -> bool {
+        self.has_rule(path, |rules, path| rules.matched(path, is_dir))
+    }
+
+    fn has_rule(
+        &self,
+        path: &Path,
+        find: impl for<'r> Fn(&'r Gitignore, &Path) -> Match<&'r ignore::gitignore::Glob>,
+    ) -> bool {
         for dir in path.ancestors().skip(1) {
             let rules = self.rules(dir);
             for file in &rules.files {
-                let found = file.matched_path_or_any_parents(path, false);
+                let found = find(file, path);
                 if !found.is_none() {
                     return found.is_ignore();
                 }
