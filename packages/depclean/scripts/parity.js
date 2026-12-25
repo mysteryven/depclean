@@ -15,7 +15,7 @@ const { defaultOptions, availableParsers } = require('../src/constants');
 const getNodes = require('../src/utils/parser');
 const { clearContent } = require('../src/utils/file');
 const createScanner = require('../src/utils/scanner');
-const cases = require('./parity-cases');
+const { cases, vueCases } = require('./parity-cases');
 
 const root = path.resolve(__dirname, '..');
 const { detectors } = defaultOptions;
@@ -24,8 +24,13 @@ function* walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const file = path.join(dir, entry.name);
     if (entry.isDirectory() && entry.name !== '.git') yield* walk(file);
-    else if (entry.isFile() && /\.([cm]?[jt]s|[jt]sx)$/.test(file)) yield file;
+    else if (entry.isFile() && /\.([cm]?[jt]s|[jt]sx|vue)$/.test(file)) yield file;
   }
+}
+
+function getParser(file) {
+  if (file.endsWith('.vue')) return availableParsers.vue;
+  return /\.([cm]?ts|tsx)$/.test(file) ? availableParsers.typescript : availableParsers.jsx;
 }
 
 async function babel(file, parser, deps) {
@@ -51,7 +56,7 @@ async function compare(files, getName) {
   const count = { same: 0, fallback: 0, needless: 0, mismatch: 0 };
 
   for (const file of files) {
-    const parser = /\.([cm]?ts|tsx)$/.test(file) ? availableParsers.typescript : availableParsers.jsx;
+    const parser = getParser(file);
     const actual = await scan(file, parser);
     const expected = await babel(file, parser, deps).catch((error) => error);
     clearContent();
@@ -83,13 +88,13 @@ async function compareCases() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'depclean-parity-'));
   try {
     const names = new Map();
-    cases.forEach((code, i) => {
-      for (const extension of ['js', 'ts']) {
-        const file = path.join(dir, `${i}.${extension}`);
-        fs.writeFileSync(file, code);
-        names.set(file, `${extension}: ${JSON.stringify(code).slice(0, 120)}`);
-      }
-    });
+    const add = (code, extension) => {
+      const file = path.join(dir, `${names.size}.${extension}`);
+      fs.writeFileSync(file, code);
+      names.set(file, `${extension}: ${JSON.stringify(code).slice(0, 120)}`);
+    };
+    cases.forEach((code) => ['js', 'ts'].forEach((extension) => add(code, extension)));
+    vueCases.forEach((code) => add(code, 'vue'));
     await compare(names.keys(), (file) => names.get(file));
   } finally {
     fs.rmSync(dir, { recursive: true });

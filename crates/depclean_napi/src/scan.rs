@@ -13,10 +13,13 @@ use oxc_parser::{ParseOptions, Parser};
 use oxc_semantic::SemanticBuilder;
 use oxc_span::{SourceType, Span};
 
+use crate::vue;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Lang {
     Jsx,
     TypeScript,
+    Vue,
 }
 
 #[derive(Default)]
@@ -72,13 +75,19 @@ impl ScanOptions {
 
 pub fn scan_file(path: &Path, lang: Lang, options: &ScanOptions) -> Option<Vec<String>> {
     let source = fs::read(path).ok()?;
-    scan_source(&String::from_utf8_lossy(&source), lang, options)
+    let source = String::from_utf8_lossy(&source);
+    if lang == Lang::Vue {
+        // Upstream parses every script as TypeScript, whatever its `lang`.
+        let script = vue::extract_scripts(&source)?;
+        return scan_source(&script, Lang::TypeScript, options);
+    }
+    scan_source(&source, lang, options)
 }
 
 fn scan_source(source: &str, lang: Lang, options: &ScanOptions) -> Option<Vec<String>> {
     let differs = match lang {
         Lang::Jsx => has_flow_comment(source),
-        Lang::TypeScript => has_html_comment(source),
+        Lang::TypeScript | Lang::Vue => has_html_comment(source),
     };
     if differs || is_deeply_nested(source) {
         return None;
@@ -87,7 +96,7 @@ fn scan_source(source: &str, lang: Lang, options: &ScanOptions) -> Option<Vec<St
     // Upstream enables JSX for every TypeScript file, `.ts` included.
     let source_type = match lang {
         Lang::Jsx => SourceType::mjs().with_jsx(true),
-        Lang::TypeScript => SourceType::tsx(),
+        Lang::TypeScript | Lang::Vue => SourceType::tsx(),
     };
     let allocator = Allocator::default();
     let mut parsed = Parser::new(&allocator, source, source_type)
