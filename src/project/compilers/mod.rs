@@ -183,8 +183,11 @@ impl Compilers {
 
     /// Those of JavaScript, and those of the compilers.
     pub fn extensions(&self) -> impl Iterator<Item = &str> {
-        let own = self.found.iter().map(|(extension, _)| extension.as_str());
-        EXTENSIONS.iter().copied().chain(own)
+        EXTENSIONS.iter().copied().chain(self.own_extensions())
+    }
+
+    pub fn own_extensions(&self) -> impl Iterator<Item = &str> {
+        self.found.iter().map(|(extension, _)| extension.as_str())
     }
 }
 

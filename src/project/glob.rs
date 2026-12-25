@@ -80,6 +80,11 @@ impl Glob {
         }
     }
 
+    /// The directory that everything it matches is in.
+    pub fn base(&self) -> &str {
+        &self.base
+    }
+
     pub fn matches(&self, path: &str) -> bool {
         if self.text == path {
             return true;

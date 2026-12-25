@@ -36,7 +36,7 @@ The options of depcheck, such as `--json` and `--ignores`, still work and give i
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 405 | 797 | 296 | 578 | 33.6% |
+| [Knip](https://knip.dev) 6.58.0 | 451 | 751 | 296 | 578 | 37.5% |
 <!-- /compat -->
 
 [COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. The goal for Knip is what it does with its default configuration, or with `--production`; cases for its other options, such as `--fix`, and for languages such as Vue and Svelte are out of scope. Most of the ones that fail need Knip's plugins.

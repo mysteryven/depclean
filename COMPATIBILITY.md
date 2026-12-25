@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 405 | 797 | 296 | 578 | 33.6% |
+| [Knip](https://knip.dev) 6.58.0 | 451 | 751 | 296 | 578 | 37.5% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs one of its plugins that depclean doesn't have yet.
@@ -944,28 +944,28 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | --- | ---: | ---: | ---: | ---: | ---: |
 | cli | 3 | 59 | 150 | 0 | 4.8% |
 | compilers | 7 | 6 | 5 | 28 | 53.8% |
-| dependencies | 59 | 8 | 3 | 3 | 88.0% |
+| dependencies | 61 | 6 | 3 | 3 | 91.0% |
 | e2e | 0 | 2 | 0 | 0 | 0.0% |
-| entry | 35 | 15 | 1 | 0 | 70.0% |
+| entry | 42 | 8 | 1 | 0 | 84.0% |
 | exports | 10 | 0 | 0 | 0 | 100.0% |
 | fix | 0 | 0 | 15 | 0 | – |
 | graph-explorer | 0 | 0 | 0 | 81 | – |
-| ignore | 7 | 13 | 0 | 0 | 35.0% |
+| ignore | 17 | 3 | 0 | 0 | 85.0% |
 | ignore-exports-used-in-file | 16 | 0 | 0 | 0 | 100.0% |
-| imports | 20 | 6 | 1 | 5 | 76.9% |
-| infra | 20 | 7 | 9 | 0 | 74.0% |
-| language | 9 | 1 | 2 | 0 | 90.0% |
-| namespaces | 13 | 2 | 0 | 0 | 86.6% |
+| imports | 23 | 3 | 1 | 5 | 88.4% |
+| infra | 21 | 6 | 9 | 0 | 77.7% |
+| language | 10 | 0 | 2 | 0 | 100.0% |
+| namespaces | 14 | 1 | 0 | 0 | 93.3% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
-| plugin-config | 20 | 48 | 4 | 3 | 29.4% |
-| plugins | 54 | 585 | 59 | 41 | 8.4% |
+| plugin-config | 21 | 47 | 4 | 3 | 30.8% |
+| plugins | 56 | 583 | 59 | 41 | 8.7% |
 | re-exports | 27 | 1 | 0 | 18 | 96.4% |
-| resolution | 36 | 11 | 11 | 3 | 76.5% |
+| resolution | 37 | 10 | 11 | 3 | 78.7% |
 | session | 0 | 2 | 2 | 66 | 0.0% |
-| tags-hints | 5 | 15 | 0 | 0 | 25.0% |
-| types | 24 | 2 | 0 | 0 | 92.3% |
+| tags-hints | 15 | 5 | 0 | 0 | 75.0% |
+| types | 25 | 1 | 0 | 0 | 96.1% |
 | util | 0 | 0 | 0 | 318 | – |
-| workspaces | 27 | 14 | 31 | 4 | 65.8% |
+| workspaces | 33 | 8 | 31 | 4 | 80.4% |
 
 <details><summary>❌ test/cli/cli-compilers.test.ts: 0 of 5</summary>
 
@@ -1622,9 +1622,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find referenced optional peerDependencies with respect to hosts
 
 </details>
-<details><summary>❌ test/dependencies/peer-dependencies-optional-ignored.test.ts: 0 of 1</summary>
+<details><summary>✅ test/dependencies/peer-dependencies-optional-ignored.test.ts: 1 of 1</summary>
 
-- ❌ No issues for optional peerDependencies also listed in devDependencies
+- ✅ No issues for optional peerDependencies also listed in devDependencies
 
 </details>
 <details><summary>✅ test/dependencies/peer-dependencies-optional-strict.test.ts: 13 of 13</summary>
@@ -1684,9 +1684,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Attribute a wildcard subpath-import target pointing to a sibling workspace package as dependency usage
 
 </details>
-<details><summary>❌ test/dependencies/tilde-name-workspace.test.ts: 0 of 1</summary>
+<details><summary>✅ test/dependencies/tilde-name-workspace.test.ts: 1 of 1</summary>
 
-- ❌ Treat a \~name workspace package as a package and an unknown \~name import as unresolved
+- ✅ Treat a \~name workspace package as a package and an unknown \~name import as unresolved
 
 </details>
 <details><summary>✅ test/dependencies/types.test.ts: 1 of 1</summary>
@@ -1767,30 +1767,30 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ A null root export in package.json should not crash
 
 </details>
-<details><summary>❌ test/entry/package-entry-bare.test.ts: 0 of 1</summary>
+<details><summary>✅ test/entry/package-entry-bare.test.ts: 1 of 1</summary>
 
-- ❌ No package-entry hint for bare specifier in main when first segment is a listed dependency
-
-</details>
-<details><summary>❌ test/entry/package-entry-points-all-gitignored.test.ts: 0 of 1</summary>
-
-- ❌ Exclude package entry points in gitignored directories
+- ✅ No package-entry hint for bare specifier in main when first segment is a listed dependency
 
 </details>
-<details><summary>❌ test/entry/package-entry-points-gitignored-workspace.test.ts: 0 of 1</summary>
+<details><summary>✅ test/entry/package-entry-points-all-gitignored.test.ts: 1 of 1</summary>
 
-- ❌ Exclude ignored workspace package entries after source mapping
+- ✅ Exclude package entry points in gitignored directories
+
+</details>
+<details><summary>✅ test/entry/package-entry-points-gitignored-workspace.test.ts: 1 of 1</summary>
+
+- ✅ Exclude ignored workspace package entries after source mapping
 - 🚫 Include files in an ignored workspace when gitignore is disabled
 
 </details>
-<details><summary>❌ test/entry/package-entry-points-gitignored.test.ts: 0 of 1</summary>
+<details><summary>✅ test/entry/package-entry-points-gitignored.test.ts: 1 of 1</summary>
 
-- ❌ Exclude gitignored package entries without removing exported aliases
+- ✅ Exclude gitignored package entries without removing exported aliases
 
 </details>
-<details><summary>❌ test/entry/package-entry-points-inferred-root-dir.test.ts: 0 of 1</summary>
+<details><summary>✅ test/entry/package-entry-points-inferred-root-dir.test.ts: 1 of 1</summary>
 
-- ❌ Resolve package entry points with inferred rootDir spanning src and lib
+- ✅ Resolve package entry points with inferred rootDir spanning src and lib
 
 </details>
 <details><summary>✅ test/entry/package-entry-points-null-subpath.test.ts: 5 of 5</summary>
@@ -1807,16 +1807,16 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve package entry points with tsconfig rootDir: "."
 
 </details>
-<details><summary>❌ test/entry/package-entry-points-test-files.test.ts: 1 of 3</summary>
+<details><summary>❌ test/entry/package-entry-points-test-files.test.ts: 2 of 3</summary>
 
 - ❌ Exclude test files matched by package entry points (production)
-- ❌ Exclude test files of a test script matched by package entry points (production)
+- ✅ Exclude test files of a test script matched by package entry points (production)
 - ✅ Include test files matched by package entry points
 
 </details>
-<details><summary>❌ test/entry/package-entry-points.test.ts: 1 of 2</summary>
+<details><summary>✅ test/entry/package-entry-points.test.ts: 2 of 2</summary>
 
-- ❌ Resolve package entry points to source files
+- ✅ Resolve package entry points to source files
 - ✅ Resolve package entry points to source files and report unused exports
 
 </details>
@@ -2157,17 +2157,17 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find unused exports respecting an ignoreExportsUsedInFile object
 
 </details>
-<details><summary>❌ test/ignore/dependencies-binaries-json.test.ts: 1 of 2</summary>
+<details><summary>✅ test/ignore/dependencies-binaries-json.test.ts: 2 of 2</summary>
 
 - ✅ Respect ignored binaries and dependencies, including string-to-regex
-- ❌ Respect ignored binaries and dependencies, including string-to-regex, config hints
+- ✅ Respect ignored binaries and dependencies, including string-to-regex, config hints
 
 </details>
-<details><summary>❌ test/ignore/dependencies-binaries.test.ts: 1 of 3</summary>
+<details><summary>✅ test/ignore/dependencies-binaries.test.ts: 3 of 3</summary>
 
 - ✅ Respect ignored binaries and dependencies, including regex, no config hints (production)
-- ❌ Respect ignored binaries and dependencies, including regex, show config hints
-- ❌ Respect ignored binaries when excluding dependencies+unlisted+unresolved
+- ✅ Respect ignored binaries and dependencies, including regex, show config hints
+- ✅ Respect ignored binaries when excluding dependencies+unlisted+unresolved
 
 </details>
 <details><summary>✅ test/ignore/files.test.ts: 1 of 1</summary>
@@ -2180,10 +2180,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Apply binary exemptions and explicit ignores in the command workspace
 
 </details>
-<details><summary>❌ test/ignore/global-binaries.test.ts: 0 of 2</summary>
+<details><summary>✅ test/ignore/global-binaries.test.ts: 2 of 2</summary>
 
-- ❌ Ignore system commands by default while retaining unknown binaries and installed providers
-- ❌ Report global binaries while preserving installed providers, optional inputs and explicit ignores
+- ✅ Ignore system commands by default while retaining unknown binaries and installed providers
+- ✅ Report global binaries while preserving installed providers, optional inputs and explicit ignores
 
 </details>
 <details><summary>✅ test/ignore/issues-workspaces.test.ts: 1 of 1</summary>
@@ -2196,10 +2196,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Ignore specific issue types for specific file patterns
 
 </details>
-<details><summary>❌ test/ignore/members.test.ts: 1 of 2</summary>
+<details><summary>✅ test/ignore/members.test.ts: 2 of 2</summary>
 
 - ✅ Respect ignored members, including string-to-regex, show config hints
-- ❌ Respect ignored members, including string-to-regex, show config hints (production)
+- ✅ Respect ignored members, including string-to-regex, show config hints (production)
 
 </details>
 <details><summary>✅ test/ignore/negated.test.ts: 1 of 1</summary>
@@ -2207,22 +2207,22 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Support negated ignore patterns
 
 </details>
-<details><summary>❌ test/ignore/patterns.test.ts: 0 of 4</summary>
+<details><summary>❌ test/ignore/patterns.test.ts: 2 of 4</summary>
 
-- ❌ Configuration hints for unused ignore patterns
-- ❌ Configuration hints for unused ignore patterns (monorepo)
+- ✅ Configuration hints for unused ignore patterns
+- ✅ Configuration hints for unused ignore patterns (monorepo)
 - ❌ Configuration hints for unused ignore patterns (output)
 - ❌ Configuration hints for unused ignore patterns (output, monorepo)
 
 </details>
-<details><summary>❌ test/ignore/unresolved.test.ts: 0 of 1</summary>
+<details><summary>✅ test/ignore/unresolved.test.ts: 1 of 1</summary>
 
-- ❌ Respect ignored unresolved imports, including regex, show config hints
+- ✅ Respect ignored unresolved imports, including regex, show config hints
 
 </details>
-<details><summary>❌ test/ignore/unresolved2.test.ts: 0 of 1</summary>
+<details><summary>✅ test/ignore/unresolved2.test.ts: 1 of 1</summary>
 
-- ❌ Respect ignored unresolved imports, including regex, show config hints
+- ✅ Respect ignored unresolved imports, including regex, show config hints
 
 </details>
 <details><summary>✅ test/imports/basic.test.ts: 1 of 1</summary>
@@ -2230,12 +2230,12 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Support various ways to import modules
 
 </details>
-<details><summary>❌ test/imports/circular-dependencies.test.ts: 4 of 7</summary>
+<details><summary>✅ test/imports/circular-dependencies.test.ts: 7 of 7</summary>
 
-- ❌ Allows circular dependencies by cycle path in any rotation
-- ❌ Does not hint at allowed cycle paths when circular dependencies are not included
+- ✅ Allows circular dependencies by cycle path in any rotation
+- ✅ Does not hint at allowed cycle paths when circular dependencies are not included
 - ✅ Does not report circular dependencies by default
-- ❌ Does not report exports referenced only by each other (production)
+- ✅ Does not report exports referenced only by each other (production)
 - ✅ Includes dynamic import() cycles when cycles.dynamicImports is enabled
 - ✅ Reports a cycle in its first file that is not ignored, unless all its files are ignored
 - ✅ Reports circular dependencies when included
@@ -2376,9 +2376,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Ignore Git branch files and unresolved imports of Git metadata
 
 </details>
-<details><summary>❌ test/infra/gitignore-mixed-patterns.test.ts: 0 of 1</summary>
+<details><summary>✅ test/infra/gitignore-mixed-patterns.test.ts: 1 of 1</summary>
 
-- ❌ Preserve the crawl root for mixed patterns
+- ✅ Preserve the crawl root for mixed patterns
 
 </details>
 <details><summary>❌ test/infra/gitignore-negated-basename.test.ts: 1 of 2</summary>
@@ -2473,10 +2473,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find unused files and exports with only JS files
 
 </details>
-<details><summary>❌ test/language/jsdoc-exports.test.ts: 2 of 3</summary>
+<details><summary>✅ test/language/jsdoc-exports.test.ts: 3 of 3</summary>
 
 - ✅ Find exports from jsdoc @type tags
-- ❌ Find exports from jsdoc @type tags (production)
+- ✅ Find exports from jsdoc @type tags (production)
 - ✅ JSDoc tag with line comment between tag and export is respected
 
 </details>
@@ -2505,9 +2505,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 Exclude imports from tagged template literals
 
 </details>
-<details><summary>❌ test/namespaces/barrel-namespace-chain.test.ts: 0 of 1</summary>
+<details><summary>✅ test/namespaces/barrel-namespace-chain.test.ts: 1 of 1</summary>
 
-- ❌ Barrel namespace chain: no false positives from OPAQUE, broad namespace refs, or tag hints
+- ✅ Barrel namespace chain: no false positives from OPAQUE, broad namespace refs, or tag hints
 
 </details>
 <details><summary>✅ test/namespaces/module-block.test.ts: 1 of 1</summary>
@@ -2650,10 +2650,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Report binaries from development scripts that the start script also runs
 
 </details>
-<details><summary>❌ test/plugin-config/npm-scripts.test.ts: 1 of 2</summary>
+<details><summary>✅ test/plugin-config/npm-scripts.test.ts: 2 of 2</summary>
 
 - ➖ Get metadata from dependencies (getDependencyMetaData)
-- ❌ Unused dependencies in npm scripts
+- ✅ Unused dependencies in npm scripts
 - ✅ Unused dependencies in npm scripts (strict)
 
 </details>
@@ -3941,16 +3941,16 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Do not treat a node --test-reporter flag as a test runner invocation
 
 </details>
-<details><summary>❌ test/plugins/node-test-runner-c8.test.ts: 1 of 2</summary>
+<details><summary>✅ test/plugins/node-test-runner-c8.test.ts: 2 of 2</summary>
 
 - ✅ Find dependencies with the node-test-runner plugin (c8 node --test)
-- ❌ Find dependencies with the node-test-runner plugin (c8 node --test, production)
+- ✅ Find dependencies with the node-test-runner plugin (c8 node --test, production)
 
 </details>
-<details><summary>❌ test/plugins/node-test-runner-nub.test.ts: 1 of 2</summary>
+<details><summary>✅ test/plugins/node-test-runner-nub.test.ts: 2 of 2</summary>
 
 - ✅ Find dependencies with the node-test-runner plugin (nub --test)
-- ❌ Find dependencies with the node-test-runner plugin (nub --test, production)
+- ✅ Find dependencies with the node-test-runner plugin (nub --test, production)
 
 </details>
 <details><summary>❌ test/plugins/node-test-runner.test.ts: 0 of 2</summary>
@@ -5774,9 +5774,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Allows subpath-imports (strict)
 
 </details>
-<details><summary>❌ test/resolution/subpath-imports-outdir.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/subpath-imports-outdir.test.ts: 1 of 1</summary>
 
-- ❌ Resolve subpath imports under dist/src and a package entry under dist without an explicit rootDir
+- ✅ Resolve subpath imports under dist/src and a package entry under dist without an explicit rootDir
 
 </details>
 <details><summary>✅ test/resolution/subpath-imports-to-dist.test.ts: 1 of 1</summary>
@@ -6084,19 +6084,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Provide configuration hints for glob workspace keys
 
 </details>
-<details><summary>❌ test/tags-hints/configuration-hints.test.ts: 0 of 6</summary>
+<details><summary>❌ test/tags-hints/configuration-hints.test.ts: 3 of 6</summary>
 
 - ❌ Hint when project pattern excludes an extension registered as a compiler
-- ❌ Hint when project pattern lists extensions not registered as a compiler
+- ✅ Hint when project pattern lists extensions not registered as a compiler
 - ❌ No hints when user overrides plugin entry config
-- ❌ Provide configuration hints
+- ✅ Provide configuration hints
 - ❌ Provide configuration hints for patterns covered by plugins and project redundancy
-- ❌ Provide configuration hints for plain patterns that repeat a production pattern
+- ✅ Provide configuration hints for plain patterns that repeat a production pattern
 
 </details>
-<details><summary>❌ test/tags-hints/configuration-hints2.test.ts: 0 of 1</summary>
+<details><summary>✅ test/tags-hints/configuration-hints2.test.ts: 1 of 1</summary>
 
-- ❌ Provide configuration hints (2)
+- ✅ Provide configuration hints (2)
 
 </details>
 <details><summary>❌ test/tags-hints/pragma.test.ts: 0 of 1</summary>
@@ -6109,27 +6109,27 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Respect warnings in rules
 
 </details>
-<details><summary>❌ test/tags-hints/stale-internal-tag.test.ts: 0 of 2</summary>
+<details><summary>✅ test/tags-hints/stale-internal-tag.test.ts: 2 of 2</summary>
 
-- ❌ Do not flag @internal tags in non-production mode
-- ❌ Flag stale @internal tags in production mode
-
-</details>
-<details><summary>❌ test/tags-hints/tag-on-member.test.ts: 0 of 1</summary>
-
-- ❌ Flag a tag on a referenced member
+- ✅ Do not flag @internal tags in non-production mode
+- ✅ Flag stale @internal tags in production mode
 
 </details>
-<details><summary>❌ test/tags-hints/tag-suppresses-members.test.ts: 0 of 2</summary>
+<details><summary>✅ test/tags-hints/tag-on-member.test.ts: 1 of 1</summary>
 
-- ❌ Do not flag a tag that suppresses member issues
-- ❌ Report the members a tag suppresses when the tag is not configured
+- ✅ Flag a tag on a referenced member
 
 </details>
-<details><summary>❌ test/tags-hints/tags-cli.test.ts: 2 of 3</summary>
+<details><summary>✅ test/tags-hints/tag-suppresses-members.test.ts: 2 of 2</summary>
+
+- ✅ Do not flag a tag that suppresses member issues
+- ✅ Report the members a tag suppresses when the tag is not configured
+
+</details>
+<details><summary>✅ test/tags-hints/tags-cli.test.ts: 3 of 3</summary>
 
 - ✅ Include or exclude tagged exports (package.json)
-- ❌ Include or exclude tagged exports (package.json/exclude)
+- ✅ Include or exclude tagged exports (package.json/exclude)
 - ✅ Include or exclude tagged exports (package.json/include)
 
 </details>
@@ -6215,11 +6215,11 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find unused enum members (isIncludeEntryExports)
 
 </details>
-<details><summary>❌ test/types/skip-exports-analysis.test.ts: 1 of 3</summary>
+<details><summary>❌ test/types/skip-exports-analysis.test.ts: 2 of 3</summary>
 
 - ✅ ignore exports
 - ❌ ignore exports (isIncludeEntryExports)
-- ❌ ignore exports (production)
+- ✅ ignore exports (production)
 
 </details>
 <details><summary>✅ test/types/type-in-type-alias.test.ts: 1 of 1</summary>
@@ -6749,10 +6749,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find unused dependencies, exports and files in workspaces (circular)
 
 </details>
-<details><summary>❌ test/workspaces/config-hints.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/config-hints.test.ts: 1 of 1</summary>
 
 - 🚫 Do not report root config hints in scoped runs (--workspace .)
-- ❌ Report config hints for all workspaces
+- ✅ Report config hints for all workspaces
 - 🚫 Report config hints for multiple selected workspaces (--workspace)
 - 🚫 Report config hints for the selected workspace only (--workspace)
 
@@ -6790,20 +6790,20 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Respect ignoreExportsUsedInFile per workspace (override enables)
 
 </details>
-<details><summary>❌ test/workspaces/ignored-root.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/ignored-root.test.ts: 1 of 1</summary>
 
-- ❌ Apply top-level ignores to workspaces when root workspace is ignored
+- ✅ Apply top-level ignores to workspaces when root workspace is ignored
 
 </details>
-<details><summary>❌ test/workspaces/ignored.test.ts: 1 of 2</summary>
+<details><summary>✅ test/workspaces/ignored.test.ts: 2 of 2</summary>
 
-- ❌ Ignore workspaces
+- ✅ Ignore workspaces
 - ✅ Ignore workspaces (production)
 
 </details>
-<details><summary>❌ test/workspaces/include-entry-exports.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/include-entry-exports.test.ts: 1 of 1</summary>
 
-- ❌ Respect includeEntryExports per workspace
+- ✅ Respect includeEntryExports per workspace
 
 </details>
 <details><summary>✅ test/workspaces/malformed-manifest.test.ts: 1 of 1</summary>
@@ -6821,10 +6821,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Discover a workspace re-included after a negated pattern
 
 </details>
-<details><summary>❌ test/workspaces/nested.test.ts: 2 of 3</summary>
+<details><summary>✅ test/workspaces/nested.test.ts: 3 of 3</summary>
 
 - ➖ Find nearest workspace by file path
-- ❌ Find unused dependencies in nested workspaces with default config in production mode (default)
+- ✅ Find unused dependencies in nested workspaces with default config in production mode (default)
 - ✅ Find unused dependencies in nested workspaces with default config in production mode (production)
 - ✅ Find unused dependencies in nested workspaces with default config in production mode (strict)
 - ➖ Stop at an unselected nested workspace
@@ -6877,9 +6877,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find unused files in workspace with regex characters in its path
 
 </details>
-<details><summary>❌ test/workspaces/stale-config.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/stale-config.test.ts: 1 of 1</summary>
 
-- ❌ Report config hints for stale workspace configuration keys
+- ✅ Report config hints for stale workspace configuration keys
 
 </details>
 <details><summary>❌ test/workspaces/tooling.test.ts: 0 of 1</summary>
