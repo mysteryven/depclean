@@ -1,15 +1,16 @@
-//! What the arguments of some tools mean.
+//! What the arguments of some programs mean.
 
+use super::table;
 use crate::project::{
     args::{self, Args, Options},
+    commands::{extract_binary, raw, Context},
+    inputs::{Input, Kind},
     shell::Word,
 };
 
-use super::{extract_binary, raw, Context, Input, Kind};
-
 mod special;
 
-/// A command that a tool starts.
+/// A command that a program starts.
 enum Started {
     Nothing,
     /// Some of the arguments.
@@ -18,9 +19,9 @@ enum Started {
 }
 
 #[derive(Clone, Copy)]
-pub struct Tool {
-    /// What the configuration calls it.
-    plugin: &'static str,
+pub struct Program {
+    /// Its name in the table, if it's there.
+    tool: &'static str,
     strings: &'static [&'static [&'static str]],
     booleans: &'static [&'static str],
     is_boolean_default: bool,
@@ -39,8 +40,8 @@ pub struct Tool {
     others: fn(&Args, &Context) -> Vec<Input>,
 }
 
-const TOOL: Tool = Tool {
-    plugin: "",
+const PROGRAM: Program = Program {
+    tool: "",
     strings: &[],
     booleans: &[],
     is_boolean_default: false,
@@ -56,10 +57,10 @@ const TOOL: Tool = Tool {
 };
 
 /// Has `--config`, and `-c`.
-const CONFIGURED: Tool = Tool {
+const CONFIGURED: Program = Program {
     aliases: &[("config", &["c"])],
     config: &["config"],
-    ..TOOL
+    ..PROGRAM
 };
 
 const NODE_STRINGS: &[&str] = &[
@@ -140,8 +141,8 @@ const NODE_STRINGS: &[&str] = &[
     "watch-path",
 ];
 
-const NODE: Tool = Tool {
-    plugin: "node",
+const NODE: Program = Program {
+    tool: "node",
     strings: &[NODE_STRINGS],
     is_boolean_default: true,
     stops_early: true,
@@ -168,7 +169,7 @@ const NODE: Tool = Tool {
             .map(|name| Input::new(Kind::Module, name))
             .collect()
     },
-    ..TOOL
+    ..PROGRAM
 };
 
 fn first_file(args: &Args) -> &[String] {
@@ -255,8 +256,8 @@ fn bun_test_pattern(arg: &str) -> String {
 }
 
 /// `bun test`.
-pub const BUN_TEST: Tool = Tool {
-    plugin: "bun",
+pub const BUN_TEST: Program = Program {
+    tool: "bun",
     booleans: &["coverage"],
     strings: &[&["timeout", "rerun-each", "preload"]],
     aliases: &[("preload", &["r", "require", "import"])],
@@ -277,28 +278,28 @@ pub const BUN_TEST: Tool = Tool {
             .map(|name| Input::new(Kind::Module, name));
         patterns.chain(preloads).collect()
     },
-    ..TOOL
+    ..PROGRAM
 };
 
 /// The tools that this knows, by the name of the program.
-pub fn find(binary: &str) -> Option<Tool> {
+pub fn find(binary: &str) -> Option<Program> {
     Some(match binary {
         "node" => NODE,
-        "tsx" => Tool {
-            plugin: "tsx",
+        "tsx" => Program {
+            tool: "tsx",
             strings: &[NODE_STRINGS, &["exclude", "ignore", "include", "tsconfig"]],
             adjust: without_watch,
             ..NODE
         },
-        "oxnode" => Tool {
-            plugin: "oxc-node",
+        "oxnode" => Program {
+            tool: "oxc-node",
             strings: &[NODE_STRINGS, &["exclude", "include", "tsconfig"]],
             adjust: without_watch,
             ..NODE
         },
         "ts-node" | "ts-node-cwd" | "ts-node-esm" | "ts-node-script" | "ts-node-transpile-only" => {
-            Tool {
-                plugin: "ts-node",
+            Program {
+                tool: "ts-node",
                 strings: &[&[
                     "compiler",
                     "compilerOptions",
@@ -328,8 +329,8 @@ pub fn find(binary: &str) -> Option<Tool> {
                 ..NODE
             }
         }
-        "ts-node-dev" | "tsnd" => Tool {
-            plugin: "ts-node-dev",
+        "ts-node-dev" | "tsnd" => Program {
+            tool: "ts-node-dev",
             has_imports: true,
             booleans: &[
                 "all-deps",
@@ -377,17 +378,17 @@ pub fn find(binary: &str) -> Option<Tool> {
                 kept
             },
             files: first_file,
-            ..TOOL
+            ..PROGRAM
         },
-        "vite-node" => Tool {
-            plugin: "vite-node",
+        "vite-node" => Program {
+            tool: "vite-node",
             booleans: &["inspect", "script"],
             aliases: &[("watch", &["w"])],
             files: first_file,
-            ..TOOL
+            ..PROGRAM
         },
-        "zx" => Tool {
-            plugin: "zx",
+        "zx" => Program {
+            tool: "zx",
             strings: &[&["eval"]],
             booleans: &["experimental", "help", "install", "repl", "version"],
             aliases: &[
@@ -413,27 +414,27 @@ pub fn find(binary: &str) -> Option<Tool> {
                     .map(|file| Input::new(Kind::Module, file))
                     .collect()
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "nodemon" => Tool {
-            plugin: "nodemon",
+        "nodemon" => Program {
+            tool: "nodemon",
             has_imports: true,
             strings: &[&["exec"]],
             aliases: &[("exec", &["x"])],
             config: &["config"],
             starts: |args, _| Started::Script(args.all("exec").collect::<Vec<_>>().join(" ")),
-            ..TOOL
+            ..PROGRAM
         },
-        "glob" => Tool {
-            plugin: "glob",
+        "glob" => Program {
+            tool: "glob",
             strings: &[&["cmd"]],
             aliases: &[("cmd", &["c"])],
             files: first_file,
             starts: |args, _| Started::Script(args.all("cmd").collect::<Vec<_>>().join(" ")),
-            ..TOOL
+            ..PROGRAM
         },
-        "dotenv" | "dotenv-cli" => Tool {
-            plugin: "dotenv",
+        "dotenv" | "dotenv-cli" => Program {
+            tool: "dotenv",
             booleans: &["debug", "fast", "override"],
             aliases: &[("quiet", &["q"])],
             adjust: |mut args| {
@@ -443,10 +444,10 @@ pub fn find(binary: &str) -> Option<Tool> {
                 args
             },
             starts: |args, all| command_from(args, all, 0),
-            ..TOOL
+            ..PROGRAM
         },
-        "env-cmd" => Tool {
-            plugin: "env-cmd",
+        "env-cmd" => Program {
+            tool: "env-cmd",
             is_boolean_default: true,
             strings: &[&["environments", "file", "rc-file"]],
             aliases: &[
@@ -458,10 +459,10 @@ pub fn find(binary: &str) -> Option<Tool> {
                 (Started::Args(command), true) => Started::Script(command.join(" ")),
                 (command, _) => command,
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "env" => Tool {
-            plugin: "env",
+        "env" => Program {
+            tool: "env",
             strings: &[&["chdir"]],
             booleans: &["debug", "ignore-environment"],
             aliases: &[
@@ -486,10 +487,10 @@ pub fn find(binary: &str) -> Option<Tool> {
                 let variables = variables.map(|arg| quote_variable(arg));
                 Started::Args(variables.chain(command.iter().cloned()).collect())
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "retry" | "retry-cli" => Tool {
-            plugin: "retry-cli",
+        "retry" | "retry-cli" => Program {
+            tool: "retry-cli",
             booleans: &["help", "randomize"],
             aliases: &[
                 ("factor", &["f"]),
@@ -498,10 +499,10 @@ pub fn find(binary: &str) -> Option<Tool> {
                 ("retries", &["n"]),
             ],
             starts: |args, all| command_from(args, all, 0),
-            ..TOOL
+            ..PROGRAM
         },
-        "c8" => Tool {
-            plugin: "c8",
+        "c8" => Program {
+            tool: "c8",
             booleans: &[
                 "100",
                 "all",
@@ -520,10 +521,10 @@ pub fn find(binary: &str) -> Option<Tool> {
                 true => Started::Nothing,
                 false => command_from(args, all, 0),
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "nyc" => Tool {
-            plugin: "nyc",
+        "nyc" => Program {
+            tool: "nyc",
             booleans: &[
                 "all",
                 "auto-wrap",
@@ -562,18 +563,18 @@ pub fn find(binary: &str) -> Option<Tool> {
                 true => Started::Nothing,
                 false => command_from(args, all, 0),
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "nx" => Tool {
-            plugin: "nx",
+        "nx" => Program {
+            tool: "nx",
             starts: |args, _| match is_command(args, &["exec"]) {
                 true => Started::Args([&args.positionals[1..], &args.rest].concat()),
                 false => Started::Nothing,
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "sst" => Tool {
-            plugin: "sst",
+        "sst" => Program {
+            tool: "sst",
             booleans: &["print-logs", "script"],
             config: &["config"],
             starts: |args, all| {
@@ -587,10 +588,10 @@ pub fn find(binary: &str) -> Option<Tool> {
                     _ => Started::Nothing,
                 }
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "cdk" => Tool {
-            plugin: "aws-cdk",
+        "cdk" => Program {
+            tool: "aws-cdk",
             strings: &[&["app"]],
             aliases: &[("app", &["a"])],
             others: |args, context| {
@@ -599,10 +600,10 @@ pub fn find(binary: &str) -> Option<Tool> {
                 let command = args.all("app").last().filter(is_command);
                 command.map_or_else(Vec::new, |app| context.run(&[raw(app)]))
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "firebase" | "firebase-tools" => Tool {
-            plugin: "firebase",
+        "firebase" | "firebase-tools" => Program {
+            tool: "firebase",
             booleans: &["debug", "interactive", "json", "non-interactive", "ui"],
             aliases: &[("interactive", &["i"]), ("json", &["j"])],
             starts: |args, _| match args.positionals.as_slice() {
@@ -611,44 +612,44 @@ pub fn find(binary: &str) -> Option<Tool> {
                 }
                 _ => Started::Nothing,
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "server-test" | "start-server-and-test" | "start-test" => Tool {
-            plugin: "start-server-and-test",
+        "server-test" | "start-server-and-test" | "start-test" => Program {
+            tool: "start-server-and-test",
             starts: |args, _| {
                 let args = args.positionals.iter().chain(&args.rest);
                 let scripts = args.filter(|arg| arg.contains(' ')).cloned();
                 Started::Script(scripts.collect::<Vec<_>>().join("\n"))
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "varlock" => Tool {
-            plugin: "varlock",
+        "varlock" => Program {
+            tool: "varlock",
             strings: &[&["path", "env"]],
             aliases: &[("path", &["p"])],
             starts: |args, _| match is_command(args, &["run"]) {
                 true => Started::Args(args.rest.clone()),
                 false => Started::Nothing,
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "ava" => Tool {
-            plugin: "ava",
+        "ava" => Program {
+            tool: "ava",
             strings: &[&["node-arguments"]],
             config: &["config"],
             starts: |args, _| match args.get("node-arguments") {
                 Some(args) => Started::Script(format!("node {args}")),
                 None => Started::Nothing,
             },
-            ..TOOL
+            ..PROGRAM
         },
         _ => return special::find(binary).or_else(|| find_configured(binary)),
     })
 }
 
 /// Tools that this only knows the configuration of.
-fn find_configured(binary: &str) -> Option<Tool> {
-    let (plugin, tool) = match binary {
+fn find_configured(binary: &str) -> Option<Program> {
+    let (name, program) = match binary {
         "cspell"
         | "electron-vite"
         | "jest"
@@ -684,69 +685,29 @@ fn find_configured(binary: &str) -> Option<Tool> {
         "plop" => (binary, with_config(&["plopfile"])),
         "cypress" => (
             binary,
-            Tool {
+            Program {
                 aliases: &[("config-file", &["C"])],
                 ..with_config(&["config-file"])
             },
         ),
         "openapi-ts" | "@hey-api/openapi-ts" => (
             "openapi-ts",
-            Tool {
+            Program {
                 aliases: &[("file", &["f"])],
                 ..with_config(&["file"])
             },
         ),
         _ => return None,
     };
-    // Any program has a name, but the table only lists known ones.
-    let plugin = PLUGINS.iter().find(|name| **name == plugin)?;
-    Some(Tool { plugin, ..tool })
+    let tool = table::find(name).name;
+    Some(Program { tool, ..program })
 }
 
-const fn with_config(config: &'static [&'static str]) -> Tool {
-    Tool { config, ..TOOL }
+const fn with_config(config: &'static [&'static str]) -> Program {
+    Program { config, ..PROGRAM }
 }
 
-const PLUGINS: &[&str] = &[
-    "buf",
-    "cspell",
-    "cypress",
-    "dependency-cruiser",
-    "drizzle",
-    "electron-vite",
-    "eleventy",
-    "ember-template-lint",
-    "hardhat",
-    "i18next-parser",
-    "jest",
-    "kysely-codegen",
-    "lingui",
-    "lint-staged",
-    "lunaria",
-    "mikro-orm",
-    "node-modules-inspector",
-    "openapi-ts",
-    "orval",
-    "oxfmt",
-    "panda-css",
-    "plop",
-    "purgecss",
-    "release-it",
-    "rolldown",
-    "rslint",
-    "rspack",
-    "rspress",
-    "steiger",
-    "stencil",
-    "svgo",
-    "swc",
-    "tauri",
-    "unocss",
-    "wrangler",
-    "wxt",
-];
-
-impl Tool {
+impl Program {
     fn parse(&self, words: &[Word]) -> (Args, Vec<String>) {
         let values = words.iter().map(|word| word.value.clone()).collect();
         let values = (self.adjust)(values);
@@ -793,7 +754,7 @@ impl Tool {
         let dir = context.known_dir();
         let mut inputs = vec![context.binary(binary).at(dir.clone())];
         let files = (self.files)(&args).iter();
-        let files = files.filter(|file| self.plugin != "node" || !file.starts_with('-'));
+        let files = files.filter(|file| self.tool != "node" || !file.starts_with('-'));
         inputs.extend(files.map(|file| match file {
             _ if is_glob(file) => Input::new(Kind::Glob, file),
             _ if file.contains("node_modules/.bin/") => {
@@ -809,8 +770,7 @@ impl Tool {
         }
         inputs.extend(context.run(&self.started(&args, &values, words)));
         let config = self.config.iter().flat_map(|name| args.all(name));
-        inputs
-            .extend(config.map(|file| Input::new(Kind::Config(self.plugin), file).at(dir.clone())));
+        inputs.extend(config.map(|file| Input::new(Kind::Config(self.tool), file).at(dir.clone())));
         inputs.extend((self.others)(&args, context));
         inputs
     }

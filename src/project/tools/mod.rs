@@ -2,7 +2,7 @@
 //!
 //! To add a tool, add it to the list in `table.rs`. If packages are in its
 //! configuration, write a function that finds them, and call it in `read.rs`.
-//! What the arguments of its program mean is in `commands/tools`.
+//! What the arguments of its program mean is in `arguments.rs`.
 
 use std::path::Path;
 
@@ -25,6 +25,7 @@ use crate::{
 
 mod angular;
 mod apps;
+pub mod arguments;
 mod ast;
 mod babel;
 mod bun;
