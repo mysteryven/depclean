@@ -1,9 +1,5 @@
 /node_modules
 /dist
 /.bench
-# Fetched by `npm run upstream` until the port lands.
-/src
-/bin
-/build
 # Fixtures ship their own node_modules.
 !/test/**/node_modules

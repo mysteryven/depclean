@@ -8,7 +8,6 @@
     "node": ">=20"
   },
   "scripts": {
-    "upstream": "node scripts/fetch-upstream.mjs",
     "build": "babel src -d dist && node -r @babel/register build/component.js > dist/component.json",
     "test": "node scripts/test.js",
     "bench": "node scripts/bench.mjs"
