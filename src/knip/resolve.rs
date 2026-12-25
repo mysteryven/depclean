@@ -367,7 +367,7 @@ pub fn without_extension(path: &str) -> &str {
 }
 
 /// Removes queries and loaders: `!a?b` is `a`.
-fn clean(specifier: &str) -> &str {
+pub fn clean(specifier: &str) -> &str {
     if specifier.starts_with(['/', ':']) {
         return specifier;
     }
@@ -378,15 +378,15 @@ fn clean(specifier: &str) -> &str {
     &specifier[..end.map_or(specifier.len(), |(index, _)| index)]
 }
 
-struct Subpaths<'a> {
-    target: &'a Value,
+pub struct Subpaths<'a> {
+    pub target: &'a Value,
     /// The key in `exports` or `imports`.
     key: &'a str,
     /// What its `*` stands for.
     rest: Option<String>,
 }
 
-fn find_export<'a>(exports: &'a Value, key: Cow<'a, str>) -> Option<Subpaths<'a>> {
+pub fn find_export<'a>(exports: &'a Value, key: Cow<'a, str>) -> Option<Subpaths<'a>> {
     let map = exports.as_object();
     let Some(map) = map.filter(|map| map.keys().any(|key| key.starts_with(['.', '#']))) else {
         return (key == "." && !exports.is_null()).then_some(Subpaths {

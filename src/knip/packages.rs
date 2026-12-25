@@ -65,7 +65,7 @@ pub fn without_scope(name: &str) -> &str {
 }
 
 /// The DefinitelyTyped package for a package, unless it is one itself.
-fn types_for(name: &str) -> Option<String> {
+pub fn types_for(name: &str) -> Option<String> {
     let scoped = name.strip_prefix('@');
     match scoped.and_then(|name| name.split_once('/')) {
         Some(("types", _)) => None,
@@ -110,6 +110,8 @@ pub struct Reference<'r> {
     /// Types and tools can come from any kind of dependency.
     pub is_type_only: bool,
     pub is_installed: bool,
+    /// The package publishes types that need it, so it can't be for development.
+    pub is_published: bool,
     /// This use doesn't count for production.
     pub is_development: bool,
     /// The code handles that it is missing.
@@ -232,7 +234,7 @@ impl<'w> Packages<'w> {
             let mut around = around.iter().copied();
             around.find(|index| {
                 let listed = &self.listed[*index];
-                match mode.is_strict() && !reference.is_type_only {
+                match mode.is_strict() && (!reference.is_type_only || reference.is_published) {
                     true => {
                         listed.production.iter().any(|other| other == name)
                             || is_caught && listed.optional_peers.iter().any(|other| other == name)

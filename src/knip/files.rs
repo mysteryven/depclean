@@ -1,7 +1,7 @@
 //! Finds the files of a project, and which of them are in use.
 
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs,
     sync::Mutex,
 };
@@ -26,6 +26,7 @@ use super::{
     manifest,
     packages::{self, Packages, Reference},
     path::{dirname, extension, is_declaration, is_in_node_modules, join, relative, to_text},
+    published,
     resolve::{package_of, without_extension, Resolver, Scope, Target, ALIASES},
     scripts,
     tsconfig::{self, SourceMap, TsConfig},
@@ -69,13 +70,11 @@ pub fn find_issues(
     let started = scripts.entries.into_iter().filter(is_accepted);
     entries.extend(started.clone());
     project.extend(started);
-    let (modules, subpaths) = follow(&mut entries, &mut project, &resolver);
+    let (modules, subpaths, declared) = follow(&mut entries, &mut project, &resolver);
     let used: HashMap<&String, usize> = modules.keys().zip(0..).collect();
     let unused: Vec<&String> = project
         .par_iter()
-        .filter(|file| {
-            !used.contains_key(file) && !is_ambient(file) && !scripts.development.contains(*file)
-        })
+        .filter(|file| !used.contains_key(file) && !is_ambient(file))
         .collect();
     let analyzed = project
         .iter()
@@ -86,7 +85,11 @@ pub fn find_issues(
     let is_ignored = Ignored::new(config, workspaces);
     let mut issues: Vec<Issue> = Vec::new();
     if settings.kinds.contains("files") {
-        let unused = unused.into_iter().filter_map(|file| relative(root, file));
+        // Something for development uses these.
+        let unused = unused
+            .into_iter()
+            .filter(|file| !scripts.development.contains(*file));
+        let unused = unused.filter_map(|file| relative(root, file));
         issues.extend(unused.map(|file| Issue {
             kind: "files",
             file: file.to_string(),
@@ -136,7 +139,7 @@ pub fn find_issues(
     }
     if settings.needs_exports() {
         let paths: Vec<String> = modules.keys().cloned().collect();
-        let graph = connect(modules, &entries);
+        let graph = connect(modules, &entries, &declared);
         let found = paths.par_iter().enumerate().flat_map_iter(|(index, path)| {
             let mut workspaces = deepest.iter();
             let workspace = workspaces.find(|workspace| relative(&workspace.dir, path).is_some());
@@ -174,6 +177,32 @@ fn find_packages(
 ) -> Vec<Issue> {
     let ignored = packages::Ignored::new(config, workspaces, "ignoreDependencies");
     let mut issues = Vec::new();
+    // Declaration files don't have to be part of the project.
+    let mut published = HashSet::new();
+    let needed = workspaces.par_iter().enumerate();
+    let needed = needed.filter(|(_, workspace)| workspace.is_included);
+    let needed = needed.map(|(index, workspace)| (index, published::find(workspace)));
+    for (workspace, needed) in needed.collect::<Vec<_>>() {
+        for package in needed {
+            let reference = Reference {
+                name: &package.name,
+                is_type_only: true,
+                is_installed: package.is_installed,
+                is_published: true,
+                is_development: false,
+                is_caught: false,
+            };
+            let is_listed = packages.credit(workspace, reference);
+            let Some(file) = relative(root, &package.file) else {
+                continue;
+            };
+            let key = (file.to_string(), package.name.clone());
+            if !is_listed && !ignored.has_package(workspace, &package.name) && published.insert(key)
+            {
+                issues.push(packages::unlisted(file, &package.name, package.position));
+            }
+        }
+    }
     for (path, followed) in modules {
         let Some((workspace, file)) = packages.owner(path).zip(relative(root, path)) else {
             continue;
@@ -207,6 +236,7 @@ fn find_packages(
                     name,
                     is_type_only: import.is_type_only,
                     is_installed,
+                    is_published: false,
                     is_development: is_external && import.is_type_only && config.mode.is_strict(),
                     is_caught: import.is_caught,
                 },
@@ -216,6 +246,7 @@ fn find_packages(
                 && !is_tagged
                 && !ignored.has_package(workspace, name)
                 && seen.insert(name)
+                && !published.contains(&(file.to_string(), name.to_string()))
             {
                 issues.push(packages::unlisted(file, name, position));
             }
@@ -450,14 +481,20 @@ struct Followed {
     packages: Vec<UsedPackage>,
 }
 
-fn connect(modules: BTreeMap<String, Followed>, entries: &HashSet<String>) -> Graph {
+fn connect(
+    modules: BTreeMap<String, Followed>,
+    entries: &HashSet<String>,
+    declared: &Declared,
+) -> Graph {
     let index: HashMap<String, usize> = modules.keys().cloned().zip(0..).collect();
     let mut links = Vec::new();
     let nodes = modules.into_iter().map(|(path, mut followed)| {
         let imports = std::mem::take(&mut followed.module.imports);
         let imports = imports.into_iter().zip(followed.targets);
         links.push(imports.filter_map(|(import, target)| Some((index[&target?], import.uses))));
+        let codes = declared.get(&path).into_iter().flatten();
         Node {
+            declares: codes.filter_map(|code| index.get(code).copied()).collect(),
             is_entry: entries.contains(&path),
             module: followed.module,
             links: None,
@@ -504,11 +541,20 @@ fn read_workspace(root: &str, workspace: &Workspace, files: &[String], mode: Mod
             || published.matches(file)
             || is_declaration(file) && declared.matches(file)
     };
+    // Shared declarations can be links to files of the project.
+    let linked = tsconfig
+        .files
+        .iter()
+        .filter(|file| is_in_node_modules(file) && is_declaration(file));
+    let linked = linked.filter_map(|file| Some(to_text(&fs::canonicalize(file).ok()?)));
+    let linked = linked.filter(|file| !is_in_node_modules(file) && relative(root, file).is_some());
+    let mut entries = find(&is_entry);
+    entries.extend(linked);
     let mut paths = tsconfig::resolve_paths(&workspace.paths, &workspace.dir);
     paths.extend(tsconfig.paths);
     let get = |key: &str| workspace.manifest.get(key);
     Found {
-        entries: find(&is_entry),
+        entries,
         project: find(&|file| project.matches(file)),
         scope: Scope {
             dir: workspace.dir.clone(),
@@ -544,13 +590,17 @@ fn aliases_of(manifest: &Value) -> HashMap<String, String> {
 /// The directory of a package, and a key in its `exports` or `imports`.
 type UsedSubpaths = HashSet<(String, String)>;
 
+/// Declaration files of subpaths, with the files that imports of them lead to.
+type Declared = HashMap<String, BTreeSet<String>>;
+
 /// Follows the imports, one level at a time.
 fn follow(
     entries: &mut HashSet<String>,
     project: &mut HashSet<String>,
     resolver: &Resolver,
-) -> (BTreeMap<String, Followed>, UsedSubpaths) {
+) -> (BTreeMap<String, Followed>, UsedSubpaths, Declared) {
     let mut subpaths = UsedSubpaths::new();
+    let mut declared = Declared::new();
     // The same import in the same directory is about the same subpath.
     let mut seen_specifiers = HashSet::new();
     let mut seen = entries.clone();
@@ -613,6 +663,11 @@ fn follow(
                     let found = resolver.subpath(&import.specifier, &file, target.as_deref());
                     if let Some(subpath) = found {
                         for file in subpath.files {
+                            let code = target.as_ref().filter(|target| **target != file);
+                            if let Some(code) = code.filter(|_| is_declaration(&file)) {
+                                let codes = declared.entry(file.clone()).or_default();
+                                codes.insert(code.clone());
+                            }
                             let is_wanted = EXTENSIONS.contains(&extension(&file))
                                 && !is_in_node_modules(&file)
                                 && !entries.contains(&file);
@@ -641,7 +696,7 @@ fn follow(
             modules.insert(file, followed);
         }
     }
-    (modules, subpaths)
+    (modules, subpaths, declared)
 }
 
 /// Declares globals, so nothing has to import it.

@@ -36,6 +36,7 @@ mod lines;
 mod manifest;
 mod packages;
 mod path;
+mod published;
 mod resolve;
 mod scripts;
 mod shell;

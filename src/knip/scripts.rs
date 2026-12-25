@@ -297,6 +297,7 @@ impl Reader<'_, '_> {
             name,
             is_type_only: input.is_type_only || matches!(input.kind, Kind::Config(_)),
             is_installed: true,
+            is_published: false,
             is_development: !input.is_production,
             is_caught: false,
         };
