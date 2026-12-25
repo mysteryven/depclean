@@ -1,6 +1,11 @@
 //! Finds the file that a specifier means.
 
-use std::{borrow::Cow, collections::HashMap, path::Path};
+use std::{
+    borrow::Cow,
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::RwLock,
+};
 
 use oxc_resolver::{ResolveOptions, Resolver as OxcResolver, TsconfigDiscovery};
 use serde_json::Value;
@@ -65,6 +70,11 @@ pub struct Subpath {
 
 pub struct Resolver {
     main: OxcResolver,
+    /// For files whose `tsconfig.json` can't be read, e.g. because it extends one of
+    /// a package that isn't installed. `main` would read that again for each file.
+    plain: OxcResolver,
+    /// Whether a directory has files for `plain`.
+    is_plain: RwLock<HashMap<PathBuf, bool>>,
     /// For packages that only have a `browser` condition.
     browser: OxcResolver,
     /// The deepest one comes first.
@@ -94,6 +104,8 @@ impl Resolver {
         };
         Self {
             main: OxcResolver::new(options("node", Some(TsconfigDiscovery::Auto))),
+            plain: OxcResolver::new(options("node", None)),
+            is_plain: RwLock::default(),
             browser: OxcResolver::new(options("browser", None)),
             scopes,
             compiled: texts(compiled),
@@ -163,9 +175,27 @@ impl Resolver {
 
     /// The file that a specifier leads to, without its source.
     pub fn locate(&self, specifier: &str, file: &str) -> Option<String> {
-        let found = self.main.resolve_file(file, specifier);
+        let dir = Path::new(file).parent()?;
+        let main = match self.is_plain(dir) {
+            true => &self.plain,
+            false => &self.main,
+        };
+        let found = main.resolve_file(file, specifier);
         let found = found.or_else(|_| self.browser.resolve_file(file, specifier));
         found.ok().map(|found| to_text(found.path()))
+    }
+
+    fn is_plain(&self, dir: &Path) -> bool {
+        if let Some(is_plain) = self.is_plain.read().unwrap().get(dir) {
+            return *is_plain;
+        }
+        let is_plain = match dir.join("tsconfig.json").is_file() {
+            true => self.main.find_tsconfig(dir.join("index.ts")).is_err(),
+            false => dir.parent().is_some_and(|dir| self.is_plain(dir)),
+        };
+        let mut known = self.is_plain.write().unwrap();
+        known.insert(dir.to_path_buf(), is_plain);
+        is_plain
     }
 
     /// The package that a file in `node_modules` belongs to, by the name that the

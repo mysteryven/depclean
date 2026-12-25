@@ -2,7 +2,7 @@
 //! this evaluates the parts of them that are constant.
 
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     fs,
     path::{Path, PathBuf},
@@ -25,7 +25,7 @@ use crate::{
 /// Reads a configuration file. The extension only decides what to try first.
 /// Gives `None` if it isn't valid.
 pub fn parse_config(path: &Path, source: &str) -> Option<Value> {
-    parse_config_at(path, source, Limits::default())
+    parse_config_at(path, source, Limits::new(&Loaded::default()))
 }
 
 /// The values that a configuration can have, as what it is can depend on the mode
@@ -37,13 +37,14 @@ pub fn parse_variants(path: &Path, source: &str, place: Place) -> Vec<Value> {
         if choice >= count.get() {
             break;
         }
+        let loaded = Loaded::default();
         let limits = Limits {
             variant: Some(Variant {
                 choice,
                 count: &count,
                 place,
             }),
-            ..Limits::default()
+            ..Limits::new(&loaded)
         };
         let value = parse_config_at(path, source, limits);
         found.extend(value.filter(|value| !found.contains(value)));
@@ -64,7 +65,28 @@ pub struct Place<'p> {
 struct Limits<'l> {
     /// How many more files to follow `require` into.
     files: usize,
+    loaded: &'l Loaded,
     variant: Option<Variant<'l>>,
+}
+
+/// What is known about the files of one evaluation.
+struct Loaded {
+    /// How many more steps to take.
+    budget: Cell<usize>,
+    /// The file that an import in another file leads to.
+    paths: RefCell<HashMap<(PathBuf, String), Option<PathBuf>>>,
+    /// What the exports are, given as path and name.
+    exports: RefCell<HashMap<(PathBuf, String), Option<Value>>>,
+}
+
+impl Default for Loaded {
+    fn default() -> Self {
+        Self {
+            budget: Cell::new(MAX_STEPS),
+            paths: RefCell::default(),
+            exports: RefCell::default(),
+        }
+    }
 }
 
 /// Which of the possible values to take.
@@ -77,16 +99,15 @@ struct Variant<'l> {
     place: Place<'l>,
 }
 
-impl Default for Limits<'_> {
-    fn default() -> Self {
+impl<'l> Limits<'l> {
+    fn new(loaded: &'l Loaded) -> Self {
         Self {
-            files: MAX_FILES,
+            files: MAX_DEPTH_OF_FILES,
+            loaded,
             variant: None,
         }
     }
-}
 
-impl Limits<'_> {
     /// Gives the indices of `count` things in the order to try them.
     fn choose(&self, count: usize) -> impl Iterator<Item = usize> {
         let start = self.variant.map_or(0, |variant| {
@@ -166,7 +187,7 @@ fn from_yaml(value: serde_yaml_ng::Value) -> Value {
 
 /// The value a module exports. Whatever isn't constant is left out.
 pub fn parse_module(path: &Path, source: &str) -> Option<Value> {
-    parse_module_at(path, source, Limits::default())
+    parse_module_at(path, source, Limits::new(&Loaded::default()))
 }
 
 fn parse_module_at(path: &Path, source: &str, limits: Limits) -> Option<Value> {
@@ -193,9 +214,10 @@ pub fn evaluate(
         count: &Cell::new(1),
         place,
     };
+    let loaded = Loaded::default();
     let limits = Limits {
         variant: Some(variant),
-        ..Limits::default()
+        ..Limits::new(&loaded)
     };
     Evaluator::new(program, path, limits).evaluate(expression, MAX_DEPTH)
 }
@@ -204,8 +226,6 @@ pub fn evaluate(
 struct Evaluator<'p, 'a> {
     path: &'p Path,
     limits: Limits<'p>,
-    /// How many more steps to take.
-    budget: Rc<Cell<usize>>,
     /// What the names in scope stand for.
     names: HashMap<&'p str, Binding<'p, 'a>>,
     /// Changes made to variables after their declaration.
@@ -240,7 +260,8 @@ enum ChangeKind<'p, 'a> {
 /// These guard against values that refer to themselves.
 const MAX_DEPTH: usize = 64;
 const MAX_STEPS: usize = 100_000;
-const MAX_FILES: usize = 8;
+const MAX_DEPTH_OF_FILES: usize = 8;
+const MAX_EXPORTS: usize = 100;
 const MAX_VARIANTS: usize = 8;
 
 impl<'p, 'a> Evaluator<'p, 'a> {
@@ -248,7 +269,6 @@ impl<'p, 'a> Evaluator<'p, 'a> {
         let mut evaluator = Self {
             path,
             limits,
-            budget: Rc::new(Cell::new(MAX_STEPS)),
             names: HashMap::new(),
             changes: HashMap::new(),
         };
@@ -257,7 +277,8 @@ impl<'p, 'a> Evaluator<'p, 'a> {
     }
 
     fn take_steps(&self, count: usize) -> Option<()> {
-        self.budget.set(self.budget.get().checked_sub(count)?);
+        let budget = &self.limits.loaded.budget;
+        budget.set(budget.get().checked_sub(count)?);
         Some(())
     }
 
@@ -922,30 +943,54 @@ impl<'p, 'a> Evaluator<'p, 'a> {
         }
     }
 
+    /// The file that an import leads to.
+    fn find_file(&self, source: &str) -> Option<PathBuf> {
+        let key = (self.path.to_path_buf(), source.to_string());
+        let mut paths = self.limits.loaded.paths.borrow_mut();
+        let path = paths
+            .entry(key)
+            .or_insert_with(|| self.look_for_file(source));
+        path.clone()
+    }
+
+    fn look_for_file(&self, source: &str) -> Option<PathBuf> {
+        let find_module = self.limits.variant.map(|variant| variant.place.find_module);
+        if !source.starts_with('.') {
+            return find_module?(source);
+        }
+        let path = self.path.parent()?.join(source);
+        resolve_module(&path).or_else(|| {
+            // TypeScript imports `a.ts` as `a.js`.
+            let extension = path.extension()?.to_str()?.replace("js", "ts");
+            Some(path.with_extension(extension)).filter(|path| path.is_file())
+        })
+    }
+
     /// Reads an export of another file of the project.
     fn load(&self, source: &str, name: &str) -> Option<Value> {
-        let find_module = self.limits.variant.map(|variant| variant.place.find_module);
-        let path = match source.starts_with('.') {
-            true => {
-                let path = self.path.parent()?.join(source);
-                resolve_module(&path).or_else(|| {
-                    // TypeScript imports `a.ts` as `a.js`.
-                    let extension = path.extension()?.to_str()?.replace("js", "ts");
-                    Some(path.with_extension(extension)).filter(|path| path.is_file())
-                })?
-            }
-            false => find_module?(source)?,
-        };
+        let path = self.find_file(source)?;
         let limits = Limits {
             files: self.limits.files.checked_sub(1)?,
             ..self.limits
         };
-        self.take_steps(MAX_STEPS / 100)?;
-        let text = fs::read_to_string(&path).ok()?;
-        match name {
-            "default" => parse_config_at(&path, &text, limits),
-            name => parse_export(&path, &text, name, limits),
+        let key = (path, name.to_string());
+        let loaded = &limits.loaded.exports;
+        if let Some(value) = loaded.borrow().get(&key) {
+            return value.clone();
         }
+        if loaded.borrow().len() >= MAX_EXPORTS {
+            return None;
+        }
+        // Files can import each other.
+        loaded.borrow_mut().insert(key.clone(), None);
+        let (path, _) = &key;
+        let text = fs::read_to_string(path).ok()?;
+        let value = match name {
+            "default" => parse_config_at(path, &text, limits),
+            name => parse_export(path, &text, name, limits),
+        };
+        loaded.borrow_mut().insert(key, value.clone());
+        value
     }
 
     fn returned_by(
@@ -1237,6 +1282,28 @@ mod tests {
             .map(|i| format!("const a{i} = [a{}, a{}];", i - 1, i - 1))
             .collect();
         parse(&format!("const a0 = 1; {nested} module.exports = a59"));
+    }
+
+    #[test]
+    fn reads_files_once() {
+        let dir = std::env::temp_dir().join(format!("depclean-value-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        // Without that, each file doubles the time.
+        for index in 0..8 {
+            let next = index + 1;
+            let uses = "a, ".repeat(20);
+            let source =
+                format!("import a from './{next}.js'; export default [{uses}].length ? a : [a]");
+            fs::write(dir.join(format!("{index}.js")), source).unwrap();
+        }
+        fs::write(dir.join("8.js"), "export default 'b'").unwrap();
+        let path = dir.join("0.js");
+        let source = fs::read_to_string(&path).unwrap();
+        let start = std::time::Instant::now();
+        let found = parse_variants(&path, &source, place("/"));
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(!found.is_empty());
+        assert!(start.elapsed().as_secs() < 5);
     }
 
     #[test]

@@ -5,11 +5,15 @@ use serde_json::{Map, Value};
 
 const COMPANIONS: &[(&str, &[&str])] = &[
     ("@babel/plugin-transform-runtime", &["@babel/runtime"]),
+    ("@cloudflare/vite-plugin", &["wrangler"]),
     ("@docusaurus/core", &["@mdx-js/react", "react", "react-dom"]),
     ("@pandacss/dev", &["postcss"]),
     ("@react-router/dev", &["@react-router/node", "isbot"]),
     ("@remix-run/dev", &["@remix-run/node", "isbot"]),
-    ("@sveltejs/kit", &["svelte", "typescript"]),
+    (
+        "@sveltejs/kit",
+        &["@sveltejs/vite-plugin-svelte", "svelte", "typescript"],
+    ),
     ("@swc/core", &["@swc/helpers"]),
     ("@tailwindcss/postcss", &["postcss"]),
     ("@tailwindcss/vite", &["tailwindcss"]),

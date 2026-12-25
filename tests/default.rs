@@ -233,3 +233,17 @@ fn directories_can_have_names_of_packages() {
     ];
     assert_eq!(run("same-name", &files), (String::new(), 0));
 }
+
+#[test]
+fn next_can_need_the_compiler_of_react() {
+    let manifest = r#"{
+        "scripts": { "dev": "next dev" },
+        "dependencies": { "next": "1", "babel-plugin-react-compiler": "1" }
+    }"#;
+    let files = |config| [("package.json", manifest), ("next.config.js", config)];
+    let (output, code) = run("compiler", &files("export default { reactCompiler: true }"));
+    assert_eq!((output.as_str(), code), ("", 0));
+    let (output, code) = run("no-compiler", &files("export default {}"));
+    assert!(output.contains("babel-plugin-react-compiler"), "{output}");
+    assert_eq!(code, 1);
+}
