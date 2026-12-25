@@ -295,6 +295,11 @@ impl<'s, 'a> Finder<'s, 'a> {
 
     fn find_imports(&mut self) {
         let nodes = self.semantic.nodes();
+        let mut statements = nodes.program().body.iter();
+        let is_module = statements.any(Statement::is_module_declaration)
+            || nodes
+                .iter()
+                .any(|node| matches!(node.kind(), AstKind::ImportMeta(_)));
         for node in nodes.iter() {
             match node.kind() {
                 AstKind::ImportDeclaration(import) => {
@@ -365,7 +370,8 @@ impl<'s, 'a> Finder<'s, 'a> {
                         self.add(source.value.as_str(), source.span.start, Kind::Import, uses);
                     self.imports[index].is_type_only = true;
                 }
-                AstKind::TSExternalModuleDeclaration(module) => {
+                // In a script this declares the module, instead of adding to it.
+                AstKind::TSExternalModuleDeclaration(module) if is_module => {
                     let names = augmentations(module);
                     let uses = names.iter().map(|name| Use::named(name)).collect();
                     self.add(
@@ -380,6 +386,20 @@ impl<'s, 'a> Finder<'s, 'a> {
                 AstKind::NewExpression(new) => self.read_new(new),
                 _ => {}
             }
+        }
+    }
+
+    /// Problems with `const { a } = require("b")` are reported at the first name.
+    fn move_to_names(&mut self, import: usize, pattern: &ObjectPattern) {
+        let first = pattern
+            .properties
+            .first()
+            .map(|property| property.key.span());
+        let first = first.or_else(|| Some(pattern.rest.as_ref()?.span));
+        if let Some(first) = first {
+            let position = self.lines.position(first.start);
+            self.imports[import].position = position;
+            self.imports[import].first = position;
         }
     }
 
@@ -543,6 +563,7 @@ impl<'s, 'a> Finder<'s, 'a> {
                 self.bind(local, import, STAR, true);
             }
             BindingPattern::ObjectPattern(pattern) => {
+                self.move_to_names(import, pattern);
                 for property in &pattern.properties {
                     let Some(name) = key_name(&property.key) else {
                         continue;
@@ -625,6 +646,7 @@ impl<'s, 'a> Finder<'s, 'a> {
                         self.add_use(index, Use::import("default", &local.name));
                     }
                     BindingPattern::ObjectPattern(pattern) => {
+                        self.move_to_names(index, pattern);
                         for property in &pattern.properties {
                             let Some(name) = key_name(&property.key) else {
                                 continue;

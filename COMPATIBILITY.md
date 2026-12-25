@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 29 | 1500 | 547 | 1.8% |
+| [Knip](https://knip.dev) 6.58.0 | 33 | 1496 | 547 | 2.1% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case checks something that depclean doesn't report yet, such as unused files and exports.
@@ -941,7 +941,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 
 | Group | passed | failed | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: |
-| cli | 0 | 212 | 0 | 0.0% |
+| cli | 2 | 210 | 0 | 0.9% |
 | compilers | 0 | 18 | 28 | 0.0% |
 | dependencies | 1 | 69 | 3 | 1.4% |
 | e2e | 0 | 2 | 0 | 0.0% |
@@ -955,7 +955,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | infra | 13 | 23 | 0 | 36.1% |
 | language | 0 | 12 | 0 | 0.0% |
 | namespaces | 0 | 15 | 0 | 0.0% |
-| other | 5 | 11 | 8 | 31.2% |
+| other | 7 | 9 | 8 | 43.7% |
 | plugin-config | 1 | 72 | 2 | 1.3% |
 | plugins | 1 | 701 | 37 | 0.1% |
 | re-exports | 1 | 27 | 18 | 3.5% |
@@ -987,12 +987,12 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Read a nested .gitignore outside the workspace directories of a monorepo
 
 </details>
-<details><summary>❌ test/cli/cli-include.test.ts: 0 of 4</summary>
+<details><summary>❌ test/cli/cli-include.test.ts: 2 of 4</summary>
 
 - ❌ knip --include file,dep
-- ❌ knip --include files --include dependencies
+- ✅ knip --include files --include dependencies
 - ❌ knip --include files --include deps
-- ❌ knip --include files,dependencies
+- ✅ knip --include files,dependencies
 
 </details>
 <details><summary>❌ test/cli/cli-max-issues.test.ts: 0 of 1</summary>
@@ -6059,7 +6059,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Pruning in a workspace-scoped run leaves other workspaces untouched
 
 </details>
-<details><summary>❌ test/suppressions.test.ts: 4 of 12</summary>
+<details><summary>❌ test/suppressions.test.ts: 6 of 12</summary>
 
 - ✅ --suppress-all with --include merges with existing
 - ❌ A consumer can rename its namespace alias without invalidating a suppression
@@ -6068,8 +6068,8 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Regular run auto-prunes stale suppressions
 - ✅ Regular run detects no change when suppressions match
 - ❌ Suppress type exports by their own names
-- ❌ applySuppressions filters matching issues
-- ❌ applySuppressions skips warn-level issue types
+- ✅ applySuppressions filters matching issues
+- ✅ applySuppressions skips warn-level issue types
 - ❌ generateSuppressions creates correct structure
 - ❌ generateSuppressions skips warn-level issue types
 - ✅ generateSuppressions with --include only includes that type

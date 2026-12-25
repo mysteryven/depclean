@@ -10,7 +10,7 @@ use super::{
     path::{dirname, extension, is_declaration, is_in_node_modules, join, relative, to_text},
     tsconfig::SourceMap,
 };
-use crate::package::is_core_module;
+use crate::package::{is_core_module, read_json};
 
 /// What a workspace adds to the resolution of its files.
 pub struct Scope {
@@ -43,7 +43,11 @@ pub enum Target {
     File(String),
     /// Only has types, so just imports of types can use it.
     Declaration(String),
-    /// In a package, built in, or made by a tool.
+    Package {
+        name: String,
+        is_installed: bool,
+    },
+    /// Built in, or made by a tool.
     Elsewhere,
     Missing,
 }
@@ -111,11 +115,25 @@ impl Resolver {
                 Path::new(&path).exists().then_some(path)
             });
         match found {
-            Some(path) if is_in_node_modules(&path) => Target::Elsewhere,
+            Some(path) if is_in_node_modules(&path) => match self.owner(specifier, file, &path) {
+                name if is_package(&name) => Target::Package {
+                    name,
+                    is_installed: true,
+                },
+                _ => Target::Elsewhere,
+            },
             Some(path) => Target::File(path),
             None if declaration.is_some() => Target::Declaration(declaration.unwrap_or_default()),
             None if original.starts_with("http") || has_protocol(original) => Target::Elsewhere,
-            None if is_package(specifier) => Target::Elsewhere,
+            None if is_package(specifier) => {
+                // `icons:home` is about the package `icons`.
+                let name = package_of(specifier).unwrap_or(specifier);
+                let name = name.split(':').next().unwrap_or(name);
+                Target::Package {
+                    name: name.to_string(),
+                    is_installed: false,
+                }
+            }
             None if is_foreign(specifier) => Target::Elsewhere,
             None => Target::Missing,
         }
@@ -125,6 +143,29 @@ impl Resolver {
         let found = self.main.resolve_file(file, specifier);
         let found = found.or_else(|_| self.browser.resolve_file(file, specifier));
         found.ok().map(|found| to_text(found.path()))
+    }
+
+    /// The package that a file in `node_modules` belongs to, by the name that the
+    /// project knows it by.
+    fn owner(&self, specifier: &str, file: &str, found: &str) -> String {
+        let name = installed_name(found);
+        let given = match is_in_node_modules(specifier) {
+            true => installed_name(specifier),
+            false => package_of(specifier).unwrap_or_default().to_string(),
+        };
+        if given == name || given.is_empty() {
+            return name;
+        }
+        let mut dirs = Path::new(file).ancestors().skip(1);
+        let own = dirs.find_map(|dir| {
+            let dir = dir.join("node_modules").join(&given);
+            dir.join("package.json").is_file().then_some(dir)
+        });
+        let own = own.and_then(|dir| dir.canonicalize().ok());
+        match own {
+            Some(dir) if Path::new(found).starts_with(&dir) => given,
+            _ => name,
+        }
     }
 
     fn find_alias(&self, specifier: &str, file: &str) -> Option<String> {
@@ -252,6 +293,32 @@ fn is_package(specifier: &str) -> bool {
         (Some('@'), Some(char)) => char.is_ascii_alphanumeric() || matches!(char, '.' | '_' | '~'),
         (Some(char), next) => char.is_ascii_alphanumeric() && next != Some(':'),
         _ => false,
+    }
+}
+
+/// The package in the last `node_modules` of a path.
+fn installed_name(path: &str) -> String {
+    let rest = path.rsplit("node_modules/").next().unwrap_or(path);
+    let mut parts = rest.split('/');
+    let first = parts.next().unwrap_or_default();
+    match first {
+        // Yarn has `.store/name-hash/package`.
+        ".store" => {
+            let end = path.len() - rest.len() + first.len();
+            let mut parts = rest[first.len()..].split('/').skip(1);
+            let dir = format!(
+                "{}/{}/package",
+                &path[..end],
+                parts.next().unwrap_or_default()
+            );
+            let manifest = read_json(&Path::new(&dir).join("package.json")).unwrap_or_default();
+            let name = manifest.get("name").and_then(Value::as_str);
+            name.unwrap_or(first).to_string()
+        }
+        scope if scope.starts_with('@') => {
+            format!("{scope}/{}", parts.next().unwrap_or_default())
+        }
+        name => name.to_string(),
     }
 }
 
@@ -401,6 +468,17 @@ mod tests {
         assert!(!["@/a", "~/a", "./a", "#a", "c:/a"]
             .iter()
             .any(|name| is_package(name)));
+    }
+
+    #[test]
+    fn names_installed_packages() {
+        let names = [
+            ("/a/node_modules/b/c.js", "b"),
+            ("/a/node_modules/.pnpm/b@1/node_modules/@b/c/d.js", "@b/c"),
+        ];
+        for (path, name) in names {
+            assert_eq!(installed_name(path), name);
+        }
     }
 
     #[test]

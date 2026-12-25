@@ -1,4 +1,4 @@
-//! Finds unused files and exports the way [Knip](https://knip.dev) does. This is a port of
+//! Finds unused files, exports and dependencies the way [Knip](https://knip.dev) does. This is a port of
 //! parts of Knip, which is under the ISC license:
 //!
 //! Copyright 2022-2026 Lars Kappert
@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 
 use self::{
     files::Report,
-    issues::{Issue, Settings, EXPORTS, KINDS},
+    issues::{Issue, Settings, DEPENDENCIES, EXPORTS, KINDS},
 };
 
 use crate::package::read_json;
@@ -31,20 +31,22 @@ mod imports;
 mod issues;
 mod lines;
 mod manifest;
+mod packages;
 mod path;
 mod resolve;
 mod tsconfig;
 
 pub const HELP: &str = "Usage: depclean --knip [OPTIONS]
 
-Finds unused files and exports, imports of missing files, and files that
-import each other, with the configuration of Knip.
+Finds unused files, exports and dependencies, imports of missing files, and
+files that import each other, with the configuration of Knip.
 
 Options:
   --directory DIR          The project (default: the current directory)
   -c, --config FILE        The configuration, instead of knip.json
   --files                  Only report unused files
   --exports                Only report unused exports
+  --dependencies           Only report unused, unlisted and unresolved packages
   --cycles                 Only report files that import each other
   --include TYPES          Only report these types of issues, such as files,exports
   --exclude TYPES          Leave out these types of issues
@@ -91,6 +93,7 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
             "--directory" => options.dir = value()?,
             "-c" | "--config" => options.config = Some(value()?),
             "--files" | "--cycles" => options.include.push(name[2..].to_string()),
+            "--dependencies" => options.include.extend(DEPENDENCIES.map(String::from)),
             "--exports" => options.include.extend(EXPORTS.map(String::from)),
             "--include" => options.include.push(value()?),
             "--exclude" => options.exclude.push(value()?),

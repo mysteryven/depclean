@@ -19,9 +19,10 @@ const KINDS = [
   'catalog',
   'catalogReferences',
   'cycles',
+  'optionalPeerDependencies',
   ...DEPENDENCIES,
 ];
-const UNSUPPORTED = ['optionalPeerDependencies', 'binaries'];
+const UNSUPPORTED = ['binaries'];
 
 const withUnsupported = (object, included, none) => {
   for (const type of UNSUPPORTED) {
