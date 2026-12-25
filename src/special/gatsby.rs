@@ -7,7 +7,7 @@ pub fn parse(file: &File) -> Vec<String> {
     if file.name != "gatsby-config.js" {
         return Vec::new();
     }
-    let config = parse_module(file.source).unwrap_or_default();
+    let config = parse_module(file.path, file.source).unwrap_or_default();
     let mut found = Vec::new();
     collect_plugins(&config, &mut found);
     found
@@ -21,6 +21,8 @@ fn collect_plugins(config: &Value, found: &mut Vec<String>) {
     for plugin in plugins {
         let name = plugin.get("resolve").unwrap_or(plugin);
         found.extend(name.as_str().map(String::from));
+    }
+    for plugin in plugins {
         if let Some(options) = plugin.get("options") {
             collect_plugins(options, found);
         }

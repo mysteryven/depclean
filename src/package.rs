@@ -225,6 +225,26 @@ fn collect_strings(value: &Value, strings: &mut Vec<String>) {
     }
 }
 
+/// Finds the file that `require` would load.
+pub fn resolve_module(path: &Path) -> Option<PathBuf> {
+    let with_extension = |path: &Path| {
+        ["", ".js", ".json", ".cjs", ".mjs", ".ts"]
+            .iter()
+            .map(|extension| {
+                let mut file = path.as_os_str().to_owned();
+                file.push(extension);
+                PathBuf::from(file)
+            })
+            .find(|file| file.is_file())
+    };
+    with_extension(path).or_else(|| {
+        let manifest = read_json(&path.join("package.json")).ok();
+        manifest
+            .and_then(|manifest| with_extension(&path.join(manifest.get("main")?.as_str()?)))
+            .or_else(|| with_extension(&path.join("index")))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

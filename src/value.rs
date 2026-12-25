@@ -1,23 +1,30 @@
 //! Reads configuration files. depcheck executes the ones written in JavaScript;
 //! this evaluates the parts of them that are constant.
 
-use std::{collections::HashMap, path::Path};
+use std::{cell::Cell, collections::HashMap, fs, path::Path, rc::Rc};
 
 use oxc_ast::ast::*;
 use oxc_span::SourceType;
 use serde_json::{Map, Value};
 
-use crate::scan;
+use crate::{package::resolve_module, scan};
 
-/// Reads a configuration file, by its extension or else its content.
+/// Reads a configuration file. The extension only decides what to try first.
 /// Gives `None` if it isn't valid.
 pub fn parse_config(path: &Path, source: &str) -> Option<Value> {
+    parse_config_at(path, source, MAX_FILES)
+}
+
+fn parse_config_at(path: &Path, source: &str, files: usize) -> Option<Value> {
     let extension = path.extension().and_then(|extension| extension.to_str());
     match extension {
-        Some("js" | "cjs" | "mjs" | "ts" | "cts" | "mts") => parse_module(source),
+        // depcheck reads JSON and YAML whatever the extension.
+        Some("js" | "cjs" | "mjs" | "ts" | "cts" | "mts") => parse_module_at(path, source, files)
+            .or_else(|| parse_json(source))
+            .or_else(|| parse_yaml(source).filter(Value::is_object)),
         _ => parse_json(source)
             .or_else(|| parse_yaml(source))
-            .or_else(|| parse_module(source)),
+            .or_else(|| parse_module_at(path, source, files)),
     }
 }
 
@@ -30,56 +37,189 @@ pub fn parse_json(source: &str) -> Option<Value> {
 }
 
 pub fn parse_yaml(source: &str) -> Option<Value> {
-    serde_yaml_ng::from_str(source).ok()
+    let mut value: serde_yaml_ng::Value = serde_yaml_ng::from_str(source).ok()?;
+    // `<<: *a` includes the entries of `a`.
+    let _ = value.apply_merge();
+    Some(from_yaml(value))
+}
+
+/// Drops tags such as `!Ref`, which JSON has no equivalent for.
+fn from_yaml(value: serde_yaml_ng::Value) -> Value {
+    use serde_yaml_ng::Value as Yaml;
+    match value {
+        Yaml::Sequence(items) => items.into_iter().map(from_yaml).collect(),
+        Yaml::Mapping(map) => {
+            let entries = map.into_iter().filter_map(|(key, value)| {
+                let key = match from_yaml(key) {
+                    Value::String(key) => key,
+                    key @ (Value::Number(_) | Value::Bool(_)) => key.to_string(),
+                    _ => return None,
+                };
+                Some((key, from_yaml(value)))
+            });
+            Value::Object(entries.collect())
+        }
+        Yaml::Tagged(tagged) => from_yaml(tagged.value),
+        value => serde_json::to_value(value).unwrap_or_default(),
+    }
 }
 
 /// The value a module exports. Whatever isn't constant is left out.
-pub fn parse_module(source: &str) -> Option<Value> {
-    let read = |program: &Program| Evaluator::new(program).exports(program);
+pub fn parse_module(path: &Path, source: &str) -> Option<Value> {
+    parse_module_at(path, source, MAX_FILES)
+}
+
+fn parse_module_at(path: &Path, source: &str, files: usize) -> Option<Value> {
+    let read = |program: &Program| Evaluator::new(program, path, files).exports(program);
     [SourceType::mjs().with_jsx(true), SourceType::ts()]
         .into_iter()
         .find_map(|source_type| scan::parse(source, source_type, read).ok())
         .flatten()
 }
 
+#[derive(Clone)]
 struct Evaluator<'p, 'a> {
-    /// Initial values of the top-level variables.
-    variables: HashMap<&'p str, &'p Expression<'a>>,
-    functions: HashMap<&'p str, &'p FunctionBody<'a>>,
+    path: &'p Path,
+    /// How many more files to follow `require` into.
+    files: usize,
+    /// How many more steps to take.
+    budget: Rc<Cell<usize>>,
+    /// What the names in scope stand for.
+    names: HashMap<&'p str, Binding<'p, 'a>>,
+    /// Changes made to variables after their declaration.
+    changes: HashMap<&'p str, Vec<Change<'p, 'a>>>,
 }
 
-/// Guards against variables that refer to each other.
+#[derive(Clone, Copy)]
+enum Binding<'p, 'a> {
+    Value(&'p Expression<'a>),
+    Function(&'p Function<'a>),
+    /// The default export of another file.
+    Import(&'p str),
+    Unknown,
+}
+
+#[derive(Clone)]
+struct Change<'p, 'a> {
+    /// The property that changes: `b`, `c` for `a.b.c.push(d)`.
+    path: Vec<&'p str>,
+    kind: ChangeKind<'p, 'a>,
+}
+
+#[derive(Clone, Copy)]
+enum ChangeKind<'p, 'a> {
+    Assign(&'p Expression<'a>),
+    Push(&'p [Argument<'a>]),
+    Unshift(&'p [Argument<'a>]),
+}
+
+/// These guard against values that refer to themselves.
 const MAX_DEPTH: usize = 64;
+const MAX_STEPS: usize = 100_000;
+const MAX_FILES: usize = 8;
 
 impl<'p, 'a> Evaluator<'p, 'a> {
-    fn new(program: &'p Program<'a>) -> Self {
+    fn new(program: &'p Program<'a>, path: &'p Path, files: usize) -> Self {
         let mut evaluator = Self {
-            variables: HashMap::new(),
-            functions: HashMap::new(),
+            path,
+            files,
+            budget: Rc::new(Cell::new(MAX_STEPS)),
+            names: HashMap::new(),
+            changes: HashMap::new(),
         };
-        for statement in &program.body {
-            evaluator.declare(statement);
-        }
+        evaluator.declare(&program.body);
         evaluator
     }
 
-    fn declare(&mut self, statement: &'p Statement<'a>) {
+    fn take_steps(&self, count: usize) -> Option<()> {
+        self.budget.set(self.budget.get().checked_sub(count)?);
+        Some(())
+    }
+
+    fn bind(&mut self, name: &'p str, binding: Binding<'p, 'a>) {
+        self.names.insert(name, binding);
+        self.changes.remove(name);
+    }
+
+    fn declare(&mut self, statements: &'p [Statement<'a>]) {
+        for statement in statements {
+            self.declare_statement(statement);
+        }
+    }
+
+    fn declare_statement(&mut self, statement: &'p Statement<'a>) {
         match statement {
             Statement::VariableDeclaration(declaration) => {
                 for declarator in &declaration.declarations {
-                    if let (Some(name), Some(init)) =
-                        (declarator.id.get_identifier_name(), &declarator.init)
-                    {
-                        self.variables.insert(name.as_str(), init);
+                    if let Some(name) = declarator.id.get_identifier_name() {
+                        let value = declarator.init.as_ref();
+                        let binding = value.map_or(Binding::Unknown, Binding::Value);
+                        self.bind(name.as_str(), binding);
                     }
                 }
             }
             Statement::FunctionDeclaration(function) => {
-                if let (Some(id), Some(body)) = (&function.id, &function.body) {
-                    self.functions.insert(id.name.as_str(), body);
+                if let Some(id) = &function.id {
+                    self.bind(id.name.as_str(), Binding::Function(function));
+                }
+            }
+            Statement::ImportDeclaration(import) => {
+                let Some(source) = import.source.value.as_str() else {
+                    return;
+                };
+                for specifier in import.specifiers.iter().flatten() {
+                    let is_default = matches!(
+                        specifier,
+                        ImportDeclarationSpecifier::ImportDefaultSpecifier(_)
+                    );
+                    if is_default {
+                        let name = specifier.local().name.as_str();
+                        self.bind(name, Binding::Import(source));
+                    }
+                }
+            }
+            Statement::ExpressionStatement(statement) => self.add_change(&statement.expression),
+            Statement::BlockStatement(block) => self.declare(&block.body),
+            Statement::IfStatement(statement) => {
+                self.declare_statement(&statement.consequent);
+                if let Some(alternate) = &statement.alternate {
+                    self.declare_statement(alternate);
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Handles `a.b = c`, `a.b.push(c)` and `a.b.unshift(c)`.
+    fn add_change(&mut self, expression: &'p Expression<'a>) {
+        let (target, kind) = match expression {
+            Expression::AssignmentExpression(assignment) => {
+                let AssignmentTarget::StaticMemberExpression(target) = &assignment.left else {
+                    return;
+                };
+                (member_path(target), ChangeKind::Assign(&assignment.right))
+            }
+            Expression::CallExpression(call) => {
+                let Expression::StaticMemberExpression(callee) = &call.callee else {
+                    return;
+                };
+                let kind = match callee.property.name.as_str() {
+                    "push" => ChangeKind::Push(&call.arguments),
+                    "unshift" => ChangeKind::Unshift(&call.arguments),
+                    _ => return,
+                };
+                let target = match &callee.object {
+                    Expression::StaticMemberExpression(target) => member_path(target),
+                    Expression::Identifier(name) => Some((name.name.as_str(), Vec::new())),
+                    _ => None,
+                };
+                (target, kind)
+            }
+            _ => return,
+        };
+        if let Some((name, path)) = target {
+            let changes = self.changes.entry(name).or_default();
+            changes.push(Change { path, kind });
         }
     }
 
@@ -89,10 +229,9 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             match statement {
                 Statement::ExportDefaultDeclaration(export) => {
                     exports = match &export.declaration {
-                        ExportDefaultDeclarationKind::FunctionDeclaration(function) => function
-                            .body
-                            .as_ref()
-                            .and_then(|body| self.returned(body, MAX_DEPTH)),
+                        ExportDefaultDeclarationKind::FunctionDeclaration(function) => {
+                            self.returned_by(function, MAX_DEPTH)
+                        }
                         declaration => declaration
                             .as_expression()
                             .and_then(|expression| self.evaluate(expression, MAX_DEPTH)),
@@ -134,8 +273,29 @@ impl<'p, 'a> Evaluator<'p, 'a> {
         }
     }
 
+    /// The items of an array, or the arguments of a call.
+    fn evaluate_all<T>(&self, items: &'p [T], depth: usize) -> Vec<Value>
+    where
+        T: MaybeSpread<'a>,
+    {
+        let mut values = Vec::new();
+        for item in items {
+            match item.get() {
+                Item::Spread(argument) => {
+                    if let Some(Value::Array(spread)) = self.evaluate(argument, depth) {
+                        values.extend(spread);
+                    }
+                }
+                Item::Expression(item) => values.extend(self.evaluate(item, depth)),
+                Item::Hole => {}
+            }
+        }
+        values
+    }
+
     fn evaluate(&self, expression: &'p Expression<'a>, depth: usize) -> Option<Value> {
         let depth = depth.checked_sub(1)?;
+        self.take_steps(1)?;
         match expression {
             Expression::StringLiteral(literal) => literal.value.as_str().map(Value::from),
             Expression::TemplateLiteral(template) => match template.quasis.as_slice() {
@@ -146,32 +306,9 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             Expression::NumericLiteral(literal) => Some(literal.value.into()),
             Expression::NullLiteral(_) => Some(Value::Null),
             Expression::RegExpLiteral(_) => Some(Value::Object(Map::new())),
-            Expression::Identifier(identifier) => {
-                let name = identifier.name.as_str();
-                match self.variables.get(name) {
-                    Some(value) => self.evaluate(value, depth),
-                    None => self.returned(self.functions.get(name)?, depth),
-                }
-            }
+            Expression::Identifier(identifier) => self.variable(identifier.name.as_str(), depth),
             Expression::ArrayExpression(array) => {
-                let mut items = Vec::new();
-                for element in &array.elements {
-                    match element {
-                        ArrayExpressionElement::SpreadElement(spread) => {
-                            if let Some(Value::Array(spread)) =
-                                self.evaluate(&spread.argument, depth)
-                            {
-                                items.extend(spread);
-                            }
-                        }
-                        element => items.extend(
-                            element
-                                .as_expression()
-                                .and_then(|element| self.evaluate(element, depth)),
-                        ),
-                    }
-                }
-                Some(Value::Array(items))
+                Some(Value::Array(self.evaluate_all(&array.elements, depth)))
             }
             Expression::ObjectExpression(object) => {
                 let mut map = Map::new();
@@ -207,14 +344,19 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             Expression::TSSatisfiesExpression(expression) => {
                 self.evaluate(&expression.expression, depth)
             }
+            Expression::ParenthesizedExpression(expression) => {
+                self.evaluate(&expression.expression, depth)
+            }
             Expression::AwaitExpression(expression) => self.evaluate(&expression.argument, depth),
             Expression::ArrowFunctionExpression(function) => match &function.body {
-                ArrowFunctionBody::FunctionBody(body) => self.returned(body, depth),
-                body => self.evaluate(body.as_expression()?, depth),
+                ArrowFunctionBody::FunctionBody(body) => {
+                    self.returned(&function.params, body, depth)
+                }
+                body => self
+                    .enter(&function.params, &[])?
+                    .evaluate(body.as_expression()?, depth),
             },
-            Expression::FunctionExpression(function) => {
-                self.returned(function.body.as_ref()?, depth)
-            }
+            Expression::FunctionExpression(function) => self.returned_by(function, depth),
             Expression::CallExpression(call) => self.call(call, depth),
             Expression::StaticMemberExpression(member) => self
                 .evaluate(&member.object, depth)?
@@ -224,36 +366,200 @@ impl<'p, 'a> Evaluator<'p, 'a> {
         }
     }
 
-    fn call(&self, call: &'p CallExpression<'a>, depth: usize) -> Option<Value> {
-        let first = call
-            .arguments
-            .first()
-            .and_then(|argument| argument.as_expression());
-        match &call.callee {
-            Expression::StaticMemberExpression(callee) => {
-                // `require.resolve("a")` is a path into the package.
-                let is_require = matches!(&callee.object, Expression::Identifier(object) if object.name == "require");
-                (is_require && callee.property.name == "resolve")
-                    .then(|| self.evaluate(first?, depth))?
+    fn variable(&self, name: &str, depth: usize) -> Option<Value> {
+        let value = match self.names.get(name) {
+            Some(Binding::Value(value)) => self.evaluate(value, depth),
+            Some(Binding::Function(function)) => self.returned_by(function, depth),
+            Some(Binding::Import(source)) => self.load(source),
+            Some(Binding::Unknown) | None => None,
+        };
+        let Some(changes) = self.changes.get(name) else {
+            return value;
+        };
+        let mut value = value.unwrap_or_default();
+        for change in changes {
+            let target = change.path.iter().try_fold(&mut value, |value, key| {
+                if value.is_null() {
+                    *value = Value::Object(Map::new());
+                }
+                let map = value.as_object_mut()?;
+                Some(map.entry(*key).or_insert(Value::Null))
+            });
+            let Some(target) = target else {
+                continue;
+            };
+            match change.kind {
+                ChangeKind::Assign(new) => {
+                    if let Some(new) = self.evaluate(new, depth) {
+                        *target = new;
+                    }
+                }
+                ChangeKind::Push(new) | ChangeKind::Unshift(new) => {
+                    if target.is_null() {
+                        *target = Value::Array(Vec::new());
+                    }
+                    if let Value::Array(items) = target {
+                        let is_push = matches!(change.kind, ChangeKind::Push(_));
+                        let start = if is_push { items.len() } else { 0 };
+                        items.splice(start..start, self.evaluate_all(new, depth));
+                    }
+                }
             }
-            Expression::Identifier(callee) if callee.name == "require" => None,
-            // Helpers like `defineConfig` return their argument.
-            _ => self.evaluate(first?, depth).filter(Value::is_object),
         }
+        Some(value)
     }
 
-    /// What the function returns at its end.
-    fn returned(&self, body: &'p FunctionBody<'a>, depth: usize) -> Option<Value> {
-        body.statements
-            .iter()
-            .rev()
-            .find_map(|statement| match statement {
-                Statement::ReturnStatement(statement) => {
-                    self.evaluate(statement.argument.as_ref()?, depth)
+    fn call(&self, call: &'p CallExpression<'a>, depth: usize) -> Option<Value> {
+        let arguments = || self.evaluate_all(&call.arguments, depth);
+        match &call.callee {
+            Expression::Identifier(callee) if callee.name == "require" => {
+                let source = arguments().into_iter().next()?;
+                return self.load(source.as_str()?);
+            }
+            Expression::StaticMemberExpression(callee) => {
+                let is_object = |name: &str| matches!(&callee.object, Expression::Identifier(object) if object.name == name);
+                match callee.property.name.as_str() {
+                    // A path into the package.
+                    "resolve" if is_object("require") => return arguments().into_iter().next(),
+                    "filter" | "sort" | "reverse" => return self.evaluate(&callee.object, depth),
+                    "concat" => {
+                        let object = self.evaluate(&callee.object, depth);
+                        let mut items = object.unwrap_or_default().as_array()?.clone();
+                        for argument in arguments() {
+                            match argument {
+                                Value::Array(more) => items.extend(more),
+                                item => items.push(item),
+                            }
+                        }
+                        return Some(Value::Array(items));
+                    }
+                    _ => {}
                 }
-                _ => None,
-            })
+            }
+            _ => {}
+        }
+        // Helpers like `defineConfig` return their argument, and those like
+        // `merge` combine them.
+        let objects = arguments().into_iter().filter(Value::is_object);
+        objects.reduce(merge)
     }
+
+    /// Reads another file of the project.
+    fn load(&self, source: &str) -> Option<Value> {
+        if !source.starts_with('.') {
+            return None;
+        }
+        let files = self.files.checked_sub(1)?;
+        self.take_steps(MAX_STEPS / 100)?;
+        let path = resolve_module(&self.path.parent()?.join(source))?;
+        parse_config_at(&path, &fs::read_to_string(&path).ok()?, files)
+    }
+
+    fn returned_by(&self, function: &'p Function<'a>, depth: usize) -> Option<Value> {
+        self.returned(&function.params, function.body.as_ref()?, depth)
+    }
+
+    /// The scope of a function.
+    fn enter(&self, params: &'p FormalParameters<'a>, body: &'p [Statement<'a>]) -> Option<Self> {
+        self.take_steps(self.names.len())?;
+        let mut scope = self.clone();
+        for param in &params.items {
+            if let Some(name) = param.pattern.get_identifier_name() {
+                scope.bind(name.as_str(), Binding::Unknown);
+            }
+        }
+        scope.declare(body);
+        Some(scope)
+    }
+
+    /// What a function returns at its end, or else passes to `config.set`.
+    fn returned(
+        &self,
+        params: &'p FormalParameters<'a>,
+        body: &'p FunctionBody<'a>,
+        depth: usize,
+    ) -> Option<Value> {
+        let scope = self.enter(params, &body.statements)?;
+        let mut statements = body.statements.iter().rev();
+        statements.find_map(|statement| match statement {
+            Statement::ReturnStatement(statement) => {
+                scope.evaluate(statement.argument.as_ref()?, depth)
+            }
+            Statement::ExpressionStatement(statement) => {
+                let Expression::CallExpression(call) = &statement.expression else {
+                    return None;
+                };
+                let Expression::StaticMemberExpression(callee) = &call.callee else {
+                    return None;
+                };
+                let argument = call.arguments.first()?.as_expression()?;
+                (callee.property.name == "set").then(|| scope.evaluate(argument, depth))?
+            }
+            _ => None,
+        })
+    }
+}
+
+enum Item<'p, 'a> {
+    Expression(&'p Expression<'a>),
+    Spread(&'p Expression<'a>),
+    Hole,
+}
+
+trait MaybeSpread<'a> {
+    fn get(&self) -> Item<'_, 'a>;
+}
+
+impl<'a> MaybeSpread<'a> for Argument<'a> {
+    fn get(&self) -> Item<'_, 'a> {
+        match self {
+            Self::SpreadElement(spread) => Item::Spread(&spread.argument),
+            argument => argument
+                .as_expression()
+                .map_or(Item::Hole, Item::Expression),
+        }
+    }
+}
+
+impl<'a> MaybeSpread<'a> for ArrayExpressionElement<'a> {
+    fn get(&self) -> Item<'_, 'a> {
+        match self {
+            Self::SpreadElement(spread) => Item::Spread(&spread.argument),
+            element => element.as_expression().map_or(Item::Hole, Item::Expression),
+        }
+    }
+}
+
+/// Combines two configurations. Lists are joined.
+fn merge(first: Value, second: Value) -> Value {
+    match (first, second) {
+        (Value::Object(mut first), Value::Object(second)) => {
+            for (key, value) in second {
+                let value = match first.remove(&key) {
+                    Some(old) => merge(old, value),
+                    None => value,
+                };
+                first.insert(key, value);
+            }
+            Value::Object(first)
+        }
+        (Value::Array(mut first), Value::Array(second)) => {
+            first.extend(second);
+            Value::Array(first)
+        }
+        (_, second) => second,
+    }
+}
+
+/// Splits `a.b.c` into `a` and `[b, c]`.
+fn member_path<'p>(member: &'p StaticMemberExpression) -> Option<(&'p str, Vec<&'p str>)> {
+    let (name, mut path) = match &member.object {
+        Expression::Identifier(object) => (object.name.as_str(), Vec::new()),
+        Expression::StaticMemberExpression(object) => member_path(object)?,
+        _ => return None,
+    };
+    path.push(member.property.name.as_str());
+    Some((name, path))
 }
 
 fn is_module_exports(member: &StaticMemberExpression) -> bool {
@@ -275,6 +581,17 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    fn parse(source: &str) -> Option<Value> {
+        parse_module(Path::new("a.js"), source)
+    }
+
+    #[test]
+    fn yaml() {
+        let source = "a: !Ref b\n1: &c { d: e }\nf:\n  <<: *c";
+        let expected = json!({ "a": "b", "1": { "d": "e" }, "f": { "d": "e" } });
+        assert_eq!(parse_yaml(source), Some(expected));
+    }
 
     #[test]
     fn modules() {
@@ -305,14 +622,35 @@ mod tests {
             ),
             ("export default { a: 'b' } satisfies C", json!({ "a": "b" })),
             (
+                "module.exports = { a: (b) => { b.c.push('d', ...e); if (f) { b.g = 'h' } return b } }",
+                json!({ "a": { "c": ["d"], "g": "h" } }),
+            ),
+            (
+                "const a = { b: ['c'] }; a.b.unshift('d'); module.exports = merge(a, { b: ['e'] }, f)",
+                json!({ "b": ["d", "c", "e"] }),
+            ),
+            (
+                "module.exports = function (a) { a.set({ b: [c && 'd'].filter(Boolean) }) }",
+                json!({ "b": ["d"] }),
+            ),
+            (
+                "const a = { b: 1 }; module.exports = (a) => { const c = 'd'; return { a, c } }",
+                json!({ "c": "d" }),
+            ),
+            (
                 "const a = b, b = a; module.exports = { a, c: 'd' }",
                 json!({ "c": "d" }),
             ),
         ];
         for (source, expected) in cases {
-            assert_eq!(parse_module(source), Some(expected), "{source}");
+            assert_eq!(parse(source), Some(expected), "{source}");
         }
-        assert_eq!(parse_module("module.exports = {"), None);
-        assert_eq!(parse_module("console.log(1)"), None);
+        assert_eq!(parse("module.exports = {"), None);
+        assert_eq!(parse("console.log(1)"), None);
+        // This would take forever without a limit.
+        let nested: String = (1..60)
+            .map(|i| format!("const a{i} = [a{}, a{}];", i - 1, i - 1))
+            .collect();
+        parse(&format!("const a0 = 1; {nested} module.exports = a59"));
     }
 }
