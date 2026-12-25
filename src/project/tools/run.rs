@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use super::{read, table::TOOLS, to_owned, ConfigFile, Overrides, Project, Tool};
 use crate::project::{
-    glob::{is_glob, Globs},
+    glob::{escape, is_glob, Globs},
     ignores::Ignores,
     inputs::{Handler, Input, Kind},
     issues::Issue,
@@ -278,7 +278,10 @@ impl Runner<'_, '_, '_> {
                 self.add_input(index, input, path, &mut items);
             }
             if *path != manifest && !extension(path).is_empty() {
-                items.push(to_item(Input::entry(path.clone()), false));
+                // The name of a directory can have brackets.
+                let own = relative(project.dir, path).filter(|own| is_glob(own));
+                let pattern = own.map_or_else(|| path.clone(), escape);
+                items.push(to_item(Input::entry(pattern), false));
             }
         }
         if let Some(entry) = overrides.entry {

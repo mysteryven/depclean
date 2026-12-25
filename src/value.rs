@@ -768,7 +768,8 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                         if is_object("require")
                             || matches!(callee.object, Expression::ImportMeta(_)) =>
                     {
-                        return arguments().into_iter().next()
+                        let name = arguments().into_iter().next()?;
+                        return Some(self.installed(&name).map_or(name, Value::from));
                     }
                     "filter" | "sort" | "reverse" => return self.evaluate(&callee.object, depth),
                     "concat" => {
@@ -964,6 +965,19 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             let extension = path.extension()?.to_str()?.replace("js", "ts");
             Some(path.with_extension(extension)).filter(|path| path.is_file())
         })
+    }
+
+    /// The directory of a package, for a file that a configuration imports. That
+    /// can be in another package of the project, which has its own dependencies.
+    fn installed(&self, name: &Value) -> Option<String> {
+        let name = name.as_str()?;
+        if self.limits.files == MAX_DEPTH_OF_FILES || name.starts_with(['.', '/']) {
+            return None;
+        }
+        self.limits.variant?;
+        let dirs = self.path.ancestors().skip(1);
+        let mut paths = dirs.map(|dir| dir.join("node_modules").join(name));
+        Some(to_text(&paths.find(|path| path.exists())?))
     }
 
     /// Reads an export of another file of the project.

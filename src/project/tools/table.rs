@@ -821,6 +821,12 @@ pub const TOOLS: &[Tool] = &[
         entry: &["package.json", ".openapi-tsrc", ".config/openapi-tsrc", ".openapi-tsrc.{json,jsonc,json5,yaml,yml,js,ts,mjs,cjs,mts,cts,toml}", "openapi-ts.config.{js,ts,mjs,cjs,mts,cts}", ".config/openapi-tsrc.{json,jsonc,json5,yaml,yml,js,ts,mjs,cjs,mts,cts,toml}"],
         ..TOOL
     },
+    // It's enabled by its part of `package.json`.
+    Tool {
+        name: "openclaw",
+        config: &["package.json", "openclaw.plugin.json"],
+        ..TOOL
+    },
     Tool {
         name: "orval",
         packages: &["orval"],
@@ -983,6 +989,12 @@ pub const TOOLS: &[Tool] = &[
         "src/entry.*.tsx",
         "src/routes/**/*.{tsx,ts,md,mdx}",
     ],
+        ..TOOL
+    },
+    Tool {
+        name: "railway",
+        packages: &["railway"],
+        config: &[".railway/railway.ts"],
         ..TOOL
     },
     Tool {
@@ -1167,6 +1179,13 @@ pub const TOOLS: &[Tool] = &[
         ".size-limit.{json,ts,js,cjs,mjs,mts,cts}",
         "size-limit.config.{ts,js,cjs,mjs,mts,cts}",
     ],
+        ..TOOL
+    },
+    Tool {
+        name: "solidjs-vite-plugin",
+        packages: &["@solidjs/vite-plugin"],
+        config: &[vite::CONFIG],
+        production: &[vite::SOLID[0].1, vite::SOLID[1].1, vite::SOLID[2].1, vite::SOLID[3].1, vite::SOLID[4].1],
         ..TOOL
     },
     Tool {
@@ -1458,6 +1477,12 @@ pub const TOOLS: &[Tool] = &[
         name: "unplugin-vue-router",
         packages: &["unplugin-vue-router"],
         production: &["src/pages/**/*.{vue,md}"],
+        ..TOOL
+    },
+    Tool {
+        name: "varlock",
+        packages: &["varlock"],
+        config: &["package.json", ".env*"],
         ..TOOL
     },
     Tool {

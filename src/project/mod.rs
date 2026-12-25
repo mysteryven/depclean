@@ -43,6 +43,7 @@ mod lines;
 mod manifest;
 mod mocks;
 mod packages;
+mod pino;
 mod published;
 mod report;
 mod resolve;

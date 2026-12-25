@@ -54,6 +54,7 @@ mod table;
 mod tasks;
 pub mod testing;
 mod typescript;
+mod varlock;
 pub mod vite;
 mod web;
 

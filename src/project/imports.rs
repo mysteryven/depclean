@@ -15,6 +15,7 @@ use super::{
     lines::{Lines, Position},
     mocks,
     path::is_declaration,
+    pino,
     resolve::is_package,
 };
 use crate::scan;
@@ -400,6 +401,9 @@ impl<'s, 'a> Finder<'s, 'a> {
         for mock in mocks::find(self.semantic) {
             let uses = mock.is_loaded.then(Use::opaque).into_iter().collect();
             self.add(Some(&mock.specifier), mock.offset, Kind::Import, uses);
+        }
+        for (target, offset) in pino::find(self.semantic) {
+            self.add(Some(target), offset, Kind::Entry, Vec::new());
         }
         for (path, offset) in decorators::find_styles(self.semantic) {
             self.add(Some(&path), offset, Kind::Import, Vec::new());

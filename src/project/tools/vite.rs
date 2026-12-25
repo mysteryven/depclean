@@ -89,12 +89,54 @@ const FINDERS: &[(&[&str], &str, &str, &str)] = &[
     ),
 ];
 
-const SOLID: &[&str] = &[
-    "src/entry-{server,client}.{tsx,jsx,ts,js,mjs}",
-    "src/{App,app}.{tsx,jsx,ts,js}",
-    "src/Document.{tsx,jsx}",
-    "env.{ts,js}",
+/// The options for files of a program with Solid, and where they are by default.
+pub const SOLID: &[(&str, &str)] = &[
+    ("entryServer", "src/entry-server.{tsx,jsx,ts,js,mjs}"),
+    ("entryClient", "src/entry-client.{tsx,jsx,ts,js,mjs}"),
+    ("app", "src/{App,app}.{tsx,jsx,ts,js}"),
+    ("document", "src/Document.{tsx,jsx}"),
+    ("env", "env.{ts,js}"),
 ];
+
+/// See https://github.com/solidjs/solid-vite-plugin.
+pub fn solid(program: &Program, file: &ConfigFile) -> Vec<Input> {
+    let config = file.read(file.path).unwrap_or_default();
+    let root = join(file.project.dir, text(&config, "/root").unwrap_or("."));
+    let mut inputs = Vec::new();
+    let named = |path: &str| Input::new(Kind::File, path).production().within(&root);
+    for options in options_of(program, file, &["@solidjs/vite-plugin"]) {
+        inputs.extend(text(&options, "/serverFunctions/configure").map(named));
+        let start = options
+            .get("start")
+            .filter(|start| **start != Value::Bool(false));
+        let Some(start) = start else {
+            continue;
+        };
+        let has_own = |key: &str, default: &str| {
+            let files = || file.project.glob(&root, &[default.to_string()]);
+            start.get(key).is_some_and(Value::is_string) || !files().is_empty()
+        };
+        let [server, client] = [SOLID[0], SOLID[1]].map(|(key, default)| has_own(key, default));
+        // The others are for generating the ones that aren't there.
+        let skipped: &[&str] = match options.get("ssr") {
+            None | Some(Value::Bool(false)) if client => &["entryServer", "setup", "app"],
+            None | Some(Value::Bool(false)) => &["entryServer", "setup"],
+            Some(Value::Bool(true)) if server && client => &["app", "document"],
+            _ => &[],
+        };
+        for name in ["middleware", "instrument", "setup"] {
+            let path = start.get(name).and_then(Value::as_str);
+            inputs.extend(path.filter(|_| !skipped.contains(&name)).map(named));
+        }
+        let files = SOLID.iter().filter(|(name, _)| !skipped.contains(name));
+        inputs.extend(files.filter_map(|(name, default)| match start.get(name) {
+            Some(Value::String(path)) => Some(named(path)),
+            Some(Value::Bool(false)) if *name == "env" => None,
+            _ => Some(Input::entry(*default).production().within(&root)),
+        }));
+    }
+    inputs
+}
 
 /// See https://github.com/solidjs/filesystem-routing.
 pub fn filesystem_routing(program: &Program, file: &ConfigFile) -> Vec<Input> {
@@ -126,9 +168,6 @@ pub fn find_defaults(project: &Project) -> Vec<Input> {
     let production = |path: &str| Input::entry(path).production();
     if project.glob(project.dir, &[CONFIG.to_string()]).is_empty() {
         inputs = page(project.dir, Some("public"));
-        if project.is_listed("@solidjs/vite-plugin") {
-            inputs.extend(SOLID.iter().map(|path| production(path)));
-        }
     }
     for (names, _, dir, files) in FINDERS {
         if names.iter().any(|name| project.is_listed(name)) {
@@ -204,16 +243,6 @@ fn find_in_plugins(program: &Program, file: &ConfigFile) -> Vec<Input> {
         let own = Some(&options).filter(|options| !options.is_object());
         let lists = [own, options.get("input"), options.get("ssr")];
         inputs.extend(lists.into_iter().flat_map(texts).map(in_dir));
-    }
-    for options in options_of(program, file, &["@solidjs/vite-plugin"]) {
-        let configure = text(&options, "/serverFunctions/configure");
-        let named = configure.into_iter().chain(texts(options.get("start")));
-        inputs.extend(named.map(in_dir));
-        let start = options.get("start");
-        if start.is_some_and(|start| *start != Value::Bool(false)) {
-            let entries = SOLID.iter().map(|path| join(file.dir(), path));
-            inputs.extend(entries.map(|path| Input::entry(path).production()));
-        }
     }
     inputs
 }

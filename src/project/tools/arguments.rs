@@ -1,10 +1,11 @@
 //! What the arguments of some programs mean.
 
-use super::table;
+use super::{table, varlock};
 use crate::project::{
     args::{self, Args, Options},
     commands::{extract_binary, raw, Context},
     inputs::{Input, Kind},
+    path::join,
     shell::Word,
 };
 
@@ -631,7 +632,17 @@ pub fn find(binary: &str) -> Option<Program> {
                 true => Started::Args(args.rest.clone()),
                 false => Started::Nothing,
             },
+            others: |args, context| {
+                let paths = args.all("path").map(|path| join(&context.dir, path));
+                let files = paths.flat_map(|path| varlock::find_files(&path));
+                files.map(|path| Input::config("varlock", path)).collect()
+            },
             ..PROGRAM
+        },
+        "railway" => Program {
+            tool: "railway",
+            modules: &["runner"],
+            ..with_config(&["file"])
         },
         "ava" => Program {
             tool: "ava",
