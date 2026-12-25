@@ -1,6 +1,6 @@
 use std::{env, fs, process};
 
-use serde_json::{json, Value};
+use serde_json::Value;
 
 #[test]
 fn finds_unused_files() {
@@ -16,8 +16,14 @@ fn finds_unused_files() {
         ),
         ("knip.json", r#"{ "ignore": ["src/ignored.ts"] }"#),
         (".gitignore", "generated"),
-        ("src/index.ts", "import './used.js'; import 'x/feature'"),
-        ("src/used.ts", "new URL('./worker.ts', import.meta.url)"),
+        (
+            "src/index.ts",
+            "import { a } from './used.js'; import 'x/feature'",
+        ),
+        (
+            "src/used.ts",
+            "new URL('./worker.ts', import.meta.url);\nexport const a = 1, b = 2;",
+        ),
         ("src/worker.ts", ""),
         ("src/unused.ts", "import './unused-too'"),
         ("src/unused-too.ts", ""),
@@ -42,8 +48,12 @@ fn finds_unused_files() {
     let (output, code) = result.unwrap();
     let report: Value = serde_json::from_str(&output).unwrap();
     let unused = ["packages/x/other.js", "src/unused-too.ts", "src/unused.ts"];
-    assert_eq!(report["files"], json!(unused));
-    let counters = json!({ "files": 3, "processed": 8, "total": 9 });
-    assert_eq!(report["counters"], counters);
+    let files = report["issues"]["files"].as_object().unwrap();
+    assert_eq!(files.keys().collect::<Vec<_>>(), unused);
+    assert_eq!(report["counters"]["processed"], 8);
+    assert_eq!(report["counters"]["total"], 9);
+    let export = &report["issues"]["exports"]["src/used.ts"][0];
+    assert_eq!(export["symbol"], "b");
+    assert_eq!((&export["line"], &export["col"]), (&2.into(), &21.into()));
     assert_eq!(code, 1);
 }

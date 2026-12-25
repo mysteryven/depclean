@@ -4,12 +4,9 @@
 import path from 'node:path';
 import { run } from './binary.mjs';
 
-const UNSUPPORTED = [
-  'subpaths',
-  'optionalPeerDependencies',
-  'binaries',
-  'catalog',
-  'unresolved',
+const DEPENDENCIES = ['dependencies', 'devDependencies', 'unlisted'];
+const KINDS = [
+  'files',
   'exports',
   'types',
   'nsExports',
@@ -17,16 +14,21 @@ const UNSUPPORTED = [
   'enumMembers',
   'namespaceMembers',
   'duplicates',
-  'cycles',
+  ...DEPENDENCIES,
 ];
+const UNSUPPORTED = ['subpaths', 'optionalPeerDependencies', 'binaries', 'catalog', 'unresolved', 'cycles'];
 
-const withUnsupported = (object) => {
+const withUnsupported = (object, included, none) => {
   for (const type of UNSUPPORTED) {
-    Object.defineProperty(object, type, {
-      get() {
-        throw new Error(`depclean doesn't report ${type}`);
-      },
-    });
+    // Knip doesn't look for these either.
+    if (!included[type]) object[type] = none();
+    else {
+      Object.defineProperty(object, type, {
+        get() {
+          throw new Error(`depclean doesn't report ${type}`);
+        },
+      });
+    }
   }
   return object;
 };
@@ -34,39 +36,65 @@ const withUnsupported = (object) => {
 // These make no difference without the feature they are about.
 const HARMLESS = ['args', 'cwd', 'isShowProgress', 'noSuppressions'];
 
+const toList = (value) => [value].flat().map(String);
+const OPTIONS = {
+  include: (value) => ['--include', toList(value).join()],
+  includedIssueTypes: (value) => ['--include', toList(value).join()],
+  exclude: (value) => ['--exclude', toList(value).join()],
+  excludedIssueTypes: (value) => ['--exclude', toList(value).join()],
+  tags: (value) => toList(value).map((tag) => `--tags=${tag}`),
+  isIncludeEntryExports: () => ['--include-entry-exports'],
+  'include-entry-exports': () => ['--include-entry-exports'],
+};
+
 // Ignoring an option could make a test pass that isn't about what it says.
-function checkOptions({ createdFrom: options }) {
-  for (const [name, value] of Object.entries({ ...options, ...options.args })) {
+function toArgs({ createdFrom: options }) {
+  return Object.entries({ ...options, ...options.args }).flatMap(([name, value]) => {
     const isSet = value !== undefined && value !== false;
-    if (isSet && !HARMLESS.includes(name)) throw new Error(`depclean has no option like ${name}`);
-  }
+    if (!isSet || HARMLESS.includes(name)) return [];
+    if (!OPTIONS[name]) throw new Error(`depclean has no option like ${name}`);
+    return OPTIONS[name](value);
+  });
 }
 
 export async function main(options) {
-  checkOptions(options);
-  const { cwd } = options;
+  const { cwd, includedIssueTypes: included } = options;
   const read = (args) => {
     const { stdout, stderr } = run(args);
     if (!stdout) throw new Error(stderr);
     return JSON.parse(stdout);
   };
-  const report = read([cwd, '--json']);
-  const { files, counters: fileCounters } = read(['--knip', '--directory', cwd, '--reporter', 'json']);
-  const issues = { files: {}, dependencies: {}, devDependencies: {}, unlisted: {} };
-  const counters = { ...fileCounters, dependencies: 0, devDependencies: 0, unlisted: 0 };
-  const add = (type, filePath, symbol) => {
-    issues[type][filePath] ??= {};
-    issues[type][filePath][symbol] = { type, filePath, symbol };
-    counters[type] += 1;
+  const report = read(['--knip', '--directory', cwd, '--reporter', 'json', ...toArgs(options)]);
+  const issues = Object.fromEntries(KINDS.map((type) => [type, {}]));
+  const counters = { ...Object.fromEntries(KINDS.map((type) => [type, 0])), ...report.counters };
+  for (const [type, files] of Object.entries(report.issues)) {
+    for (const [file, found] of Object.entries(files)) {
+      const entries = found.map((issue) => {
+        const name = issue.parentSymbol ? `${issue.parentSymbol}.${issue.symbol}` : issue.symbol;
+        return [name, { ...issue, type, filePath: path.join(cwd, file) }];
+      });
+      issues[type][file] = Object.fromEntries(entries);
+    }
+  }
+
+  // Dependencies come from the default command.
+  if (DEPENDENCIES.some((type) => included[type])) {
+    const add = (type, filePath, symbol) => {
+      if (!included[type]) return;
+      issues[type][filePath] ??= {};
+      issues[type][filePath][symbol] = { type, filePath, symbol };
+      counters[type] += 1;
+    };
+    const { missing, ...unused } = read([cwd, '--json']);
+    for (const type of ['dependencies', 'devDependencies']) {
+      for (const name of unused[type]) add(type, 'package.json', name);
+    }
+    for (const [name, files] of Object.entries(missing)) {
+      for (const file of files) add('unlisted', path.relative(cwd, file).replaceAll(path.sep, '/'), name);
+    }
+  }
+  return {
+    issues: withUnsupported(issues, included, () => ({})),
+    counters: withUnsupported(counters, included, () => 0),
   };
-  for (const file of files) {
-    issues.files[file] = { [file]: { type: 'files', filePath: path.join(cwd, file), symbol: file } };
-  }
-  for (const type of ['dependencies', 'devDependencies']) {
-    for (const name of report[type]) add(type, 'package.json', name);
-  }
-  for (const [name, files] of Object.entries(report.missing)) {
-    for (const file of files) add('unlisted', path.relative(cwd, file).replaceAll(path.sep, '/'), name);
-  }
-  return { issues: withUnsupported(issues), counters: withUnsupported(counters) };
 }

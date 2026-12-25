@@ -1,10 +1,11 @@
-// Compares the unused dependencies or files that depclean and Knip find.
+// Compares the unused dependencies, files or exports that depclean and Knip find.
 //
 //   npm run compare:knip [-- <dir>...]
 //   npm run compare:knip -- --files [<dir>...]
+//   npm run compare:knip -- --exports [<dir>...]
 //
 // Without directories this runs on Knip's fixtures: those of its plugins for
-// dependencies, and the others for files. `false` is what only depclean reports,
+// dependencies, and the others for files and exports. `false` is what only depclean reports,
 // `missed` is what only Knip reports.
 import { execFile } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
@@ -17,7 +18,9 @@ const KNIP = resolve(import.meta.dirname, '../node_modules/knip/bin/knip.js');
 const [flags, names] = [true, false].map((isFlag) =>
   process.argv.slice(2).filter((arg) => arg.startsWith('--') === isFlag),
 );
-const isFiles = flags.includes('--files');
+const EXPORTS = ['exports', 'types', 'nsExports', 'nsTypes', 'enumMembers', 'namespaceMembers', 'duplicates'];
+const kinds = flags.includes('--exports') ? EXPORTS : ['files'];
+const isKnip = flags.length > 0;
 
 const run = (file, args, cwd) =>
   new Promise((done) => {
@@ -35,16 +38,25 @@ const run = (file, args, cwd) =>
 async function knip(dir) {
   const args = [
     KNIP,
-    `--include=${isFiles ? 'files' : 'dependencies'}`,
+    `--include=${isKnip ? kinds.join() : 'dependencies'}`,
     '--reporter=json',
     '--no-exit-code',
     '--no-progress',
   ];
   const result = await run(process.execPath, args, dir);
   if (result.error) return result;
-  if (isFiles) {
-    const unused = result.report.issues.filter(({ files }) => files.length);
-    return { unused: unused.map(({ file }) => file), time: result.time };
+  if (isKnip) {
+    const unused = result.report.issues.flatMap((issue) =>
+      kinds.flatMap((kind) =>
+        issue[kind].map((found) => {
+          if (kind === 'files') return issue.file;
+          const names = [found].flat().map(({ name }) => name);
+          const { line, col } = [found].flat()[0];
+          return `${kind}:${issue.file}:${names.join('|')}:${line}:${col}`;
+        }),
+      ),
+    );
+    return { unused, time: result.time };
   }
   const own = result.report.issues.filter(({ file }) => file === 'package.json');
   const unused = own.flatMap((issue) => [...(issue.dependencies ?? []), ...(issue.devDependencies ?? [])]);
@@ -52,9 +64,14 @@ async function knip(dir) {
 }
 
 async function depclean(dir) {
-  if (isFiles) {
-    const result = await run(BINARY, ['--knip', '--reporter=json'], dir);
-    return { ...result, unused: result.report?.files };
+  if (isKnip) {
+    const result = await run(BINARY, ['--knip', '--reporter=json', `--include=${kinds}`], dir);
+    const found = Object.entries(result.report?.issues ?? {}).flatMap(([kind, files]) =>
+      Object.entries(files).flatMap(([file, issues]) =>
+        issues.map(({ symbol, line, col }) => (kind === 'files' ? file : `${kind}:${file}:${symbol}:${line}:${col}`)),
+      ),
+    );
+    return { ...result, unused: found };
   }
   const result = await run(BINARY, [dir, '--json', '--skip-missing'], dir);
   if (result.error) return result;
@@ -64,7 +81,7 @@ async function depclean(dir) {
 function findProjects(dir) {
   if (existsSync(join(dir, 'package.json'))) return [dir];
   const entries = readdirSync(dir, { withFileTypes: true });
-  const below = entries.filter((entry) => entry.isDirectory() && !(isFiles && entry.name === 'plugins'));
+  const below = entries.filter((entry) => entry.isDirectory() && !(isKnip && entry.name === 'plugins'));
   return below.flatMap((entry) => findProjects(join(dir, entry.name)));
 }
 
@@ -73,7 +90,7 @@ const given = names.map((dir) => resolve(dir));
 const copy = realpathSync(mkdtempSync(join(tmpdir(), 'depclean-knip-')));
 process.on('exit', () => rmSync(copy, { recursive: true, force: true }));
 if (!given.length) cpSync(join(repository, 'third_party/knip/packages/knip/fixtures'), copy, { recursive: true });
-const fixtures = join(copy, isFiles ? '' : 'plugins');
+const fixtures = join(copy, isKnip ? '' : 'plugins');
 const dirs = given.length ? given : findProjects(fixtures);
 const totals = { projects: 0, equal: 0, false: 0, missed: 0, failed: 0 };
 const times = { knip: 0, depclean: 0 };
