@@ -113,6 +113,7 @@ pub const EXPORTS: [&str; 5] = [
 pub struct Settings {
     pub kinds: HashSet<&'static str>,
     pub includes_entries: bool,
+    is_production: bool,
     /// Tags to report only, and tags to leave out.
     pub tags: [Vec<String>; 2],
     /// How severe a type of issue is, unless it's the default.
@@ -147,10 +148,21 @@ impl Settings {
         included.retain(|name| !exclude.contains(name));
         included.extend(include);
 
+        let is_production = config.mode.is_production();
         for list in [&mut included, &mut excluded] {
-            if list.iter().any(|name| name == "dependencies") {
+            if !is_production && list.iter().any(|name| name == "dependencies") {
                 list.extend(["devDependencies", "optionalPeerDependencies"].map(String::from));
             }
+        }
+
+        if is_production {
+            let kinds = [
+                "devDependencies",
+                "catalog",
+                "catalogReferences",
+                "subpaths",
+            ];
+            excluded.extend(kinds.map(String::from));
         }
 
         let is_add_on = |name: &str| matches!(name, "nsExports" | "nsTypes");
@@ -180,6 +192,7 @@ impl Settings {
         Ok(Self {
             kinds: kinds.collect(),
             includes_entries,
+            is_production,
             tags: [clean(with), clean(without)],
             rules: rules.into_iter().collect(),
         })
@@ -205,6 +218,11 @@ impl Settings {
     pub fn needs_exports(&self) -> bool {
         let add_ons = ["nsExports", "nsTypes"];
         EXPORTS.iter().chain(&add_ons).any(|kind| self.has(kind))
+    }
+
+    /// Whether nothing has to use exports with these tags.
+    fn is_exempt(&self, tags: &Tags) -> bool {
+        is_public(tags) || self.is_production && tags.contains("@internal")
     }
 
     pub fn is_ignored(&self, tags: &Tags) -> bool {
@@ -358,7 +376,7 @@ enum Verdict {
 
 impl Finder<'_> {
     fn check(&self, export: &Export) -> Verdict {
-        if is_public(&export.tags) || self.settings.is_ignored(&export.tags) {
+        if self.settings.is_exempt(&export.tags) || self.settings.is_ignored(&export.tags) {
             return Verdict::Ignored;
         }
         let node = &self.graph.nodes[self.file];
@@ -452,7 +470,7 @@ impl Finder<'_> {
                 .ignored_members
                 .iter()
                 .any(|pattern| pattern.is_match(&member.name))
-                || is_public(&member.tags)
+                || self.settings.is_exempt(&member.tags)
                 || self.settings.is_ignored(&member.tags)
                 || member.is_used_in_file
                 || self.graph.find(self.file, &path, true, true).is_used)

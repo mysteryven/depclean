@@ -12,7 +12,7 @@ use regex::Regex;
 use serde_json::Value;
 
 use super::{
-    config::{Config, Workspace},
+    config::{Config, Mode, Workspace},
     issues::{to_pattern, Issue},
     lines::Position,
     manifest::locate,
@@ -89,6 +89,8 @@ struct Listed<'w> {
     /// This workspace and those around it, the closest first.
     around: Vec<usize>,
     dependencies: Vec<String>,
+    /// What it needs to run.
+    production: Vec<String>,
     dev: Vec<String>,
     optional_peers: Vec<String>,
     all: HashSet<String>,
@@ -104,11 +106,17 @@ struct Listed<'w> {
 #[derive(Clone, Copy)]
 pub struct Reference<'r> {
     pub name: &'r str,
+    /// Types and tools can come from any kind of dependency.
     pub is_type_only: bool,
     pub is_installed: bool,
+    /// This use doesn't count for production.
+    pub is_development: bool,
+    /// The code handles that it is missing.
+    pub is_caught: bool,
 }
 
 pub struct Packages<'w> {
+    mode: Mode,
     /// Workspaces by directory, the deepest first.
     dirs: Vec<(&'w str, usize)>,
     cache: Cache,
@@ -117,7 +125,7 @@ pub struct Packages<'w> {
 }
 
 impl<'w> Packages<'w> {
-    pub fn new(workspaces: &'w [Workspace]) -> Self {
+    pub fn new(workspaces: &'w [Workspace], mode: Mode) -> Self {
         let cache = Cache::default();
         let name = |workspace: &'w Workspace| workspace.manifest.get("name")?.as_str();
         let listed = workspaces.par_iter().map(|workspace| {
@@ -125,7 +133,10 @@ impl<'w> Packages<'w> {
                 |index: &usize| relative(&workspaces[*index].dir, &workspace.dir).is_some();
             let mut around: Vec<usize> = (0..workspaces.len()).filter(is_around).collect();
             around.sort_by_key(|index| std::cmp::Reverse(workspaces[*index].dir.len()));
-            Listed::new(workspace, around, &cache)
+            if mode.is_strict() {
+                around.truncate(1);
+            }
+            Listed::new(workspace, around, &cache, mode)
         });
         let dirs = workspaces.iter().enumerate();
         let mut dirs: Vec<(&str, usize)> = dirs
@@ -134,6 +145,7 @@ impl<'w> Packages<'w> {
         dirs.sort_by_key(|(dir, _)| std::cmp::Reverse(dir.len()));
         let listed = listed.collect();
         Self {
+            mode,
             dirs,
             cache,
             listed,
@@ -158,12 +170,15 @@ impl<'w> Packages<'w> {
     }
 
     /// Records a use of a program. Returns whether a package has it.
-    pub fn credit_binary(&mut self, workspace: usize, name: &str) -> bool {
+    pub fn credit_binary(&mut self, workspace: usize, name: &str, is_development: bool) -> bool {
+        let counts = !is_development || !self.mode.is_production();
         let around = self.listed[workspace].around.clone();
         for index in &around {
             let listed = &mut self.listed[*index];
             if let Some(packages) = listed.binaries.get(name) {
-                listed.used.extend(packages.iter().cloned());
+                if counts {
+                    listed.used.extend(packages.iter().cloned());
+                }
                 return true;
             }
         }
@@ -175,7 +190,9 @@ impl<'w> Packages<'w> {
             let packages = packages.filter(|package| without_scope(package) == name);
             let packages: Vec<String> = packages.cloned().collect();
             is_known |= !packages.is_empty();
-            listed.used.extend(packages);
+            if counts {
+                listed.used.extend(packages);
+            }
         }
         is_known
     }
@@ -190,27 +207,43 @@ impl<'w> Packages<'w> {
     /// Records a use. Returns whether the package is listed where it should be.
     pub fn credit(&mut self, workspace: usize, reference: Reference) -> bool {
         let Reference { name, .. } = reference;
+        let mode = self.mode;
+        let counts = !reference.is_development || !mode.is_production();
+        let credit = |listed: &mut Listed, name: &str| {
+            if counts {
+                listed.used.insert(name.to_string());
+            }
+        };
         let own = &self.listed[workspace];
         let is_own = own.workspace.manifest.get("name").and_then(Value::as_str) == Some(name);
         if matches!(name, "node" | "bun" | "deno") || is_own {
             return true;
         }
         let around = own.around.clone();
-        let find = |name: &str| {
+        let find = |name: &str, is_caught| {
             let mut around = around.iter().copied();
-            around.find(|index| self.listed[*index].all.contains(name))
+            around.find(|index| {
+                let listed = &self.listed[*index];
+                match mode.is_strict() && !reference.is_type_only {
+                    true => {
+                        listed.production.iter().any(|other| other == name)
+                            || is_caught && listed.optional_peers.iter().any(|other| other == name)
+                    }
+                    false => listed.all.contains(name),
+                }
+            })
         };
-        let listing = find(name);
+        let listing = find(name, reference.is_caught);
         let types = types_for(name);
-        let types = types.and_then(|types| Some((find(&types)?, types)));
+        let types = types.and_then(|types| Some((find(&types, false)?, types)));
         let has_types = types.is_some();
         if let Some((index, types)) = types {
             if !self.listed[index].with_types.contains(name) {
-                self.listed[index].used.insert(types);
+                credit(&mut self.listed[index], &types);
             }
         }
         if let Some(index) = listing {
-            self.listed[index].used.insert(name.to_string());
+            credit(&mut self.listed[index], name);
             return true;
         }
         let own = &mut self.listed[workspace];
@@ -222,21 +255,21 @@ impl<'w> Packages<'w> {
             return true;
         }
         let is_private = manifest.get("private").and_then(Value::as_bool) == Some(true);
-        if is_private && self.names.contains(name) {
-            own.used.insert(name.to_string());
+        if is_private && self.names.contains(name) && !mode.is_strict() {
+            credit(own, name);
             return true;
         }
-        if reference.is_installed {
+        if reference.is_installed && !mode.is_strict() {
             for index in around {
                 let listed = &mut self.listed[index];
                 let hosts = listed.hosts.get(name).into_iter().flatten();
                 if hosts.into_iter().any(|host| listed.all.contains(host)) {
-                    listed.used.insert(name.to_string());
+                    credit(listed, name);
                     return true;
                 }
             }
         }
-        self.listed[workspace].used.insert(name.to_string());
+        credit(&mut self.listed[workspace], name);
         false
     }
 
@@ -244,7 +277,7 @@ impl<'w> Packages<'w> {
     pub fn find_issues(&self, root: &str) -> Vec<Issue> {
         let issues = self.listed.par_iter().flat_map_iter(|listed| {
             let mut unused = Vec::new();
-            for name in &listed.dependencies {
+            for name in &listed.production {
                 if !listed.is_used(name, &mut HashSet::new()) {
                     unused.push(("dependencies", name));
                 }
@@ -279,7 +312,9 @@ impl<'w> Packages<'w> {
                     symbol: name.clone(),
                     parent: None,
                     symbol_kind: "unknown",
-                    position: locate(&source, &[section, name]).unwrap_or_default(),
+                    position: locate(&source, &[section, name])
+                        .or_else(|| locate(&source, &["peerDependencies", name]))
+                        .unwrap_or_default(),
                     symbols: Vec::new(),
                 }
             })
@@ -289,7 +324,7 @@ impl<'w> Packages<'w> {
 }
 
 impl<'w> Listed<'w> {
-    fn new(workspace: &'w Workspace, around: Vec<usize>, cache: &Cache) -> Self {
+    fn new(workspace: &'w Workspace, around: Vec<usize>, cache: &Cache, mode: Mode) -> Self {
         let manifest = &workspace.manifest;
         let dependencies = keys(manifest, "dependencies");
         let dev = keys(manifest, "devDependencies");
@@ -309,6 +344,7 @@ impl<'w> Listed<'w> {
                 .cloned()
                 .collect(),
             optional_peers: Vec::new(),
+            production: dependencies.clone(),
             dependencies,
             dev,
         };
@@ -316,6 +352,13 @@ impl<'w> Listed<'w> {
             listed.credit_imports(imports);
         }
         for name in listed.all.clone() {
+            let is_development = listed.dev.contains(&name)
+                && ![&listed.dependencies, &peers, &optional]
+                    .iter()
+                    .any(|names| names.contains(&name));
+            if mode.is_production() && is_development {
+                continue;
+            }
             let Some(installed) = find_installed(&name, &workspace.dir, cache) else {
                 if optional.contains(&name) {
                     listed.not_installed.push(name);
@@ -339,7 +382,12 @@ impl<'w> Listed<'w> {
             let meta = meta.and_then(|meta| meta.get(name)?.get("optional")?.as_bool());
             meta == Some(true)
         };
-        listed.optional_peers = peers.into_iter().filter(is_optional).collect();
+        let (optional, required) = peers.into_iter().partition(is_optional);
+        listed.optional_peers = optional;
+        if mode.is_strict() {
+            let required: Vec<String> = required;
+            listed.production.extend(required);
+        }
         listed
     }
 
@@ -390,8 +438,15 @@ impl Ignored {
         let patterns = workspaces.iter().map(|workspace| {
             let names = config.ignored_names(&workspace.name, key).into_iter();
             // A `!` at the end is only for production.
-            let names = names.filter(|name| !name.as_str().is_some_and(|name| name.ends_with('!')));
-            names.filter_map(to_pattern).collect()
+            let names = names.filter_map(|name| {
+                let production = name.as_str().and_then(|name| name.strip_suffix('!'));
+                match production {
+                    Some(_) if !config.mode.is_production() => None,
+                    Some(name) => to_pattern(&name.into()),
+                    None => to_pattern(name),
+                }
+            });
+            names.collect()
         });
         Self(patterns.collect())
     }

@@ -88,6 +88,8 @@ pub struct Import {
     pub is_dynamic: bool,
     /// Nothing is wrong if there is no such file.
     pub is_optional: bool,
+    /// From `import()` in a `try` block with a `catch`.
+    pub is_caught: bool,
     pub tags: Tags,
 }
 
@@ -240,6 +242,7 @@ impl<'s, 'a> Finder<'s, 'a> {
             is_type_only: kind == Kind::Augment,
             is_dynamic: false,
             is_optional: false,
+            is_caught: false,
             tags: Tags::new(),
         });
         self.imports.len() - 1
@@ -466,6 +469,7 @@ impl<'s, 'a> Finder<'s, 'a> {
             Vec::new(),
         );
         self.imports[index].is_dynamic = true;
+        self.imports[index].is_caught = self.is_caught(id);
         let nodes = self.semantic.nodes();
         let (mut child, mut parent) = (id, nodes.parent_id(id));
         let is_awaited = matches!(nodes.kind(parent), AstKind::AwaitExpression(_));
@@ -531,6 +535,36 @@ impl<'s, 'a> Finder<'s, 'a> {
     fn read_member_of(&mut self, import: usize, name: &str) {
         self.add_use(import, Use::named(name));
         self.add_use(import, Use::Enumerated(name.to_string()));
+    }
+
+    /// Whether the function that has this `import()` handles that it fails.
+    fn is_caught(&self, id: NodeId) -> bool {
+        let nodes = self.semantic.nodes();
+        let mut child = nodes.kind(id).span();
+        let mut is_awaited = false;
+        for (depth, parent) in nodes.ancestor_kinds(id).enumerate() {
+            match parent {
+                AstKind::AwaitExpression(_) => is_awaited = true,
+                AstKind::ArrayExpression(_) if depth == 0 => {}
+                AstKind::CallExpression(call) if !is_awaited => {
+                    let is_all = matches!(&call.callee, Expression::StaticMemberExpression(member)
+                        if matches!(&member.object, Expression::Identifier(name) if name.name == "Promise"));
+                    if !is_all || depth != 1 {
+                        return false;
+                    }
+                }
+                _ if !is_awaited => return false,
+                AstKind::Function(_) | AstKind::ArrowFunctionExpression(_) => return false,
+                AstKind::TryStatement(statement)
+                    if statement.handler.is_some() && statement.block.span == child =>
+                {
+                    return true;
+                }
+                _ => {}
+            }
+            child = parent.span();
+        }
+        false
     }
 
     /// The pattern of `const [a, b] = await Promise.all([...])`.
