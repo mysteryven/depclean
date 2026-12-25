@@ -49,6 +49,8 @@ Options:
   --include TYPES          Only report these types of issues, such as files,exports
   --exclude TYPES          Leave out these types of issues
   --include-entry-exports  Report unused exports of entry files too
+  --include-subpath-exports
+                           Report unused subpaths of `exports`, and files only used there
   --tags TAGS              Only report exports with a tag, or without it for -TAG
   --reporter NAME          How to print the result: symbols (default) or json
   --no-exit-code           Always exit with 0
@@ -62,6 +64,7 @@ struct Options {
     exclude: Vec<String>,
     tags: Vec<String>,
     includes_entries: bool,
+    reports_subpaths: bool,
     is_json: bool,
     has_exit_code: bool,
 }
@@ -93,6 +96,7 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
             "--exclude" => options.exclude.push(value()?),
             "--tags" => options.tags.push(value()?),
             "--include-entry-exports" => options.includes_entries = true,
+            "--include-subpath-exports" => options.reports_subpaths = true,
             "--reporter" => {
                 options.is_json = match value()?.as_str() {
                     "json" => true,
@@ -115,7 +119,7 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
     let manifest = read_json(&Path::new(&root).join("package.json"))
         .map_err(|error| format!("Unable to find package.json ({error})"))?;
     let config = config::Config::read(&root, &manifest, options.config.as_deref())?;
-    let workspaces = config.workspaces(&root, manifest);
+    let workspaces = config.workspaces(&root, manifest, options.reports_subpaths);
     let Options {
         include,
         exclude,

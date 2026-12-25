@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 28 | 1501 | 547 | 1.8% |
+| [Knip](https://knip.dev) 6.58.0 | 29 | 1500 | 547 | 1.8% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case checks something that depclean doesn't report yet, such as unused files and exports.
@@ -957,7 +957,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | namespaces | 0 | 15 | 0 | 0.0% |
 | other | 5 | 11 | 8 | 31.2% |
 | plugin-config | 1 | 72 | 2 | 1.3% |
-| plugins | 0 | 702 | 37 | 0.0% |
+| plugins | 1 | 701 | 37 | 0.1% |
 | re-exports | 1 | 27 | 18 | 3.5% |
 | resolution | 0 | 58 | 3 | 0.0% |
 | session | 0 | 25 | 45 | 0.0% |
@@ -3185,7 +3185,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the ember-template-lint plugin
 
 </details>
-<details><summary>❌ test/plugins/ember.test.ts: 0 of 7</summary>
+<details><summary>❌ test/plugins/ember.test.ts: 1 of 7</summary>
 
 - ❌ Credit Ember addons in devDependencies as development dependencies
 - ❌ Find Ember 7 app entries and implicit addons (isProduction: false)
@@ -3193,7 +3193,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find Ember classic app entries, in-repo addons, app name imports and modules provided by addons
 - ❌ Find Ember v1 addon entries, dummy app and blueprints
 - ❌ Find Ember v2 addon entries, built sources and addon main with ember-source as a peer
-- ❌ Honor Ember entry overrides when an environment config is present
+- ✅ Honor Ember entry overrides when an environment config is present
 
 </details>
 <details><summary>❌ test/plugins/esbuild.test.ts: 0 of 1</summary>
