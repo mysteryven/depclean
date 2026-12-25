@@ -15,7 +15,7 @@ fn find(name: &str, files: &[(&str, &str)], more: &[&str]) -> (BTreeSet<String>,
         &[
             "--directory",
             &*directory,
-            "--reporter=json",
+            "--reporter=details",
             "--include=all",
         ],
         more,

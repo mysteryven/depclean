@@ -53,7 +53,7 @@ fn follows_commands_and_patterns_in_code() {
     let args = [
         "--directory",
         &*dir_text,
-        "--reporter=json",
+        "--reporter=details",
         "--include=all",
         "--include-entry-exports",
     ];

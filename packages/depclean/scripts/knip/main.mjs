@@ -102,7 +102,7 @@ export async function main(options) {
     if (!stdout) throw new Error(stderr);
     return JSON.parse(stdout);
   };
-  const args = ['--directory', cwd, '--reporter', 'json', ...withDefaults(toArgs(options))];
+  const args = ['--directory', cwd, '--reporter', 'details', ...withDefaults(toArgs(options))];
   const report = await withConfig(options, (config) => read([...args, ...config]));
   const issues = Object.fromEntries(KINDS.map((type) => [type, {}]));
   const counters = { ...Object.fromEntries(KINDS.map((type) => [type, 0])), ...report.counters };

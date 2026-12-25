@@ -52,7 +52,7 @@ fn finds_settings_and_tags_that_make_no_difference() {
     let args = [
         "--directory",
         dir.to_str().unwrap(),
-        "--reporter=json",
+        "--reporter=details",
         "--include=all",
     ];
     let (output, code) = depclean::run(&args.map(String::from)).unwrap();

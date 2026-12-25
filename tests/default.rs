@@ -126,3 +126,12 @@ fn marks_lines_on_github() {
     );
     assert_eq!(code, 1);
 }
+
+#[test]
+fn says_what_is_wrong() {
+    let run =
+        |args: &[&str]| depclean::run(&args.iter().map(ToString::to_string).collect::<Vec<_>>());
+    let error = |text: &str, code| Err((text.to_string(), code));
+    assert_eq!(run(&["--oops"]), error("Unknown option: --oops", 2));
+    assert_eq!(run(&["--include=file"]).unwrap_err().1, 2);
+}

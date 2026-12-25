@@ -2,10 +2,13 @@
 
 use std::collections::BTreeMap;
 
+use serde_json::{json, Map, Value};
+
 use super::{
     config::Config,
     files::Report,
     issues::{Issue, Settings, KINDS},
+    lines::Position,
     path::{join, relative},
 };
 
@@ -42,6 +45,58 @@ pub fn to_text(report: &Report, config: &Config) -> String {
         ));
     }
     parts.join("\n\n")
+}
+
+/// The form that Knip has: a list of files with their issues.
+pub fn to_json(report: &Report, settings: &Settings) -> String {
+    let mut kinds: Vec<&str> = KINDS.map(|(kind, _)| kind).to_vec();
+    kinds.retain(|kind| settings.has(kind));
+    kinds.sort_unstable();
+    let mut files: Map<String, Value> = Map::new();
+    for (kind, _) in KINDS {
+        for issue in report.issues.iter().filter(|issue| issue.kind == kind) {
+            let file = files.entry(&issue.file).or_insert_with(|| {
+                let mut file = json!({ "file": issue.file });
+                kinds.iter().for_each(|kind| file[*kind] = json!([]));
+                file
+            });
+            if let Some(Value::Array(items)) = file.get_mut(kind) {
+                items.push(item_of(issue));
+            }
+        }
+    }
+    let files: Vec<Value> = files.into_iter().map(|(_, file)| file).collect();
+    json!({ "issues": files, "suppressed": [] }).to_string()
+}
+
+fn item_of(issue: &Issue) -> Value {
+    let to_item = |name: &str, position: &Position| {
+        let mut item = json!({ "name": name });
+        if position.line > 0 {
+            item["line"] = json!(position.line);
+            item["col"] = json!(position.column);
+            if !issue.kind.starts_with("catalog") {
+                item["pos"] = json!(position.offset);
+            }
+        }
+        item
+    };
+    if matches!(issue.kind, "duplicates" | "cycles") {
+        let symbols = issue.symbols.iter().map(|symbol| {
+            let mut item = to_item(&symbol.name, &symbol.position);
+            if let Some((kind, specifier)) = &symbol.import {
+                item["kind"] = json!(kind);
+                item["specifier"] = json!(specifier);
+            }
+            item
+        });
+        return symbols.collect();
+    }
+    let mut item = to_item(&issue.symbol, &issue.position);
+    if let Some(parent) = &issue.parent {
+        item["namespace"] = json!(parent);
+    }
+    item
 }
 
 /// Commands for GitHub, which shows the issues in the changes of a pull request. See

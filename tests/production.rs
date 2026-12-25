@@ -39,7 +39,7 @@ fn looks_at_production_code() {
     let find = |more: &[&str]| {
         let dir = dir.to_string_lossy();
         let args = [
-            &["--directory", &*dir, "--reporter=json", "--include=all"],
+            &["--directory", &*dir, "--reporter=details", "--include=all"],
             more,
         ]
         .concat();

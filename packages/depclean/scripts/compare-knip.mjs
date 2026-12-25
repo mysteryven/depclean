@@ -62,7 +62,7 @@ async function knip(dir) {
 }
 
 async function depclean(dir) {
-  const result = await run(BINARY, ['--reporter=json', `--include=${kinds}`], dir);
+  const result = await run(BINARY, ['--reporter=details', `--include=${kinds}`], dir);
   const found = Object.entries(result.report?.issues ?? {})
     .filter(([kind]) => kinds.includes(kind))
     .flatMap(([kind, files]) =>
