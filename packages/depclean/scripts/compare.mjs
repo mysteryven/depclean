@@ -20,6 +20,10 @@ const REFERENCE = join(root, 'bin/depcheck.js');
 // Finds its configuration files by its own name, which the reference doesn't have.
 const RELEASED = join(root, 'node_modules/depcheck/bin/depcheck.js');
 
+// The binary has more detectors than the reference.
+const names = readdirSync(join(root, 'src/special')).map((file) => file.replace(/\.js$/, ''));
+const SPECIALS = `--specials=${names}`;
+
 const run = (file, args) =>
   new Promise((done, fail) => {
     execFile(file, args, { maxBuffer: 1 << 30 }, (error, stdout, stderr) => {
@@ -50,7 +54,7 @@ function flatten(report, dir, skipped, found) {
 }
 
 async function compare(dir, name = relative(root, dir), describe = (row) => row) {
-  const args = [dir, '--json'];
+  const args = [dir, '--json', SPECIALS];
   let fixed;
   const [expected, actual] = await Promise.all([
     run(process.execPath, [REFERENCE, ...args]),

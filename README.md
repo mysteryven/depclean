@@ -36,17 +36,20 @@ It reads JavaScript, JSX, TypeScript, Vue, Svelte, CoffeeScript, Sass, GraphQL, 
 ## Differences from depcheck
 
 - It doesn't run configuration files such as `.eslintrc.js`, but works out their value from the code. It may miss packages in a configuration that is computed.
+- It also finds packages in the configuration of commitlint, ESLint (`eslint.config.js`), PostCSS, Prettier, semantic-release, stylelint and Vitest.
 - Custom parsers and detectors written in JavaScript aren't supported.
-- It accepts valid TypeScript that depcheck reports as invalid, such as `<a>b` in a `.ts` file. If a file really is invalid, dependencies it seems to import still count as used.
+- It accepts valid TypeScript that depcheck reports as invalid, such as `<a>b` in a `.ts` file. If a file can't be parsed, such as one with Flow syntax that oxc doesn't support, dependencies it seems to import still count as used, but missing ones aren't reported.
 
 ## Development
 
 ```sh
-cargo build --release
-cd packages/depclean # depcheck's own implementation and tests
-npm ci --ignore-scripts
-npm run test:rust    # depcheck's tests against the binary
-npm run build && npm run compare # both implementations on whole projects
+# We use just: https://github.com/casey/just
+git submodule update --init   # Knip, for its tests and fixtures
+(cd packages/depclean && npm ci --ignore-scripts)   # depcheck, the reference
+
+just build
+just test jest   # one of depcheck's suites against the binary
+just verify      # everything
 ```
 
 ## Credits

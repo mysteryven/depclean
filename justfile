@@ -1,27 +1,23 @@
-#!/usr/bin/env -S just --justfile
-# copied from https://github.com/oxc-project/oxc/blob/1f8968a52105fef6d2f703c5e0d6589e415f9866/justfile
+alias b := build
+alias t := test
 
-alias r := ready
+build:
+  cargo build --release
 
-# When ready, run the same CI commands
-ready:
-  git diff --exit-code --quiet
-  typos
-  just fmt
-  just test
-  just lint
-  cargo check
-  git status
+# depcheck's own tests against the binary: `just test`, or `just test jest`
+test *names: build
+  cd packages/depclean && npm run -s test:rust -- {{names}}
 
-# Format all files
-fmt:
-  cargo fmt
-  taplo format
+# Whole projects against the reference: `just compare`, or `just compare <dir>`
+compare *dirs: build
+  cd packages/depclean && npm run -s build && npm run -s compare -- {{dirs}}
 
-# Run all the tests
-test:
+# Everything. Needs `npm ci --ignore-scripts` in packages/depclean.
+verify: build
+  cargo fmt --check
+  cargo clippy --all-targets -- -D warnings
   cargo test
-
-# Lint the whole project
-lint:
-  cargo clippy -- --deny warnings
+  typos
+  cd packages/depclean && npm test
+  just test
+  just compare
