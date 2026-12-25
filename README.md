@@ -33,13 +33,13 @@ This finds dependencies, files, exports, types, enum members and namespace membe
 ## Compatibility
 
 <!-- compat -->
-| Test cases of | passed | failed | not applicable | pass rate |
-| --- | ---: | ---: | ---: | ---: |
-| [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 370 | 1159 | 547 | 24.1% |
+| Test cases of | passed | failed | out of scope | not applicable | pass rate |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
+| [Knip](https://knip.dev) 6.58.0 | 374 | 899 | 225 | 578 | 29.3% |
 <!-- /compat -->
 
-[COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. Most of Knip's that fail need its plugins or options that depclean doesn't have yet.
+[COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. The goal for Knip is what it does with its default configuration, or with `--production`; cases for its other options, such as `--fix`, are out of scope. Most of the ones that fail need Knip's plugins.
 
 For single checks, depclean and Knip give the same result in this many of Knip's 428 other fixtures: 421 for unused exports, 422 for unresolved imports, 426 for circular dependencies, 428 for catalogs, 425 for subpaths, 425 for unlisted packages, 425 for unlisted binaries, 375 for unused dependencies and 376 for unused files. The last two need plugins, which `--knip` doesn't have yet.
 
