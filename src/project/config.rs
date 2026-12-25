@@ -84,6 +84,9 @@ pub struct Workspace {
     pub negated: Vec<String>,
     /// The root stays when it's ignored, because others need its `package.json`.
     pub is_included: bool,
+    /// Patterns for workspaces in this one that aren't looked at. Those with a
+    /// `!` are for exceptions.
+    pub ignored: Vec<String>,
 }
 
 impl Config {
@@ -314,6 +317,11 @@ impl Config {
                 },
                 negated,
                 is_included: !is_ignored.matches(&name),
+                ignored: ignored
+                    .iter()
+                    .filter(|pattern| name == "." || is_below(pattern))
+                    .cloned()
+                    .collect(),
                 name,
             }
         });
@@ -336,9 +344,12 @@ impl Workspace {
         })
     }
 
-    pub fn project_globs(&self, mode: Mode) -> Globs {
+    /// `tools` has patterns of plugins for the files of the project, and
+    /// `configs` those for configuration files.
+    pub fn project_globs(&self, mode: Mode, tools: &[String], configs: &[String]) -> Globs {
         if !mode.is_production() {
-            return self.globs(without_production_exclusions(&self.project));
+            let tools = tools.iter().filter(|_| !self.project.is_empty());
+            return self.globs(without_production_exclusions(&self.project).chain(tools));
         }
         if self.project.is_empty() {
             return self.globs(self.production_entries());
@@ -351,7 +362,23 @@ impl Workspace {
             let is_repeated = self.project.contains(&format!("{pattern}!"));
             (!is_repeated).then(|| format!("!{pattern}"))
         });
-        self.globs(patterns.chain(self.development_entries()))
+        let tools = tools.iter().chain(configs);
+        let tools = tools.map(|pattern| format!("!{}", pattern.trim_start_matches('!')));
+        self.globs(patterns.chain(self.development_entries()).chain(tools))
+    }
+
+    /// Whether the file is in a workspace that the configuration leaves out.
+    pub fn is_in_ignored_workspace(&self, path: &str, root: &str) -> bool {
+        if self.ignored.is_empty() {
+            return false;
+        }
+        let (excepted, ignored): (Vec<&String>, Vec<&String>) =
+            (self.ignored.iter()).partition(|pattern| pattern.starts_with('!'));
+        let ignored = Globs::new(ignored);
+        let excepted = Globs::new(excepted.iter().map(|pattern| &pattern[1..]));
+        let file = super::path::relative(root, path).unwrap_or(path);
+        let mut dirs = file.match_indices('/').map(|(end, _)| &file[..end]);
+        !dirs.clone().any(|dir| excepted.matches(dir)) && dirs.any(|dir| ignored.matches(dir))
     }
 
     fn production_entries(&self) -> Vec<String> {

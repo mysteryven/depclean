@@ -58,6 +58,23 @@ impl<'c> Ignores<'c> {
         }
     }
 
+    /// Adds a name that a tool brings along, which no hint is about.
+    pub fn add(&mut self, setting: &str, workspace: usize, name: &str) {
+        let key = KEYS.iter().position(|key| *key == setting);
+        let item = key.zip(to_pattern(&name.into())).map(|(key, pattern)| {
+            let item = Item {
+                name: name.into(),
+                pattern,
+                config_key: None,
+                is_used: Cell::new(true),
+            };
+            (key, item)
+        });
+        if let Some((key, item)) = item {
+            self.workspaces[workspace][key].push(item);
+        }
+    }
+
     /// Whether to drop an issue that is about `name`. This can make use of a setting,
     /// unless the issue isn't reported anyway.
     pub fn has(&self, kind: &str, file: &str, workspace: usize, name: &str) -> bool {

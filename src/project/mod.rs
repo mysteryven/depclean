@@ -36,17 +36,18 @@ mod graph;
 mod hints;
 mod ignores;
 mod imports;
+mod inputs;
 mod issues;
 mod lines;
 mod manifest;
 mod packages;
 mod path;
+mod plugins;
 mod published;
 mod resolve;
 mod scripts;
 mod shell;
 mod tsconfig;
-mod typescript;
 mod uses;
 
 /// Whether this is an option of `run`, with or without its value.

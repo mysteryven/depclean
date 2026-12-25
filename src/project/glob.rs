@@ -1,10 +1,16 @@
 //! Glob patterns like those of picomatch: braces, `**`, character classes and
 //! extended globs such as `!(a|b)`.
 
+use std::collections::HashSet;
+
+use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
+
 /// Patterns where the ones starting with `!` exclude.
 pub struct Globs {
     included: Vec<Glob>,
     excluded: Vec<Glob>,
+    /// Those that are just a path, such as the directory of another workspace.
+    excluded_paths: HashSet<String>,
 }
 
 impl Globs {
@@ -13,6 +19,7 @@ impl Globs {
         let mut globs = Self {
             included: Vec::new(),
             excluded: Vec::new(),
+            excluded_paths: HashSet::new(),
         };
         for pattern in patterns {
             // `!` at the end marks patterns for production.
@@ -20,7 +27,11 @@ impl Globs {
             let pattern = pattern.strip_suffix('!').unwrap_or(pattern);
             match pattern.strip_prefix('!') {
                 Some(pattern) if !pattern.starts_with('(') => {
-                    globs.excluded.push(Glob::new(pattern));
+                    let glob = Glob::new(pattern);
+                    match glob.is_path() {
+                        true => drop(globs.excluded_paths.insert(glob.base)),
+                        false => globs.excluded.push(glob),
+                    }
                 }
                 _ => globs.included.push(Glob::new(pattern)),
             }
@@ -30,7 +41,8 @@ impl Globs {
 
     /// With nothing but exclusions, everything else matches.
     pub fn or_everything_else(mut self) -> Self {
-        if self.included.is_empty() && !self.excluded.is_empty() {
+        let has_excluded = !self.excluded.is_empty() || !self.excluded_paths.is_empty();
+        if self.included.is_empty() && has_excluded {
             self.included.push(Glob::new("**"));
         }
         self
@@ -41,12 +53,39 @@ impl Globs {
         self.included.iter().map(|glob| glob.base.as_str())
     }
 
+    /// The files that match, which have to be sorted. Only looks at the ones in the
+    /// directories of the patterns.
+    pub fn find<'f>(&self, files: &'f [String]) -> Vec<&'f String> {
+        let mut bases: Vec<&str> = self.bases().collect();
+        // A directory comes before what is in it.
+        bases.sort_unstable();
+        let mut outer: Vec<&str> = Vec::new();
+        for base in bases {
+            if !outer.iter().any(|dir| is_within(base, dir)) {
+                outer.push(base);
+            }
+        }
+        let mut found = Vec::new();
+        for base in outer {
+            let start = files.partition_point(|file| file.as_str() < base);
+            let files = &files[start..];
+            // Names such as `a-b` come between `a` and what is in it.
+            let end = files.partition_point(|file| file.starts_with(base));
+            let files = files[..end].par_iter().filter(|file| is_within(file, base));
+            found.extend(files.filter(|file| self.matches(file)).collect::<Vec<_>>());
+        }
+        found
+    }
+
     /// Whether a file matches. Excluding a directory excludes what is in it.
     pub fn matches(&self, path: &str) -> bool {
         let is_excluded = || {
             let parents = path.match_indices('/').map(|(end, _)| &path[..end]);
             let mut paths = parents.chain([path]);
-            paths.any(|path| self.excluded.iter().any(|glob| glob.matches(path)))
+            paths.any(|path| {
+                self.excluded_paths.contains(path)
+                    || self.excluded.iter().any(|glob| glob.matches(path))
+            })
         };
         self.included.iter().any(|glob| glob.matches(path)) && !is_excluded()
     }
@@ -90,21 +129,30 @@ impl Glob {
         &self.base
     }
 
+    /// Whether it only matches the path that is its base.
+    fn is_path(&self) -> bool {
+        let is_literal = |segment: &Segment| matches!(segment, Segment::Literal(_));
+        self.alternatives.len() == 1 && self.alternatives[0].iter().all(is_literal)
+    }
+
     pub fn matches(&self, path: &str) -> bool {
         if self.text == path {
             return true;
         }
         // Most files aren't in it, so check that first.
-        let rest = path.strip_prefix(self.base.as_str());
-        if !rest
-            .is_some_and(|rest| self.base.is_empty() || rest.is_empty() || rest.starts_with('/'))
-        {
+        if !is_within(path, &self.base) {
             return false;
         }
         let path: Vec<&str> = path.split('/').collect();
         let mut alternatives = self.alternatives.iter();
         alternatives.any(|segments| matches_segments(segments, &path))
     }
+}
+
+/// Whether the path is the directory, or in it.
+fn is_within(path: &str, dir: &str) -> bool {
+    let rest = path.strip_prefix(dir);
+    rest.is_some_and(|rest| dir.is_empty() || rest.is_empty() || rest.starts_with('/'))
 }
 
 /// The literal segments that all alternatives start with.
@@ -151,6 +199,13 @@ impl Segment {
 pub fn is_glob(pattern: &str) -> bool {
     let pattern: Vec<char> = pattern.chars().collect();
     is_dynamic(&pattern) || expand_braces(&pattern).len() > 1
+}
+
+/// The patterns that the braces of one stand for.
+pub fn expand(pattern: &str) -> Vec<String> {
+    let pattern: Vec<char> = pattern.chars().collect();
+    let expanded = expand_braces(&pattern).into_iter();
+    expanded.map(|pattern| pattern.iter().collect()).collect()
 }
 
 /// Makes the special characters of a path literal.
@@ -351,6 +406,28 @@ fn match_class<'a>(pattern: &'a [char], name: &[char]) -> Option<(bool, &'a [cha
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_files() {
+        let files = [
+            "a-b/c.js", "a.js", "a/b/c.js", "a/c.js", "a/c.ts", "b.js", "c",
+        ];
+        let mut files = files.map(String::from);
+        files.sort_unstable();
+        let cases: [(&[&str], &str); 6] = [
+            (&["a/**/*.js"], "a/b/c.js a/c.js"),
+            (&["a/b/*.js", "a/*.js", "a/**"], "a/b/c.js a/c.js a/c.ts"),
+            (&["c", "a.js"], "a.js c"),
+            (&["*/*.js", "!a"], "a-b/c.js"),
+            (&["**", "!a/b", "!*.js", "!c"], "a-b/c.js a/c.js a/c.ts"),
+            (&["d/*"], ""),
+        ];
+        for (patterns, expected) in cases {
+            let found = Globs::new(patterns).find(&files).into_iter();
+            let found: Vec<&str> = found.map(String::as_str).collect();
+            assert_eq!(found.join(" "), expected, "{patterns:?}");
+        }
+    }
 
     #[test]
     fn matches_paths() {

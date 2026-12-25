@@ -15,19 +15,44 @@ use crate::{package::resolve_module, scan};
 /// Reads a configuration file. The extension only decides what to try first.
 /// Gives `None` if it isn't valid.
 pub fn parse_config(path: &Path, source: &str) -> Option<Value> {
-    parse_config_at(path, source, MAX_FILES)
+    parse_config_at(path, source, Limits::default())
 }
 
-fn parse_config_at(path: &Path, source: &str, files: usize) -> Option<Value> {
+/// The same, but properties that aren't constant are there as `null`.
+pub fn parse_config_with_unknown(path: &Path, source: &str) -> Option<Value> {
+    let limits = Limits {
+        keeps_unknown: true,
+        ..Limits::default()
+    };
+    parse_config_at(path, source, limits)
+}
+
+#[derive(Clone, Copy)]
+struct Limits {
+    /// How many more files to follow `require` into.
+    files: usize,
+    keeps_unknown: bool,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            files: MAX_FILES,
+            keeps_unknown: false,
+        }
+    }
+}
+
+fn parse_config_at(path: &Path, source: &str, limits: Limits) -> Option<Value> {
     let extension = path.extension().and_then(|extension| extension.to_str());
     match extension {
         // depcheck reads JSON and YAML whatever the extension.
-        Some("js" | "cjs" | "mjs" | "ts" | "cts" | "mts") => parse_module_at(path, source, files)
+        Some("js" | "cjs" | "mjs" | "ts" | "cts" | "mts") => parse_module_at(path, source, limits)
             .or_else(|| parse_json(source))
             .or_else(|| parse_yaml(source).filter(Value::is_object)),
         _ => parse_json(source)
             .or_else(|| parse_yaml(source))
-            .or_else(|| parse_module_at(path, source, files)),
+            .or_else(|| parse_module_at(path, source, limits)),
     }
 }
 
@@ -69,22 +94,26 @@ fn from_yaml(value: serde_yaml_ng::Value) -> Value {
 
 /// The value a module exports. Whatever isn't constant is left out.
 pub fn parse_module(path: &Path, source: &str) -> Option<Value> {
-    parse_module_at(path, source, MAX_FILES)
+    parse_module_at(path, source, Limits::default())
 }
 
-fn parse_module_at(path: &Path, source: &str, files: usize) -> Option<Value> {
-    let read = |program: &Program| Evaluator::new(program, path, files).exports(program);
+fn parse_module_at(path: &Path, source: &str, limits: Limits) -> Option<Value> {
+    let read = |program: &Program| Evaluator::new(program, path, limits).exports(program);
     [SourceType::mjs().with_jsx(true), SourceType::ts()]
         .into_iter()
         .find_map(|source_type| scan::parse(source, source_type, read).ok())
         .flatten()
 }
 
+/// The value of an expression in a module, without what isn't constant.
+pub fn evaluate(program: &Program, path: &Path, expression: &Expression) -> Option<Value> {
+    Evaluator::new(program, path, Limits::default()).evaluate(expression, MAX_DEPTH)
+}
+
 #[derive(Clone)]
 struct Evaluator<'p, 'a> {
     path: &'p Path,
-    /// How many more files to follow `require` into.
-    files: usize,
+    limits: Limits,
     /// How many more steps to take.
     budget: Rc<Cell<usize>>,
     /// What the names in scope stand for.
@@ -122,10 +151,10 @@ const MAX_STEPS: usize = 100_000;
 const MAX_FILES: usize = 8;
 
 impl<'p, 'a> Evaluator<'p, 'a> {
-    fn new(program: &'p Program<'a>, path: &'p Path, files: usize) -> Self {
+    fn new(program: &'p Program<'a>, path: &'p Path, limits: Limits) -> Self {
         let mut evaluator = Self {
             path,
-            files,
+            limits,
             budget: Rc::new(Cell::new(MAX_STEPS)),
             names: HashMap::new(),
             changes: HashMap::new(),
@@ -331,7 +360,8 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                             let key = property.key.static_name();
                             let key = key.as_ref().and_then(|key| key.as_str());
                             let value = self.evaluate(&property.value, depth);
-                            if let (Some(key), Some(value)) = (key, value) {
+                            let unknown = self.limits.keeps_unknown.then_some(Value::Null);
+                            if let (Some(key), Some(value)) = (key, value.or(unknown)) {
                                 map.insert(key.to_string(), value);
                             }
                         }
@@ -460,10 +490,13 @@ impl<'p, 'a> Evaluator<'p, 'a> {
         if !source.starts_with('.') {
             return None;
         }
-        let files = self.files.checked_sub(1)?;
+        let limits = Limits {
+            files: self.limits.files.checked_sub(1)?,
+            ..self.limits
+        };
         self.take_steps(MAX_STEPS / 100)?;
         let path = resolve_module(&self.path.parent()?.join(source))?;
-        parse_config_at(&path, &fs::read_to_string(&path).ok()?, files)
+        parse_config_at(&path, &fs::read_to_string(&path).ok()?, limits)
     }
 
     fn returned_by(&self, function: &'p Function<'a>, depth: usize) -> Option<Value> {
@@ -558,6 +591,7 @@ fn merge(first: Value, second: Value) -> Value {
             first.extend(second);
             Value::Array(first)
         }
+        (first, Value::Null) => first,
         (_, second) => second,
     }
 }

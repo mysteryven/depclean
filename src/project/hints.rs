@@ -5,7 +5,6 @@ use std::{
     path::Path,
 };
 
-use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use serde_json::{json, Value};
 
 use super::{
@@ -107,7 +106,7 @@ pub struct Project<'p> {
     /// For each workspace.
     pub published: &'p [Published],
     /// The files that scripts run.
-    pub started: &'p [String],
+    pub started: &'p HashSet<String>,
 }
 
 impl Project<'_> {
@@ -162,7 +161,7 @@ impl Project<'_> {
         let mode = self.config.mode;
         let (all, globs) = match kind {
             "entry" => (&workspace.entry, workspace.entry_globs(mode)),
-            _ => (&workspace.project, workspace.project_globs(mode)),
+            _ => (&workspace.project, workspace.project_globs(mode, &[], &[])),
         };
         let patterns = all.iter().map(String::as_str);
         let patterns: Vec<&str> = patterns.filter(|text| !text.starts_with('!')).collect();
@@ -176,8 +175,7 @@ impl Project<'_> {
             let kind = format!("{kind}-{problem}");
             in_workspace(&kind, identifier.into(), &workspace.name, key)
         };
-        let files = self.files.par_iter().filter(|file| globs.matches(file));
-        let files: Vec<&String> = files.collect();
+        let files = globs.find(self.files);
         let is_missing = |pattern: &str| {
             let pattern = join(&escape(&workspace.name), without_mark(pattern));
             let glob = Glob::new(&pattern);
@@ -200,7 +198,8 @@ impl Project<'_> {
                 } = self.published_by(workspace);
                 entries.matches(file) || is_declaration(file) && declarations.matches(file)
             };
-            let is_project = |workspace: &Workspace| workspace.project_globs(mode).matches(file);
+            let is_project =
+                |workspace: &Workspace| workspace.project_globs(mode, &[], &[]).matches(file);
             // Their exports aren't checked, so an entry for them makes a difference.
             let is_tool = self.started.contains(&path) || self.config.file.as_ref() == Some(&path);
             let is_included = kind == "entry" && self.settings.includes_entries_of(workspace);

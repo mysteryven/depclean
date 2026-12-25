@@ -11,69 +11,10 @@ use serde_json::Value;
 
 use super::{
     args::{self, Args},
+    inputs::{Input, Kind},
     path::{dirname, join},
     shell::{self, Command, Node, Word},
 };
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Kind {
-    Binary,
-    Package,
-    /// A package or a file, as in an import.
-    Module,
-    File,
-    /// A pattern for files.
-    Glob,
-    /// The configuration of a tool.
-    Config(&'static str),
-    /// A package in a catalog of pnpm.
-    Catalog(String),
-}
-
-/// Something that a script uses.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Input {
-    pub kind: Kind,
-    pub name: String,
-    /// It's fine if it isn't there.
-    pub is_optional: bool,
-    pub is_production: bool,
-    /// Where it is used, unless that's where the script is.
-    pub dir: Option<String>,
-    /// Only for types, which can come from any kind of dependency.
-    pub is_type_only: bool,
-    /// The workspace of the file that names it uses it too.
-    pub credits_owner: bool,
-}
-
-impl Input {
-    pub fn new(kind: Kind, name: impl Into<String>) -> Self {
-        Self {
-            kind,
-            name: name.into(),
-            is_optional: false,
-            is_production: false,
-            dir: None,
-            is_type_only: false,
-            credits_owner: false,
-        }
-    }
-
-    fn optional(mut self, is_optional: bool) -> Self {
-        self.is_optional = is_optional;
-        self
-    }
-
-    fn production(mut self) -> Self {
-        self.is_production = true;
-        self
-    }
-
-    fn at(mut self, dir: Option<String>) -> Self {
-        self.dir = dir;
-        self
-    }
-}
 
 /// Where a script is, and what it can use.
 #[derive(Clone)]
@@ -418,13 +359,13 @@ pub const GLOBAL_BINARIES: &[&str] = &[
     "zstd",
 ];
 
-/// Whether the script has a command such as `node --test`, also when another
-/// tool starts that.
-pub fn runs_node_tests(script: &str) -> bool {
-    script.contains("--test") && has_node_tests(&shell::parse(script))
+/// Whether the script has a command that `is_wanted`, also when another tool
+/// starts that. Takes the name of the program and its arguments.
+pub fn runs(script: &str, is_wanted: &dyn Fn(&str, &[Word]) -> bool) -> bool {
+    has_command(&shell::parse(script), is_wanted)
 }
 
-fn has_node_tests(nodes: &[Node]) -> bool {
+fn has_command(nodes: &[Node], is_wanted: &dyn Fn(&str, &[Word]) -> bool) -> bool {
     nodes.iter().any(|node| match node {
         Node::Command(command) => {
             let name = command.name.as_ref().map_or("", |name| &name.value);
@@ -442,15 +383,12 @@ fn has_node_tests(nodes: &[Node]) -> bool {
                 .map(|words| shell::parse(&to_script(&words)))
                 .peekable();
             match started.peek() {
-                Some(_) => started.any(|nodes| has_node_tests(&nodes)),
-                None => {
-                    matches!(&*binary, "node" | "nub" | "oxnode")
-                        && words.iter().any(|word| word.value == "--test")
-                }
+                Some(_) => started.any(|nodes| has_command(&nodes, is_wanted)),
+                None => is_wanted(&binary, words),
             }
         }
-        Node::List(nodes) | Node::Isolated(nodes) => has_node_tests(nodes),
-        Node::Function { body, .. } => has_node_tests(std::slice::from_ref(body)),
+        Node::List(nodes) | Node::Isolated(nodes) => has_command(nodes, is_wanted),
+        Node::Function { body, .. } => has_command(std::slice::from_ref(body), is_wanted),
         Node::Substitution(_) => false,
     })
 }
@@ -763,6 +701,8 @@ mod tests {
                 Kind::Glob => write!(formatter, "entry")?,
                 Kind::Config(tool) => write!(formatter, "config({tool})")?,
                 Kind::Catalog(name) => write!(formatter, "catalog({name})")?,
+                Kind::Alias(_) => write!(formatter, "alias")?,
+                Kind::Ignore(_) => write!(formatter, "ignore")?,
             }
             let optional = if self.is_optional { " ?" } else { "" };
             let production = if self.is_production { " !" } else { "" };
