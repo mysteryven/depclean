@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 378 | 895 | 225 | 578 | 29.6% |
+| [Knip](https://knip.dev) 6.58.0 | 399 | 874 | 225 | 578 | 31.3% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs one of its plugins that depclean doesn't have yet.
@@ -943,7 +943,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Group | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | cli | 3 | 59 | 150 | 0 | 4.8% |
-| compilers | 1 | 17 | 0 | 28 | 5.5% |
+| compilers | 11 | 7 | 0 | 28 | 61.1% |
 | dependencies | 62 | 5 | 3 | 3 | 92.5% |
 | e2e | 0 | 2 | 0 | 0 | 0.0% |
 | entry | 35 | 15 | 1 | 0 | 70.0% |
@@ -954,16 +954,16 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | ignore-exports-used-in-file | 16 | 0 | 0 | 0 | 100.0% |
 | imports | 21 | 6 | 0 | 5 | 77.7% |
 | infra | 20 | 7 | 9 | 0 | 74.0% |
-| language | 9 | 3 | 0 | 0 | 75.0% |
+| language | 11 | 1 | 0 | 0 | 91.6% |
 | namespaces | 12 | 3 | 0 | 0 | 80.0% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
 | plugin-config | 19 | 50 | 3 | 3 | 27.5% |
-| plugins | 38 | 659 | 1 | 41 | 5.4% |
+| plugins | 45 | 652 | 1 | 41 | 6.4% |
 | re-exports | 27 | 1 | 0 | 18 | 96.4% |
-| resolution | 32 | 16 | 10 | 3 | 66.6% |
+| resolution | 33 | 15 | 10 | 3 | 68.7% |
 | session | 0 | 2 | 2 | 66 | 0.0% |
 | tags-hints | 5 | 15 | 0 | 0 | 25.0% |
-| types | 23 | 3 | 0 | 0 | 88.4% |
+| types | 24 | 2 | 0 | 0 | 92.3% |
 | util | 0 | 0 | 0 | 318 | – |
 | workspaces | 25 | 19 | 28 | 4 | 56.8% |
 
@@ -1363,19 +1363,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ import.meta is not treated as an import
 
 </details>
-<details><summary>❌ test/compilers/less-packages.test.ts: 0 of 1</summary>
+<details><summary>✅ test/compilers/less-packages.test.ts: 1 of 1</summary>
 
-- ❌ Built-in compiler for Less package imports (scoped, tilde, tilde+scoped); tilde-less bare is treated as relative
-
-</details>
-<details><summary>❌ test/compilers/less.test.ts: 0 of 1</summary>
-
-- ❌ Built-in compiler for Less
+- ✅ Built-in compiler for Less package imports (scoped, tilde, tilde+scoped); tilde-less bare is treated as relative
 
 </details>
-<details><summary>❌ test/compilers/manual.test.ts: 0 of 1</summary>
+<details><summary>✅ test/compilers/less.test.ts: 1 of 1</summary>
 
-- ❌ Support manually enabled compiler
+- ✅ Built-in compiler for Less
+
+</details>
+<details><summary>✅ test/compilers/manual.test.ts: 1 of 1</summary>
+
+- ✅ Support manually enabled compiler
 
 </details>
 <details><summary>❌ test/compilers/marko-workspace-nested.test.ts: 0 of 1</summary>
@@ -1416,14 +1416,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Compile static SCSS meta.load-css URLs
 
 </details>
-<details><summary>❌ test/compilers/scss-packages.test.ts: 0 of 1</summary>
+<details><summary>✅ test/compilers/scss-packages.test.ts: 1 of 1</summary>
 
-- ❌ Built-in compiler for SCSS package imports (pkg:, scoped, tilde, tilde+scoped); tilde-less bare is treated as relative
+- ✅ Built-in compiler for SCSS package imports (pkg:, scoped, tilde, tilde+scoped); tilde-less bare is treated as relative
 
 </details>
-<details><summary>❌ test/compilers/scss-paths.test.ts: 0 of 1</summary>
+<details><summary>✅ test/compilers/scss-paths.test.ts: 1 of 1</summary>
 
-- ❌ SCSS imports resolved via tsconfig \`paths\` (partial and non-partial)
+- ✅ SCSS imports resolved via tsconfig \`paths\` (partial and non-partial)
 
 </details>
 <details><summary>➖ test/compilers/scss-url.test.ts: 0 of 0</summary>
@@ -1433,9 +1433,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Skip SCSS imports with a URL scheme
 
 </details>
-<details><summary>❌ test/compilers/scss.test.ts: 0 of 1</summary>
+<details><summary>✅ test/compilers/scss.test.ts: 1 of 1</summary>
 
-- ❌ Built-in compiler for SCSS
+- ✅ Built-in compiler for SCSS
 
 </details>
 <details><summary>➖ test/compilers/style-comments.test.ts: 0 of 0</summary>
@@ -1445,14 +1445,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Ignore stylesheet directives in line comments
 
 </details>
-<details><summary>❌ test/compilers/stylus-packages.test.ts: 0 of 1</summary>
+<details><summary>✅ test/compilers/stylus-packages.test.ts: 1 of 1</summary>
 
-- ❌ Built-in compiler for Stylus package imports (scoped, tilde, tilde+scoped); tilde-less bare is treated as relative
+- ✅ Built-in compiler for Stylus package imports (scoped, tilde, tilde+scoped); tilde-less bare is treated as relative
 
 </details>
-<details><summary>❌ test/compilers/stylus.test.ts: 0 of 1</summary>
+<details><summary>✅ test/compilers/stylus.test.ts: 1 of 1</summary>
 
-- ❌ Built-in compiler for Stylus
+- ✅ Built-in compiler for Stylus
 
 </details>
 <details><summary>➖ test/compilers/tailwind-import-url.test.ts: 0 of 0</summary>
@@ -1463,14 +1463,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Compile static local CSS URLs
 
 </details>
-<details><summary>❌ test/compilers/tailwind.test.ts: 0 of 1</summary>
+<details><summary>✅ test/compilers/tailwind.test.ts: 1 of 1</summary>
 
-- ❌ Built-in compiler for Tailwind CSS
+- ✅ Built-in compiler for Tailwind CSS
 
 </details>
-<details><summary>❌ test/compilers/tsrx.test.ts: 0 of 1</summary>
+<details><summary>✅ test/compilers/tsrx.test.ts: 1 of 1</summary>
 
-- ❌ Built-in compiler for tsrx
+- ✅ Built-in compiler for tsrx
 
 </details>
 <details><summary>✅ test/dependencies/aliased-packages-ancestor.test.ts: 1 of 1</summary>
@@ -2495,14 +2495,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Support JSX/TSX files
 
 </details>
-<details><summary>❌ test/language/svelte-script-jsdoc-import.test.ts: 0 of 1</summary>
+<details><summary>✅ test/language/svelte-script-jsdoc-import.test.ts: 1 of 1</summary>
 
-- ❌ Svelte compiler extracts type and dynamic imports from scripts
+- ✅ Svelte compiler extracts type and dynamic imports from scripts
 
 </details>
-<details><summary>❌ test/language/tagged-template-literal.test.ts: 0 of 1</summary>
+<details><summary>✅ test/language/tagged-template-literal.test.ts: 1 of 1</summary>
 
-- ❌ Exclude imports from tagged template literals
+- ✅ Exclude imports from tagged template literals
 
 </details>
 <details><summary>❌ test/namespaces/barrel-namespace-chain.test.ts: 0 of 1</summary>
@@ -4772,10 +4772,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the Supabase plugin
 
 </details>
-<details><summary>❌ test/plugins/svelte.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/svelte.test.ts: 2 of 2</summary>
 
-- ❌ Detect dynamic imports from Svelte template markup (built-in compiler)
-- ❌ Detect imports from \<style lang="scss\|less\|stylus"\> in .svelte components
+- ✅ Detect dynamic imports from Svelte template markup (built-in compiler)
+- ✅ Detect imports from \<style lang="scss\|less\|stylus"\> in .svelte components
 - ➖ Extract literal dynamic imports from Svelte template expressions
 - ➖ Keep template imports inside custom elements named style-\*
 
@@ -4845,19 +4845,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the Tailwind plugin (2)
 
 </details>
-<details><summary>❌ test/plugins/tailwind3.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/tailwind3.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Tailwind plugin (3)
-
-</details>
-<details><summary>❌ test/plugins/tailwind4.test.ts: 0 of 1</summary>
-
-- ❌ Find dependencies and the literal --input path with the Tailwind plugin (4)
+- ✅ Find dependencies with the Tailwind plugin (3)
 
 </details>
-<details><summary>❌ test/plugins/tailwind5.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/tailwind4.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Tailwind plugin (5)
+- ✅ Find dependencies and the literal --input path with the Tailwind plugin (4)
+
+</details>
+<details><summary>✅ test/plugins/tailwind5.test.ts: 1 of 1</summary>
+
+- ✅ Find dependencies with the Tailwind plugin (5)
 
 </details>
 <details><summary>❌ test/plugins/tanstack-router-virtual.test.ts: 0 of 2</summary>
@@ -5420,10 +5420,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Support compiler functions in config (vue + webpack)
 
 </details>
-<details><summary>❌ test/plugins/vue.test.ts: 0 of 4</summary>
+<details><summary>❌ test/plugins/vue.test.ts: 2 of 4</summary>
 
-- ❌ Detect \<script src\> and \<style src\> in .vue SFCs
-- ❌ Detect imports from \<style lang="scss\|less\|stylus"\> in .vue SFCs
+- ✅ Detect \<script src\> and \<style src\> in .vue SFCs
+- ✅ Detect imports from \<style lang="scss\|less\|stylus"\> in .vue SFCs
 - ❌ Find vue.config.cjs (vue)
 - ❌ Support compiler functions in config (vue)
 
@@ -5902,9 +5902,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Report unresolved imports (rtl)
 
 </details>
-<details><summary>❌ test/resolution/url-import-meta-url.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/url-import-meta-url.test.ts: 1 of 1</summary>
 
-- ❌ Support URL constructor using import.meta.url
+- ✅ Support URL constructor using import.meta.url
 
 </details>
 <details><summary>✅ test/resolution/worker-path-join.test.ts: 1 of 1</summary>
@@ -6173,9 +6173,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Include js files referred by the declaration files
 
 </details>
-<details><summary>❌ test/types/dts-compiled.test.ts: 0 of 1</summary>
+<details><summary>✅ test/types/dts-compiled.test.ts: 1 of 1</summary>
 
-- ❌ Include compiled files referred by the declaration files
+- ✅ Include compiled files referred by the declaration files
 
 </details>
 <details><summary>✅ test/types/dts-imports-are-type-only.test.ts: 1 of 1</summary>

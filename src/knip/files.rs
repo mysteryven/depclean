@@ -16,6 +16,7 @@ use crate::package::keys;
 
 use super::{
     catalog,
+    compilers::Reader,
     config::{Config, Mode, Workspace, EXTENSIONS},
     cycles, gitignore,
     glob::{escape, Glob, Globs},
@@ -56,19 +57,23 @@ pub fn find_issues(
         project.extend(found.project);
         scopes.push(found.scope);
     }
-    let is_accepted = |file: &String| EXTENSIONS.contains(&extension(file));
+    let reader = Reader::new(workspaces);
+    let is_accepted = |file: &String| reader.accepts(file);
     entries.retain(is_accepted);
     project.retain(is_accepted);
     project.extend(entries.iter().cloned());
 
-    let resolver = Resolver::new(scopes);
+    let resolver = Resolver::new(scopes, &reader.extensions);
     let mut packages = Packages::new(workspaces, config.mode);
+    for (index, workspace) in workspaces.iter().enumerate() {
+        packages.credit_compilers(index, &workspace.compilers);
+    }
     let scripts = scripts::read(root, config, workspaces, &files, &resolver, &mut packages);
     entries.retain(|file| !scripts.development.contains(file));
     let started = scripts.entries.into_iter().filter(is_accepted);
     entries.extend(started.clone());
     project.extend(started);
-    let (modules, subpaths) = follow(&mut entries, &mut project, &resolver);
+    let (modules, subpaths) = follow(&mut entries, &mut project, &resolver, &reader);
     let used: HashMap<&String, usize> = modules.keys().zip(0..).collect();
     let unused: Vec<&String> = project
         .par_iter()
@@ -146,7 +151,7 @@ pub fn find_issues(
     }
     // Imports can lead to files that aren't part of the project.
     issues.retain(|issue| {
-        let is_module = EXTENSIONS.contains(&extension(&issue.file));
+        let is_module = reader.accepts(&issue.file);
         (!is_module || project.contains(&join(root, &issue.file)))
             && !is_ignored.has(issue.kind, &issue.file)
     });
@@ -545,6 +550,7 @@ fn follow(
     entries: &mut HashSet<String>,
     project: &mut HashSet<String>,
     resolver: &Resolver,
+    reader: &Reader,
 ) -> (BTreeMap<String, Followed>, UsedSubpaths) {
     let mut subpaths = UsedSubpaths::new();
     // The same import in the same directory is about the same subpath.
@@ -555,7 +561,7 @@ fn follow(
     while !level.is_empty() {
         let found = level.into_par_iter().map(|file| {
             let source = fs::read(&file).unwrap_or_default();
-            let module = imports::find(&file, &String::from_utf8_lossy(&source));
+            let module = reader.read(&file, &String::from_utf8_lossy(&source));
             let module = module.unwrap_or_default();
             let mut missing = Vec::new();
             let mut packages = Vec::new();
@@ -565,7 +571,7 @@ fn follow(
                 match resolver.resolve(&import.specifier, &file) {
                     Target::File(path) => {
                         files.push(index);
-                        return EXTENSIONS.contains(&extension(&path)).then_some(path);
+                        return reader.accepts(&path).then_some(path);
                     }
                     Target::Declaration(path) if import.is_type_only => {
                         files.push(index);
@@ -609,7 +615,7 @@ fn follow(
                     let found = resolver.subpath(&import.specifier, &file, target.as_deref());
                     if let Some(subpath) = found {
                         for file in subpath.files {
-                            let is_wanted = EXTENSIONS.contains(&extension(&file))
+                            let is_wanted = reader.accepts(&file)
                                 && !is_in_node_modules(&file)
                                 && !entries.contains(&file);
                             if is_wanted && !gitignore::is_ignored(&file) {
@@ -695,7 +701,8 @@ fn manifest_entries(
     files: &[String],
 ) -> Vec<String> {
     let dir = &workspace.dir;
-    let extensions: Vec<&str> = EXTENSIONS.iter().map(|name| &name[1..]).collect();
+    let extensions = workspace.compilers.extensions();
+    let extensions: Vec<&str> = extensions.map(|name| &name[1..]).collect();
     let extensions = extensions.join(",");
     let targets = manifest_targets(workspace).into_iter();
     let patterns = targets.filter_map(|target| {

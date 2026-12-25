@@ -23,6 +23,7 @@ mod args;
 mod catalog;
 mod commands;
 mod comments;
+mod compilers;
 mod config;
 mod cycles;
 mod exports;
