@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 451 | 751 | 296 | 578 | 37.5% |
+| [Knip](https://knip.dev) 6.58.0 | 460 | 742 | 296 | 578 | 38.2% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs one of its plugins that depclean doesn't have yet.
@@ -952,18 +952,18 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | graph-explorer | 0 | 0 | 0 | 81 | – |
 | ignore | 17 | 3 | 0 | 0 | 85.0% |
 | ignore-exports-used-in-file | 16 | 0 | 0 | 0 | 100.0% |
-| imports | 23 | 3 | 1 | 5 | 88.4% |
+| imports | 24 | 2 | 1 | 5 | 92.3% |
 | infra | 21 | 6 | 9 | 0 | 77.7% |
 | language | 10 | 0 | 2 | 0 | 100.0% |
-| namespaces | 14 | 1 | 0 | 0 | 93.3% |
+| namespaces | 15 | 0 | 0 | 0 | 100.0% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
-| plugin-config | 21 | 47 | 4 | 3 | 30.8% |
-| plugins | 56 | 583 | 59 | 41 | 8.7% |
+| plugin-config | 26 | 42 | 4 | 3 | 38.2% |
+| plugins | 57 | 582 | 59 | 41 | 8.9% |
 | re-exports | 27 | 1 | 0 | 18 | 96.4% |
 | resolution | 37 | 10 | 11 | 3 | 78.7% |
 | session | 0 | 2 | 2 | 66 | 0.0% |
 | tags-hints | 15 | 5 | 0 | 0 | 75.0% |
-| types | 25 | 1 | 0 | 0 | 96.1% |
+| types | 26 | 0 | 0 | 0 | 100.0% |
 | util | 0 | 0 | 0 | 318 | – |
 | workspaces | 33 | 8 | 31 | 4 | 80.4% |
 
@@ -2319,9 +2319,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Ignore namespace re-export by entry file
 
 </details>
-<details><summary>❌ test/imports/node-fs-promises-glob.test.ts: 0 of 1</summary>
+<details><summary>✅ test/imports/node-fs-promises-glob.test.ts: 1 of 1</summary>
 
-- ❌ Resolve statically analyzable node:fs/promises glob patterns as entry files
+- ✅ Resolve statically analyzable node:fs/promises glob patterns as entry files
 
 </details>
 <details><summary>✅ test/imports/opaque.test.ts: 1 of 1</summary>
@@ -2520,9 +2520,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Resolve module.findPackageJSON() specifier as dependency
 
 </details>
-<details><summary>❌ test/namespaces/module-register.test.ts: 0 of 1</summary>
+<details><summary>✅ test/namespaces/module-register.test.ts: 1 of 1</summary>
 
-- ❌ Resolve module.register() specifier as dependency
+- ✅ Resolve module.register() specifier as dependency
 
 </details>
 <details><summary>✅ test/namespaces/namespace-as-value.test.ts: 1 of 1</summary>
@@ -2597,10 +2597,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 Refresh cached Vite config inputs when a package script changes mode
 
 </details>
-<details><summary>❌ test/plugin-config/child-process-exec.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugin-config/child-process-exec.test.ts: 2 of 2</summary>
 
-- ❌ Reference binaries and entry files in node:child\_process calls
-- ❌ Reference binaries and entry files in node:child\_process calls (production)
+- ✅ Reference binaries and entry files in node:child\_process calls
+- ✅ Reference binaries and entry files in node:child\_process calls (production)
 
 </details>
 <details><summary>✅ test/plugin-config/child-process-script-cwd.test.ts: 1 of 1</summary>
@@ -2728,19 +2728,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Plugin resolveConfig errors exit 2 without findings even with --no-exit-code
 
 </details>
-<details><summary>❌ test/plugin-config/script-visitors-bun.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugin-config/script-visitors-bun.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with custom script visitors (bun)
-
-</details>
-<details><summary>❌ test/plugin-config/script-visitors-execa.test.ts: 0 of 1</summary>
-
-- ❌ Find dependencies with custom script visitors (execa)
+- ✅ Find dependencies with custom script visitors (bun)
 
 </details>
-<details><summary>❌ test/plugin-config/script-visitors-zx.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugin-config/script-visitors-execa.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with custom script visitors (zx)
+- ✅ Find dependencies with custom script visitors (execa)
+
+</details>
+<details><summary>✅ test/plugin-config/script-visitors-zx.test.ts: 1 of 1</summary>
+
+- ✅ Find dependencies with custom script visitors (zx)
 
 </details>
 <details><summary>✅ test/plugins/_template.test.ts: 1 of 1</summary>
@@ -3841,9 +3841,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Should not see the msw files in issues
 
 </details>
-<details><summary>❌ test/plugins/nano-spawn.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/nano-spawn.test.ts: 1 of 1</summary>
 
-- ❌ Find binaries with the nano-spawn plugin
+- ✅ Find binaries with the nano-spawn plugin
 
 </details>
 <details><summary>❌ test/plugins/nano-staged.test.ts: 0 of 2</summary>
@@ -6215,10 +6215,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find unused enum members (isIncludeEntryExports)
 
 </details>
-<details><summary>❌ test/types/skip-exports-analysis.test.ts: 2 of 3</summary>
+<details><summary>✅ test/types/skip-exports-analysis.test.ts: 3 of 3</summary>
 
 - ✅ ignore exports
-- ❌ ignore exports (isIncludeEntryExports)
+- ✅ ignore exports (isIncludeEntryExports)
 - ✅ ignore exports (production)
 
 </details>

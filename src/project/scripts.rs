@@ -8,12 +8,12 @@ use super::{
     commands::{self, Context, Input, Kind},
     config::{Config, Workspace},
     gitignore,
-    glob::is_glob,
+    glob::{escape, is_glob, Globs},
     ignores::Ignores,
     issues::Issue,
     lines::Position,
     packages::{Packages, Reference},
-    path::{is_in_node_modules, join, relative},
+    path::{dirname, is_in_node_modules, join, relative},
     resolve::{installed_name, is_package, package_of, Resolver},
 };
 
@@ -123,8 +123,88 @@ pub fn read(
     found
 }
 
+/// Reads the commands in code. They run in the directory of the file.
+pub struct CodeReader<'r> {
+    root: &'r str,
+    workspaces: &'r [Workspace],
+    files: &'r [String],
+    resolver: &'r Resolver,
+    config: &'r Config,
+    ignores: &'r Ignores<'r>,
+}
+
+impl<'r> CodeReader<'r> {
+    pub fn new(
+        root: &'r str,
+        config: &'r Config,
+        workspaces: &'r [Workspace],
+        files: &'r [String],
+        resolver: &'r Resolver,
+        ignores: &'r Ignores<'r>,
+    ) -> Self {
+        Self {
+            root,
+            workspaces,
+            files,
+            resolver,
+            config,
+            ignores,
+        }
+    }
+
+    pub fn read(&self, file: &str, scripts: &[&str], packages: &mut Packages, found: &mut Found) {
+        let Some(index) = packages.owner(file) else {
+            return;
+        };
+        let workspace = &self.workspaces[index];
+        let is_production = self.config.mode.is_production();
+        let dir = dirname(file);
+        let owner = |dir: &str| packages.owner(dir);
+        let manifests = |dir: &str| Some(&self.workspaces[owner(dir)?].manifest);
+        let mut context = Context::new(self.root, dir, file, &workspace.manifest, &manifests);
+        context.manifest_dir = Some(workspace.dir.clone());
+        let inputs = commands::find(scripts, &context);
+        let mut reader = Reader {
+            file,
+            workspace,
+            index,
+            workspaces: self.workspaces,
+            resolver: self.resolver,
+            packages,
+            ignores: self.ignores,
+            is_production,
+            patterns: Vec::new(),
+            development: Vec::new(),
+            found,
+            seen: HashSet::new(),
+            shown: relative(self.root, file).unwrap_or(file),
+        };
+        for input in inputs {
+            let dir = input.dir.unwrap_or_else(|| dir.to_string());
+            if input.kind == Kind::Glob && is_glob(&input.name) {
+                let pattern = join(&escape(&dir), &input.name);
+                let globs = Globs::new(relative(&escape(self.root), &pattern));
+                let files = self.files.iter().filter(|file| globs.matches(file));
+                let files = files.map(|file| join(self.root, file));
+                reader.found.entries.extend(files);
+                continue;
+            }
+            let index = reader.packages.owner(&dir).unwrap_or(index);
+            let input = Input {
+                dir: Some(dir),
+                is_production: input.is_production || is_production,
+                ..input
+            };
+            match input.kind {
+                Kind::Glob => reader.file(&input, index),
+                _ => reader.handle(&input),
+            }
+        }
+    }
+}
+
 struct Reader<'r, 'w> {
-    /// The `package.json`, and its name in the report.
+    /// The file with the scripts, and its name in the report.
     file: &'r str,
     shown: &'r str,
     workspace: &'r Workspace,

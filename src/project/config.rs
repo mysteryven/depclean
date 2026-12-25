@@ -71,6 +71,8 @@ pub struct Workspace {
     pub dir: String,
     pub manifest: Value,
     pub entry: Vec<String>,
+    /// Whether the configuration says what the entries are.
+    pub has_own_entries: bool,
     pub project: Vec<String>,
     pub paths: Map<String, Value>,
     pub compilers: Compilers,
@@ -289,6 +291,7 @@ impl Config {
                 config_key: self.config_key(&name).map(String::from),
                 dir: join(root, &name),
                 manifest,
+                has_own_entries: entry.as_ref().is_some_and(|entry| !entry.is_empty()),
                 entry: entry.unwrap_or_else(|| {
                     ["", "src/"]
                         .map(|dir| format!("{dir}{{index,cli,main}}.{{{extensions}}}!"))

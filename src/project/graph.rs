@@ -67,6 +67,8 @@ impl Links {
 pub struct Node {
     pub module: Module,
     pub is_entry: bool,
+    /// Something outside of the code uses everything it exports.
+    pub is_opaque: bool,
     pub links: Option<Links>,
 }
 
@@ -153,6 +155,9 @@ impl Graph {
             return false;
         }
         if search.accepts_star && node.is_entry && is_star && !rest.is_empty() {
+            return search.succeed();
+        }
+        if node.is_entry && node.is_opaque {
             return search.succeed();
         }
         let Some(links) = &node.links else {
