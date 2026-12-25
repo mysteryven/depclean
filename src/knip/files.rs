@@ -14,13 +14,14 @@ use serde_json::Value;
 
 use super::{
     config::{Config, Workspace, EXTENSIONS},
-    exports::Position,
+    cycles, gitignore,
     glob::{escape, Glob, Globs},
     graph::{Graph, Node},
-    imports::{self, Module},
-    issues::{self, Ignored, Issue, Settings},
-    path::{extension, is_declaration, join, relative, to_text},
-    resolve::{without_extension, Resolver, Scope},
+    imports::{self, Import, Kind, Module},
+    issues::{self, Ignored, Issue, Settings, Symbol},
+    lines::Position,
+    path::{dirname, extension, is_declaration, join, relative, to_text},
+    resolve::{without_extension, Resolver, Scope, Target, ALIASES},
     tsconfig::{self, SourceMap, TsConfig},
 };
 
@@ -81,9 +82,15 @@ pub fn find_issues(
             symbols: Vec::new(),
         }));
     }
+    let mut deepest: Vec<&Workspace> = workspaces.iter().collect();
+    deepest.sort_by_key(|workspace| std::cmp::Reverse(workspace.dir.len()));
+    if settings.has("unresolved") {
+        issues.extend(find_unresolved(root, config, &deepest, &modules, settings));
+    }
+    if settings.has("cycles") {
+        issues.extend(find_cycles(root, config, &modules, &is_ignored));
+    }
     if settings.needs_exports() {
-        let mut deepest: Vec<&Workspace> = workspaces.iter().collect();
-        deepest.sort_by_key(|workspace| std::cmp::Reverse(workspace.dir.len()));
         let paths: Vec<String> = modules.keys().cloned().collect();
         let graph = connect(modules, &entries);
         let found = paths.par_iter().enumerate().flat_map_iter(|(index, path)| {
@@ -97,7 +104,12 @@ pub fn find_issues(
         });
         issues.extend(found.collect::<Vec<_>>());
     }
-    issues.retain(|issue| !is_ignored.has(issue.kind, &issue.file));
+    // Imports can lead to files that Git ignores.
+    let listed: HashSet<&String> = match issues.is_empty() {
+        true => HashSet::new(),
+        false => files.iter().collect(),
+    };
+    issues.retain(|issue| listed.contains(&issue.file) && !is_ignored.has(issue.kind, &issue.file));
     issues.sort_by(|a, b| (&a.file, a.position).cmp(&(&b.file, b.position)));
     Report {
         issues,
@@ -106,10 +118,151 @@ pub fn find_issues(
     }
 }
 
+/// Finds imports of files that don't exist.
+fn find_unresolved(
+    root: &str,
+    config: &Config,
+    deepest: &[&Workspace],
+    modules: &BTreeMap<String, Followed>,
+    settings: &Settings,
+) -> Vec<Issue> {
+    let mut issues = Vec::new();
+    for (path, followed) in modules
+        .iter()
+        .filter(|(_, followed)| !followed.missing.is_empty())
+    {
+        let mut workspaces = deepest.iter();
+        let workspace = workspaces.find(|workspace| relative(&workspace.dir, path).is_some());
+        let Some((workspace, file)) = workspace.zip(relative(root, path)) else {
+            continue;
+        };
+        let ignored = config.ignored_names(&workspace.name, "ignoreUnresolved");
+        let ignored: Vec<_> = ignored.into_iter().filter_map(issues::to_pattern).collect();
+        let mut seen = HashSet::new();
+        for import in followed
+            .missing
+            .iter()
+            .map(|index| &followed.module.imports[*index])
+        {
+            let specifier = &import.specifier;
+            if !import.tags.is_empty() && settings.is_ignored(&import.tags)
+                || ignored.iter().any(|pattern| pattern.is_match(specifier))
+                || !seen.insert(specifier)
+                || is_generated(path, specifier)
+            {
+                continue;
+            }
+            issues.push(Issue {
+                kind: "unresolved",
+                file: file.to_string(),
+                symbol: specifier.clone(),
+                parent: None,
+                symbol_kind: "unknown",
+                position: import.position,
+                symbols: Vec::new(),
+            });
+        }
+    }
+    issues
+}
+
+/// Whether Git ignores the missing file, so something makes it.
+fn is_generated(file: &str, specifier: &str) -> bool {
+    let path = join(dirname(file), specifier);
+    let extension = extension(specifier);
+    let others = ALIASES.iter().find(|(name, _)| *name == extension);
+    let base = path.strip_suffix(extension).unwrap_or(&path);
+    let mut others = others.into_iter().flat_map(|(_, others)| *others);
+    gitignore::is_ignored(&path)
+        || others.any(|other| gitignore::is_ignored(&format!("{base}{other}")))
+}
+
+fn find_cycles(
+    root: &str,
+    config: &Config,
+    modules: &BTreeMap<String, Followed>,
+    is_ignored: &Ignored,
+) -> Vec<Issue> {
+    let settings = config.get("cycles");
+    let get = |key: &str| settings.and_then(|settings| settings.get(key));
+    let follows_dynamic = get("dynamicImports").and_then(Value::as_bool) == Some(true);
+    let paths: Vec<&String> = modules.keys().collect();
+    let index: HashMap<&String, usize> = modules.keys().zip(0..).collect();
+    // For each file, the files it imports with the import that comes first.
+    let edges = modules.values().map(|followed| {
+        let mut edges: BTreeMap<usize, &Import> = BTreeMap::new();
+        for (import, target) in followed.module.imports.iter().zip(&followed.targets) {
+            let is_runtime = !import.is_type_only
+                && import.kind == Kind::Import
+                && (follows_dynamic || !import.is_dynamic);
+            let target = target.as_ref().and_then(|target| index.get(target));
+            if let Some(target) = target.filter(|_| is_runtime) {
+                let first = edges.entry(*target).or_insert(import);
+                if import.first < first.first {
+                    *first = import;
+                }
+            }
+        }
+        edges
+    });
+    let edges: Vec<_> = edges.collect();
+    let successors: Vec<Vec<usize>> = edges
+        .iter()
+        .map(|to| to.keys().copied().collect())
+        .collect();
+
+    let allowed = get("allow").and_then(Value::as_array).into_iter().flatten();
+    let allowed: HashSet<Vec<&str>> = allowed
+        .filter_map(|path| {
+            let mut path: Vec<&str> = path.as_array()?.iter().filter_map(Value::as_str).collect();
+            if path.len() > 1 && path.first() == path.last() {
+                path.pop();
+            }
+            let first = (0..path.len()).min_by_key(|index| path[*index])?;
+            path.rotate_left(first);
+            Some(path)
+        })
+        .collect();
+
+    let name = |file: usize| relative(root, paths[file]).unwrap_or(paths[file]);
+    let found = cycles::find(&successors)
+        .into_iter()
+        .filter_map(|mut cycle| {
+            if allowed.contains(&cycle.iter().map(|file| name(*file)).collect::<Vec<_>>()) {
+                return None;
+            }
+            // The first file that isn't ignored gets the issue.
+            let owners = (0..cycle.len()).filter(|at| !is_ignored.has("cycles", name(cycle[*at])));
+            let owner = owners.min_by_key(|at| cycle[*at])?;
+            cycle.rotate_left(owner);
+            let symbols = cycle.iter().enumerate().map(|(at, file)| {
+                let import = edges[*file][&cycle[(at + 1) % cycle.len()]];
+                Symbol {
+                    name: name(*file).to_string(),
+                    position: import.first,
+                    import: Some((import.name_of_kind(), import.specifier.clone())),
+                }
+            });
+            let names: Vec<&str> = cycle.iter().map(|file| name(*file)).collect();
+            Some(Issue {
+                kind: "cycles",
+                file: name(cycle[0]).to_string(),
+                symbol: names.join(" → "),
+                parent: None,
+                symbol_kind: "unknown",
+                position: Position::default(),
+                symbols: symbols.collect(),
+            })
+        });
+    found.collect()
+}
+
 /// A module, and the file that each of its imports resolves to.
 struct Followed {
     module: Module,
     targets: Vec<Option<String>>,
+    /// The imports of files that don't exist.
+    missing: Vec<usize>,
 }
 
 fn connect(modules: BTreeMap<String, Followed>, entries: &HashSet<String>) -> Graph {
@@ -197,12 +350,30 @@ fn follow(
             let source = fs::read(&file).unwrap_or_default();
             let module = imports::find(&file, &String::from_utf8_lossy(&source));
             let module = module.unwrap_or_default();
-            let targets = module.imports.iter().map(|import| {
-                let path = resolver.resolve(&import.specifier, &file)?;
-                EXTENSIONS.contains(&extension(&path)).then_some(path)
+            let mut missing = Vec::new();
+            let imports = module.imports.iter().enumerate();
+            let targets = imports.map(|(index, import)| {
+                match resolver.resolve(&import.specifier, &file) {
+                    Target::File(path) => {
+                        return EXTENSIONS.contains(&extension(&path)).then_some(path);
+                    }
+                    Target::Declaration(path) if import.is_type_only => return Some(path),
+                    Target::Missing | Target::Declaration(_)
+                        if !import.is_optional && import.kind != Kind::Augment =>
+                    {
+                        missing.push(index);
+                    }
+                    _ => {}
+                }
+                None
             });
             let targets = targets.collect();
-            (file, Followed { module, targets })
+            let followed = Followed {
+                module,
+                targets,
+                missing,
+            };
+            (file, followed)
         });
         level = Vec::new();
         for (file, followed) in found.collect::<Vec<_>>() {
@@ -210,7 +381,7 @@ fn follow(
                 let Some(target) = target else {
                     continue;
                 };
-                if import.kind == imports::Kind::Entry {
+                if import.kind == Kind::Entry {
                     project.insert(target.clone());
                     entries.insert(target.clone());
                 }

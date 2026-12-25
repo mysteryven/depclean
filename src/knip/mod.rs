@@ -13,29 +13,37 @@ use serde_json::{json, Value};
 
 use self::{
     files::Report,
-    issues::{Issue, Settings, KINDS},
+    issues::{Issue, Settings, EXPORTS, KINDS},
 };
 
 use crate::package::read_json;
 
 mod comments;
 mod config;
+mod cycles;
 mod exports;
 mod files;
+mod gitignore;
 mod glob;
 mod graph;
 mod imports;
 mod issues;
+mod lines;
 mod path;
 mod resolve;
 mod tsconfig;
 
 pub const HELP: &str = "Usage: depclean --knip [OPTIONS]
 
-Finds unused files and exports, with the configuration of Knip.
+Finds unused files and exports, imports of missing files, and files that
+import each other, with the configuration of Knip.
 
 Options:
   --directory DIR          The project (default: the current directory)
+  -c, --config FILE        The configuration, instead of knip.json
+  --files                  Only report unused files
+  --exports                Only report unused exports
+  --cycles                 Only report files that import each other
   --include TYPES          Only report these types of issues, such as files,exports
   --exclude TYPES          Leave out these types of issues
   --include-entry-exports  Report unused exports of entry files too
@@ -47,6 +55,7 @@ Options:
 #[derive(Default)]
 struct Options {
     dir: String,
+    config: Option<String>,
     include: Vec<String>,
     exclude: Vec<String>,
     tags: Vec<String>,
@@ -75,6 +84,9 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
         match name {
             "-h" | "--help" => return Ok((HELP.to_string(), 0)),
             "--directory" => options.dir = value()?,
+            "-c" | "--config" => options.config = Some(value()?),
+            "--files" | "--cycles" => options.include.push(name[2..].to_string()),
+            "--exports" => options.include.extend(EXPORTS.map(String::from)),
             "--include" => options.include.push(value()?),
             "--exclude" => options.exclude.push(value()?),
             "--tags" => options.tags.push(value()?),
@@ -100,7 +112,7 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
     let root = path::join("", root);
     let manifest = read_json(&Path::new(&root).join("package.json"))
         .map_err(|error| format!("Unable to find package.json ({error})"))?;
-    let config = config::Config::read(&root, &manifest)?;
+    let config = config::Config::read(&root, &manifest, options.config.as_deref())?;
     let workspaces = config.workspaces(&root, manifest);
     let Options {
         include,
@@ -111,20 +123,23 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
     } = &options;
     let settings = Settings::new(&config, include, exclude, tags, *includes_entries)?;
     let report = files::find_issues(&root, &config, &workspaces, &settings);
-    let has_issue = !report.issues.is_empty() && options.has_exit_code;
+    let mut kinds = report.issues.iter().map(|issue| issue.kind);
+    let has_issue = kinds.any(|kind| settings.severity(kind) == "error") && options.has_exit_code;
     let output = match options.is_json {
-        true => to_json(&report),
+        true => to_json(&report, &settings),
         false => to_text(&report),
     };
     Ok((output, has_issue.into()))
 }
 
-fn to_json(report: &Report) -> String {
+fn to_json(report: &Report, settings: &Settings) -> String {
     let mut issues: BTreeMap<&str, BTreeMap<&str, Vec<Value>>> = BTreeMap::new();
     let mut counters = BTreeMap::new();
     for issue in &report.issues {
         let files = issues.entry(issue.kind).or_default();
-        files.entry(&issue.file).or_default().push(issue.to_json());
+        let mut value = issue.to_json();
+        value["severity"] = settings.severity(issue.kind).into();
+        files.entry(&issue.file).or_default().push(value);
         *counters.entry(issue.kind).or_insert(0) += 1;
     }
     let files = counters.get("files").unwrap_or(&0);

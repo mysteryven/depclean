@@ -10,15 +10,8 @@ use oxc_span::{GetSpan, Span};
 use super::{
     comments::{find_tags, Tags},
     imports::{argument_text, key_name, member_name, Finder, Kind, Module, Use, STAR},
+    lines::Position,
 };
-
-/// Where something is, as Knip counts: in UTF-16, with lines and columns from 1.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Position {
-    pub offset: usize,
-    pub line: usize,
-    pub column: usize,
-}
 
 #[derive(Debug)]
 pub struct Member {
@@ -58,7 +51,6 @@ pub fn read(finder: &mut Finder, is_script: bool) -> Module {
     let program = finder.semantic.nodes().program();
     let mut reader = Reader {
         source: finder.semantic.source_text(),
-        lines: Vec::new(),
         finder,
         exports: Vec::new(),
         aliases: Vec::new(),
@@ -104,8 +96,6 @@ fn is_export(statement: &Statement) -> bool {
 struct Reader<'f, 's, 'a> {
     finder: &'f mut Finder<'s, 'a>,
     source: &'a str,
-    /// Where the lines start.
-    lines: Vec<usize>,
     exports: Vec<Export>,
     /// Exports of another local name, as the local name and the exported one.
     aliases: Vec<(String, String, u32)>,
@@ -119,23 +109,7 @@ struct Reader<'f, 's, 'a> {
 
 impl<'a> Reader<'_, '_, 'a> {
     fn position(&mut self, offset: u32) -> Position {
-        if self.lines.is_empty() {
-            let breaks = self.source.match_indices('\n');
-            self.lines = std::iter::once(0)
-                .chain(breaks.map(|(at, _)| at + 1))
-                .collect();
-        }
-        let offset = offset as usize;
-        let line = self.lines.partition_point(|start| *start <= offset);
-        let length = |text: &str| match text.is_ascii() {
-            true => text.len(),
-            false => text.encode_utf16().count(),
-        };
-        Position {
-            offset: length(&self.source[..offset]),
-            line,
-            column: length(&self.source[self.lines[line - 1]..offset]) + 1,
-        }
+        self.finder.lines.position(offset)
     }
 
     fn tags(&self, start: u32) -> Tags {
@@ -496,7 +470,12 @@ impl<'a> Reader<'_, '_, 'a> {
                 let specifier = required(right.object().get_inner_expression());
                 if let (Some(specifier), Some(member)) = (specifier, member_name(right)) {
                     let uses = vec![Use::re_export(member, name)];
-                    self.finder.add(Some(specifier), Kind::Import, uses);
+                    self.finder.add(
+                        Some(specifier),
+                        start(&assignment.right),
+                        Kind::Import,
+                        uses,
+                    );
                     is_re_export = true;
                 }
             }
@@ -506,7 +485,12 @@ impl<'a> Reader<'_, '_, 'a> {
             let mut spread = |specifier: Option<&str>| {
                 if let Some(specifier) = specifier {
                     let uses = vec![Use::re_export(STAR, STAR)];
-                    self.finder.add(Some(specifier), Kind::Import, uses);
+                    self.finder.add(
+                        Some(specifier),
+                        start(&assignment.right),
+                        Kind::Import,
+                        uses,
+                    );
                 }
             };
             let Expression::ObjectExpression(object) = right else {

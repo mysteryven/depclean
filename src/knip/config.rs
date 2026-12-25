@@ -46,9 +46,17 @@ pub struct Workspace {
 }
 
 impl Config {
-    pub fn read(root: &str, manifest: &Value) -> Result<Self, String> {
-        let files = LOCATIONS.iter().map(|name| join(root, name));
-        let Some(file) = files.into_iter().find(|file| Path::new(file).is_file()) else {
+    /// Reads `given`, or the first file that is in one of the usual places.
+    pub fn read(root: &str, manifest: &Value, given: Option<&str>) -> Result<Self, String> {
+        let files = match given {
+            Some(file) => vec![join(root, file)],
+            None => LOCATIONS.iter().map(|name| join(root, name)).collect(),
+        };
+        let found = files.into_iter().find(|file| Path::new(file).is_file());
+        if let (Some(file), None, None) = (given, &found, manifest.get("knip")) {
+            return Err(format!("Unable to find {file} or package.json#knip"));
+        }
+        let Some(file) = found else {
             let raw = manifest.get("knip").and_then(Value::as_object);
             return Ok(Self {
                 raw: raw.cloned().unwrap_or_default(),
@@ -72,6 +80,10 @@ impl Config {
         })
     }
 
+    pub fn get(&self, key: &str) -> Option<&Value> {
+        self.raw.get(key)
+    }
+
     pub fn list(&self, key: &str) -> Vec<String> {
         list(self.raw.get(key)).unwrap_or_default()
     }
@@ -84,6 +96,18 @@ impl Config {
             patterns.extend(ignored.iter().map(|pattern| in_dir(name, pattern)));
         }
         patterns
+    }
+
+    /// What a workspace and the root say to ignore, such as `ignoreUnresolved`.
+    pub fn ignored_names(&self, workspace: &str, key: &str) -> Vec<&Value> {
+        let configs = [
+            self.for_workspace(workspace),
+            &self.raw,
+            self.for_workspace("."),
+        ];
+        let lists = configs.into_iter().map(|config| config.get(key));
+        let lists = lists.flatten().filter_map(Value::as_array);
+        lists.flatten().collect()
     }
 
     /// The types of issues to leave out for a pattern, relative to the root.

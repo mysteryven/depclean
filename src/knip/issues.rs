@@ -1,6 +1,6 @@
 //! Finds unused exports, and decides which issues to report.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use regex::Regex;
 use serde_json::{json, Value};
@@ -8,9 +8,10 @@ use serde_json::{json, Value};
 use super::{
     comments::Tags,
     config::{Config, Workspace},
-    exports::{Export, Member, Position},
+    exports::{Export, Member},
     glob::Globs,
     graph::{File, Graph},
+    lines::Position,
 };
 use crate::value::REGEX;
 
@@ -23,8 +24,16 @@ pub struct Issue {
     pub parent: Option<String>,
     pub symbol_kind: &'static str,
     pub position: Position,
-    /// All names of the same thing.
-    pub symbols: Vec<(String, Position)>,
+    /// All names of the same thing, or the files of a cycle.
+    pub symbols: Vec<Symbol>,
+}
+
+#[derive(Clone)]
+pub struct Symbol {
+    pub name: String,
+    pub position: Position,
+    /// How a file of a cycle imports the next one, and its specifier.
+    pub import: Option<(&'static str, String)>,
 }
 
 impl Issue {
@@ -37,9 +46,13 @@ impl Issue {
             value["parentSymbol"] = json!(parent);
         }
         if !self.symbols.is_empty() {
-            let symbols = self.symbols.iter().map(|(name, at)| {
-                let mut value = position(at);
-                value["symbol"] = json!(name);
+            let symbols = self.symbols.iter().map(|symbol| {
+                let mut value = position(&symbol.position);
+                value["symbol"] = json!(symbol.name);
+                if let Some((kind, specifier)) = &symbol.import {
+                    value["kind"] = json!(kind);
+                    value["specifier"] = json!(specifier);
+                }
                 value
             });
             value["symbols"] = symbols.collect();
@@ -49,8 +62,9 @@ impl Issue {
 }
 
 /// Every type of issue with what they are called in the report.
-pub const KINDS: [(&str, &str); 8] = [
+pub const KINDS: [(&str, &str); 10] = [
     ("files", "Unused files"),
+    ("unresolved", "Unresolved imports"),
     ("exports", "Unused exports"),
     ("types", "Unused exported types"),
     ("nsExports", "Exports in used namespace"),
@@ -58,6 +72,28 @@ pub const KINDS: [(&str, &str); 8] = [
     ("enumMembers", "Unused exported enum members"),
     ("namespaceMembers", "Unused exported namespace members"),
     ("duplicates", "Duplicate exports"),
+    ("cycles", "Circular dependencies"),
+];
+
+/// Knip has these too.
+const UNSUPPORTED: [&str; 8] = [
+    "subpaths",
+    "dependencies",
+    "devDependencies",
+    "optionalPeerDependencies",
+    "unlisted",
+    "binaries",
+    "catalog",
+    "catalogReferences",
+];
+
+/// What `--exports` is short for.
+pub const EXPORTS: [&str; 5] = [
+    "exports",
+    "types",
+    "enumMembers",
+    "namespaceMembers",
+    "duplicates",
 ];
 
 /// What the command line and the configuration say about all workspaces.
@@ -66,6 +102,8 @@ pub struct Settings {
     pub includes_entries: bool,
     /// Tags to report only, and tags to leave out.
     pub tags: [Vec<String>; 2],
+    /// How severe a type of issue is, unless it's the default.
+    rules: HashMap<String, String>,
 }
 
 impl Settings {
@@ -81,6 +119,18 @@ impl Settings {
             items.map(String::from).collect()
         };
         let (include, exclude) = (split(include), split(exclude));
+        for name in include.iter().chain(&exclude) {
+            if !KINDS.iter().any(|(kind, _)| kind == name) && !UNSUPPORTED.contains(&name.as_str())
+            {
+                return Err(format!("Invalid issue type: {name}"));
+            }
+        }
+        if let Some(name) = include
+            .iter()
+            .find(|name| UNSUPPORTED.contains(&name.as_str()))
+        {
+            return Err(format!("--knip can't report {name} yet"));
+        }
         let rules = config.rules();
         let rules_off = rules.iter().filter(|(_, rule)| *rule == "off");
         let mut excluded = config.list("exclude");
@@ -94,7 +144,7 @@ impl Settings {
         let is_add_on = |name: &str| matches!(name, "nsExports" | "nsTypes");
         let is_default = included.iter().all(|name| is_add_on(name));
         let kinds = KINDS.iter().map(|(name, _)| *name).filter(|name| {
-            let is_included = is_default && !is_add_on(name);
+            let is_included = is_default && !is_add_on(name) && *name != "cycles";
             (is_included || included.iter().any(|other| other == name))
                 && !excluded.iter().any(|other| other == name)
         });
@@ -119,18 +169,28 @@ impl Settings {
             kinds: kinds.collect(),
             includes_entries,
             tags: [clean(with), clean(without)],
+            rules: rules.into_iter().collect(),
         })
     }
 
-    fn has(&self, kind: &str) -> bool {
+    pub fn severity<'s>(&'s self, kind: &str) -> &'s str {
+        match self.rules.get(kind) {
+            Some(rule) if rule != "off" => rule,
+            _ if kind == "cycles" => "warn",
+            _ => "error",
+        }
+    }
+
+    pub fn has(&self, kind: &str) -> bool {
         self.kinds.contains(kind)
     }
 
     pub fn needs_exports(&self) -> bool {
-        self.kinds.iter().any(|kind| *kind != "files")
+        let others = ["files", "unresolved", "cycles"];
+        self.kinds.iter().any(|kind| !others.contains(kind))
     }
 
-    fn is_ignored(&self, tags: &Tags) -> bool {
+    pub fn is_ignored(&self, tags: &Tags) -> bool {
         let [with, without] = &self.tags;
         let has = |list: &[String]| list.iter().any(|tag| tags.contains(tag));
         !with.is_empty() && !has(with) || has(without)
@@ -172,7 +232,7 @@ struct Finder<'g> {
 }
 
 /// Knip takes text that looks like a pattern as one.
-fn to_pattern(value: &Value) -> Option<Regex> {
+pub fn to_pattern(value: &Value) -> Option<Regex> {
     let text = match value {
         Value::String(text) if text.contains(['*', '+', '\\', '(', '|', '{', '^', '$']) => text,
         Value::String(text) => return Regex::new(&format!("^{}$", regex::escape(text))).ok(),
@@ -250,14 +310,22 @@ pub fn find_in_file(
     if settings.has("duplicates") {
         for symbols in &node.module.duplicates {
             let names: Vec<&str> = symbols.iter().map(|(name, _)| name.as_str()).collect();
+            let symbols: Vec<Symbol> = symbols
+                .iter()
+                .map(|(name, position)| Symbol {
+                    name: name.clone(),
+                    position: *position,
+                    import: None,
+                })
+                .collect();
             issues.push(Issue {
                 kind: "duplicates",
                 file: path.to_string(),
                 symbol: names.join("|"),
                 parent: None,
                 symbol_kind: "unknown",
-                position: symbols[0].1,
-                symbols: symbols.clone(),
+                position: symbols[0].position,
+                symbols,
             });
         }
     }

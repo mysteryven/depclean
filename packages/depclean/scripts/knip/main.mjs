@@ -14,9 +14,11 @@ const KINDS = [
   'enumMembers',
   'namespaceMembers',
   'duplicates',
+  'unresolved',
+  'cycles',
   ...DEPENDENCIES,
 ];
-const UNSUPPORTED = ['subpaths', 'optionalPeerDependencies', 'binaries', 'catalog', 'unresolved', 'cycles'];
+const UNSUPPORTED = ['subpaths', 'optionalPeerDependencies', 'binaries', 'catalog', 'catalogReferences'];
 
 const withUnsupported = (object, included, none) => {
   for (const type of UNSUPPORTED) {
@@ -37,9 +39,20 @@ const withUnsupported = (object, included, none) => {
 const HARMLESS = ['args', 'cwd', 'isShowProgress', 'noSuppressions'];
 
 const toList = (value) => [value].flat().map(String);
+// The dependencies come from another run. `files` keeps the list from being empty.
+const toInclude = (value) => {
+  const types = toList(value).flatMap((type) => type.split(','));
+  const supported = types.filter((type) => !DEPENDENCIES.includes(type) && !UNSUPPORTED.includes(type));
+  return ['--include', supported.join() || 'files'];
+};
 const OPTIONS = {
-  include: (value) => ['--include', toList(value).join()],
-  includedIssueTypes: (value) => ['--include', toList(value).join()],
+  include: toInclude,
+  includedIssueTypes: toInclude,
+  config: (value) => ['--config', value],
+  files: () => ['--files'],
+  exports: () => ['--exports'],
+  cycles: () => ['--cycles'],
+  dependencies: () => ['--include=files,unresolved'],
   exclude: (value) => ['--exclude', toList(value).join()],
   excludedIssueTypes: (value) => ['--exclude', toList(value).join()],
   tags: (value) => toList(value).map((tag) => `--tags=${tag}`),
@@ -68,6 +81,10 @@ export async function main(options) {
   const issues = Object.fromEntries(KINDS.map((type) => [type, {}]));
   const counters = { ...Object.fromEntries(KINDS.map((type) => [type, 0])), ...report.counters };
   for (const [type, files] of Object.entries(report.issues)) {
+    if (!included[type]) {
+      counters[type] = 0;
+      continue;
+    }
     for (const [file, found] of Object.entries(files)) {
       const entries = found.map((issue) => {
         const name = issue.parentSymbol ? `${issue.parentSymbol}.${issue.symbol}` : issue.symbol;

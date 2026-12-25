@@ -24,7 +24,10 @@ fn finds_unused_files() {
             "src/used.ts",
             "new URL('./worker.ts', import.meta.url);\nexport const a = 1, b = 2;",
         ),
-        ("src/worker.ts", ""),
+        (
+            "src/worker.ts",
+            "import './missing'; import './generated/b'; import './used'",
+        ),
         ("src/unused.ts", "import './unused-too'"),
         ("src/unused-too.ts", ""),
         ("src/ignored.ts", ""),
@@ -42,8 +45,13 @@ fn finds_unused_files() {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, content).unwrap();
     }
-    let args = ["--directory", &dir.to_string_lossy(), "--reporter=json"].map(String::from);
-    let result = depclean::knip::run(&args);
+    let run = |more: &[&str]| {
+        let dir = dir.to_string_lossy();
+        let args = [&["--directory", &*dir, "--reporter=json"], more].concat();
+        depclean::knip::run(&args.into_iter().map(String::from).collect::<Vec<_>>())
+    };
+    let result = run(&[]);
+    let cycles = run(&["--cycles"]);
     fs::remove_dir_all(&dir).unwrap();
     let (output, code) = result.unwrap();
     let report: Value = serde_json::from_str(&output).unwrap();
@@ -55,5 +63,11 @@ fn finds_unused_files() {
     let export = &report["issues"]["exports"]["src/used.ts"][0];
     assert_eq!(export["symbol"], "b");
     assert_eq!((&export["line"], &export["col"]), (&2.into(), &21.into()));
+    let missing = &report["issues"]["unresolved"]["src/worker.ts"];
+    assert_eq!(missing.as_array().unwrap().len(), 1);
+    assert_eq!(missing[0]["symbol"], "./missing");
     assert_eq!(code, 1);
+    // `new URL()` doesn't import, so there is no cycle.
+    let (output, code) = cycles.unwrap();
+    assert_eq!((output.contains("cycles"), code), (false, 0));
 }

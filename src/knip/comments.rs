@@ -3,69 +3,134 @@
 use std::{collections::BTreeSet, sync::LazyLock};
 
 use oxc_ast::Comment;
-use oxc_span::SourceType;
 use regex::Regex;
 
-use super::imports::{Import, Kind, Use};
+use super::imports::{Finder, Kind, Use};
 
 pub type Tags = BTreeSet<String>;
 
-pub fn find_imports(source: &str, comments: &[Comment], start: u32) -> Vec<Import> {
+/// Adds what comments refer to. `start` is where the code begins.
+pub fn find_imports(finder: &mut Finder, start: u32) {
     static IMPORT: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r#"\bimport\(\s*['"]([^'"]+)['"]\s*\)(?:\.(\w+))?"#).unwrap());
     static IMPORT_TAG: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r#"(?m)^[\s*]*@import(\s[^'"@]*['"][^'"]+['"])"#).unwrap());
+        LazyLock::new(|| Regex::new(r#"(?m)^[\s*]*(@import)(\s[^'"@]*['"][^'"]+['"])"#).unwrap());
+    static STARS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\n[ \t]*\*").unwrap());
     static JSX: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"@jsxImportSource\s+(\S+)").unwrap());
     static REFERENCE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"^/\s*<reference\s+(?:types|path)\s*=\s*['"](.+?)['"][^/]*/>"#).unwrap()
+        Regex::new(r#"^/\s*<reference\s+(types|path)\s*=\s*['"](.+?)['"][^/]*/>"#).unwrap()
     });
     static ENVIRONMENT: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"@(?:vitest|jest)-environment\s+(\.[\w./-]+)").unwrap());
+        LazyLock::new(|| Regex::new(r"@(vitest|jest)-environment\s+([@\w./-]+)").unwrap());
 
-    let mut found = Vec::new();
-    let mut add = |specifier: &str, kind: Kind, uses: Vec<Use>| {
-        found.push(Import {
-            specifier: specifier.to_string(),
-            kind,
-            uses,
-        });
-    };
-    for comment in comments {
+    let semantic = finder.semantic;
+    let source = semantic.source_text();
+    for comment in semantic.comments() {
         let span = comment.content_span();
         let text = &source[span.start as usize..span.end as usize];
+        // Knip counts from the start of the text, but adds the start of the comment.
+        let offset = |found: usize| comment.span.start + u32::try_from(found).unwrap_or_default();
+        let mut add = |specifier: &str,
+                       at: usize,
+                       kind: Kind,
+                       uses: Vec<Use>,
+                       is_code: bool,
+                       is_optional: bool| {
+            let index = finder.add(Some(specifier), offset(at), kind, uses);
+            finder.imports[index].is_type_only = !is_code;
+            finder.imports[index].is_optional = is_optional;
+        };
         if comment.is_block() {
             for found in IMPORT.captures_iter(text) {
-                let name = found.get(2).map(|name| Use::named(name.as_str()));
-                add(&found[1], Kind::Import, name.into_iter().collect());
+                let start = found.get(0).map_or(0, |found| found.start());
+                if is_in_type(&text[..start]) {
+                    let name = found.get(2).map(|name| Use::named(name.as_str()));
+                    add(
+                        &found[1],
+                        start,
+                        Kind::Import,
+                        name.into_iter().collect(),
+                        false,
+                        false,
+                    );
+                }
             }
             for found in IMPORT_TAG.captures_iter(text) {
-                static STARS: LazyLock<Regex> =
-                    LazyLock::new(|| Regex::new(r"\n[ \t]*\*").unwrap());
-                let source = format!("import {}", STARS.replace_all(&found[1], "\n"));
-                for mut import in super::imports::find_in(&source, SourceType::ts()) {
+                let start = found.get(1).map_or(0, |found| found.start());
+                let source = format!("import {}", STARS.replace_all(&found[2], "\n"));
+                for mut import in super::imports::find_in(&source) {
                     for item in &mut import.uses {
                         if matches!(item, Use::Namespace(_)) {
                             *item = Use::opaque();
                         }
                     }
-                    add(&import.specifier, Kind::Import, import.uses);
+                    add(
+                        &import.specifier,
+                        start,
+                        Kind::Import,
+                        import.uses,
+                        false,
+                        false,
+                    );
                 }
             }
         }
-        for found in JSX.captures_iter(text) {
-            add(&found[1], Kind::Import, Vec::new());
+        if let Some(found) = JSX.captures(text) {
+            add(&found[1], 0, Kind::Import, Vec::new(), false, false);
         }
-        if comment.span.end <= start {
-            for found in ENVIRONMENT.captures_iter(text) {
-                add(&found[1], Kind::Entry, Vec::new());
-            }
-            if let Some(found) = REFERENCE.captures(text).filter(|_| comment.is_line()) {
-                add(&found[1], Kind::Import, Vec::new());
-            }
+        if comment.span.end > start {
+            continue;
+        }
+        for found in ENVIRONMENT.captures_iter(text) {
+            let start = found.get(0).map_or(0, |found| found.start());
+            let (name, kind) = match (&found[1], &found[2]) {
+                (_, "node") => continue,
+                (_, path) if path.starts_with(['.', '/']) => (path, Kind::Entry),
+                ("jest", "jsdom") => ("jest-environment-jsdom", Kind::Import),
+                ("vitest", "edge-runtime") => ("@edge-runtime/vm", Kind::Import),
+                (_, name) => (name, Kind::Import),
+            };
+            add(name, start, kind, Vec::new(), true, false);
+        }
+        if let Some(found) = REFERENCE.captures(text).filter(|_| comment.is_line()) {
+            add(
+                &found[2],
+                0,
+                Kind::Import,
+                Vec::new(),
+                false,
+                &found[1] == "path",
+            );
         }
     }
-    found
+}
+
+/// Whether the text ends in the braces of a tag with a type, such as `@param {`.
+fn is_in_type(text: &str) -> bool {
+    static TAG: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"@(?:type|typedef|callback|param|arg|argument|property|prop|returns?|yields?|throws?",
+            r"|exception|this|extends|augments|implements|enum|template|satisfies|const|constant",
+            r"|member|var|namespace|module)\b"
+        ))
+        .unwrap()
+    });
+    let mut depth = 0;
+    for (index, char) in text.char_indices().rev() {
+        match char {
+            '}' => depth += 1,
+            '{' if depth > 0 => depth -= 1,
+            '{' => {
+                let line = text[..index].rsplit('\n').next().unwrap_or_default();
+                if TAG.is_match(line) {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 /// The tags in the comments right before a position, such as `@public`.

@@ -1,8 +1,10 @@
-// Compares the unused dependencies, files or exports that depclean and Knip find.
+// Compares the unused dependencies, files, exports and others that depclean and Knip find.
 //
 //   npm run compare:knip [-- <dir>...]
 //   npm run compare:knip -- --files [<dir>...]
 //   npm run compare:knip -- --exports [<dir>...]
+//   npm run compare:knip -- --unresolved [<dir>...]
+//   npm run compare:knip -- --cycles [<dir>...]
 //
 // Without directories this runs on Knip's fixtures: those of its plugins for
 // dependencies, and the others for files and exports. `false` is what only depclean reports,
@@ -19,7 +21,7 @@ const [flags, names] = [true, false].map((isFlag) =>
   process.argv.slice(2).filter((arg) => arg.startsWith('--') === isFlag),
 );
 const EXPORTS = ['exports', 'types', 'nsExports', 'nsTypes', 'enumMembers', 'namespaceMembers', 'duplicates'];
-const kinds = flags.includes('--exports') ? EXPORTS : ['files'];
+const kinds = flags.includes('--exports') ? EXPORTS : flags.map((flag) => flag.slice(2));
 const isKnip = flags.length > 0;
 
 const run = (file, args, cwd) =>
@@ -66,11 +68,18 @@ async function knip(dir) {
 async function depclean(dir) {
   if (isKnip) {
     const result = await run(BINARY, ['--knip', '--reporter=json', `--include=${kinds}`], dir);
-    const found = Object.entries(result.report?.issues ?? {}).flatMap(([kind, files]) =>
-      Object.entries(files).flatMap(([file, issues]) =>
-        issues.map(({ symbol, line, col }) => (kind === 'files' ? file : `${kind}:${file}:${symbol}:${line}:${col}`)),
-      ),
-    );
+    const found = Object.entries(result.report?.issues ?? {})
+      .filter(([kind]) => kinds.includes(kind))
+      .flatMap(([kind, files]) =>
+        Object.entries(files).flatMap(([file, issues]) =>
+          issues.map((issue) => {
+            if (kind === 'files') return file;
+            const { symbols = [issue] } = issue;
+            const names = symbols.map(({ symbol }) => symbol);
+            return `${kind}:${file}:${names.join('|')}:${symbols[0].line}:${symbols[0].col}`;
+          }),
+        ),
+      );
     return { ...result, unused: found };
   }
   const result = await run(BINARY, [dir, '--json', '--skip-missing'], dir);
@@ -89,7 +98,11 @@ const given = names.map((dir) => resolve(dir));
 // A copy, because the configuration of some fixtures writes files.
 const copy = realpathSync(mkdtempSync(join(tmpdir(), 'depclean-knip-')));
 process.on('exit', () => rmSync(copy, { recursive: true, force: true }));
-if (!given.length) cpSync(join(repository, 'third_party/knip/packages/knip/fixtures'), copy, { recursive: true });
+if (!given.length)
+  cpSync(join(repository, 'third_party/knip/packages/knip/fixtures'), copy, {
+    recursive: true,
+    verbatimSymlinks: true,
+  });
 const fixtures = join(copy, isKnip ? '' : 'plugins');
 const dirs = given.length ? given : findProjects(fixtures);
 const totals = { projects: 0, equal: 0, false: 0, missed: 0, failed: 0 };
