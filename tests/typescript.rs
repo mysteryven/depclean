@@ -2,7 +2,7 @@ use std::{collections::BTreeSet, env, fs, process};
 
 use serde_json::Value;
 
-/// Runs `--knip` on the files, and returns the issues and how many files are in use.
+/// Returns the issues and how many files are in use.
 fn find(name: &str, files: &[(&str, &str)], more: &[&str]) -> (BTreeSet<String>, u64) {
     let dir = env::temp_dir().join(format!("depclean-{}-{name}", process::id()));
     for (file, content) in files {
@@ -11,9 +11,18 @@ fn find(name: &str, files: &[(&str, &str)], more: &[&str]) -> (BTreeSet<String>,
         fs::write(path, content).unwrap();
     }
     let directory = dir.to_string_lossy();
-    let args = [&["--directory", &*directory, "--reporter=json"], more].concat();
+    let args = [
+        &[
+            "--directory",
+            &*directory,
+            "--reporter=json",
+            "--include=all",
+        ],
+        more,
+    ]
+    .concat();
     let args: Vec<_> = args.into_iter().map(String::from).collect();
-    let report: Value = serde_json::from_str(&depclean::knip::run(&args).unwrap().0).unwrap();
+    let report: Value = serde_json::from_str(&depclean::run(&args).unwrap().0).unwrap();
     fs::remove_dir_all(&dir).unwrap();
     let mut found = BTreeSet::new();
     for (kind, files) in report["issues"].as_object().unwrap() {

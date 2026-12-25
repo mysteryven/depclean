@@ -9,11 +9,11 @@ use crate::value;
 use super::{
     commands::{self, Context, Input, Kind},
     config::{Config, Workspace},
-    gitignore,
-    glob::is_glob,
+    glob::{escape, is_glob, Globs},
+    ignores::Ignores,
     issues::Issue,
     lines::Position,
-    packages::{Ignored, Packages, Reference},
+    packages::{Packages, Reference},
     path::{dirname, is_in_node_modules, join, relative},
     resolve::{installed_name, is_package, package_of, Resolver},
     typescript,
@@ -57,6 +57,7 @@ pub fn read(
     files: &[String],
     resolver: &Resolver,
     packages: &mut Packages,
+    ignores: &Ignores,
 ) -> Found {
     let has_tests = |workspace: &Workspace| {
         let mut scripts = scripts_of(&workspace.manifest);
@@ -66,8 +67,6 @@ pub fn read(
     let root_has_tests = root_workspace.is_some_and(has_tests);
 
     let mut found = Found::default();
-    let ignored = ["ignoreDependencies", "ignoreBinaries", "ignoreUnresolved"]
-        .map(|key| Ignored::new(config, workspaces, key));
     // The configurations of TypeScript that the root has for others.
     let mut shared: HashMap<usize, Vec<String>> = HashMap::new();
     let with_typescript: Vec<bool> = workspaces
@@ -111,7 +110,7 @@ pub fn read(
             workspaces,
             resolver,
             packages,
-            ignored: &ignored,
+            ignores,
             is_production,
             patterns,
             development,
@@ -151,6 +150,87 @@ pub fn read(
     found
 }
 
+/// Reads the commands in code. They run in the directory of the file.
+pub struct CodeReader<'r> {
+    root: &'r str,
+    workspaces: &'r [Workspace],
+    files: &'r [String],
+    resolver: &'r Resolver,
+    config: &'r Config,
+    ignores: &'r Ignores<'r>,
+}
+
+impl<'r> CodeReader<'r> {
+    pub fn new(
+        root: &'r str,
+        config: &'r Config,
+        workspaces: &'r [Workspace],
+        files: &'r [String],
+        resolver: &'r Resolver,
+        ignores: &'r Ignores<'r>,
+    ) -> Self {
+        Self {
+            root,
+            workspaces,
+            files,
+            resolver,
+            config,
+            ignores,
+        }
+    }
+
+    pub fn read(&self, file: &str, scripts: &[&str], packages: &mut Packages, found: &mut Found) {
+        let Some(index) = packages.owner(file) else {
+            return;
+        };
+        let workspace = &self.workspaces[index];
+        let is_production = self.config.mode.is_production();
+        let dir = dirname(file);
+        let owner = |dir: &str| packages.owner(dir);
+        let manifests = |dir: &str| Some(&self.workspaces[owner(dir)?].manifest);
+        let mut context = Context::new(self.root, dir, file, &workspace.manifest, &manifests);
+        context.manifest_dir = Some(workspace.dir.clone());
+        let inputs = commands::find(scripts, &context);
+        let mut reader = Reader {
+            root: self.root,
+            file: file.to_string(),
+            workspace,
+            index,
+            workspaces: self.workspaces,
+            resolver: self.resolver,
+            packages,
+            ignores: self.ignores,
+            is_production,
+            patterns: Vec::new(),
+            development: Vec::new(),
+            found,
+            seen: HashSet::new(),
+            configs: Vec::new(),
+        };
+        for input in inputs {
+            let dir = input.dir.unwrap_or_else(|| dir.to_string());
+            if input.kind == Kind::Glob && is_glob(&input.name) {
+                let pattern = join(&escape(&dir), &input.name);
+                let globs = Globs::new(relative(&escape(self.root), &pattern));
+                let files = self.files.iter().filter(|file| globs.matches(file));
+                let files = files.map(|file| join(self.root, file));
+                reader.found.entries.extend(files);
+                continue;
+            }
+            let index = reader.packages.owner(&dir).unwrap_or(index);
+            let input = Input {
+                dir: Some(dir),
+                is_production: input.is_production || is_production,
+                ..input
+            };
+            match input.kind {
+                Kind::Glob => reader.file(&input, index),
+                _ => reader.handle(&input),
+            }
+        }
+    }
+}
+
 struct Reader<'r, 'w> {
     root: &'r str,
     /// The file that uses something, such as `package.json`.
@@ -160,7 +240,7 @@ struct Reader<'r, 'w> {
     workspaces: &'r [Workspace],
     resolver: &'r Resolver,
     packages: &'r mut Packages<'w>,
-    ignored: &'r [Ignored; 3],
+    ignores: &'r Ignores<'r>,
     is_production: bool,
     /// Patterns for entry files.
     patterns: Vec<String>,
@@ -256,18 +336,12 @@ impl Reader<'_, '_> {
     }
 
     fn report(&mut self, kind: &'static str, workspace: usize, name: &str) {
-        let [dependencies, binaries, unresolved] = self.ignored;
-        let is_ignored = match kind {
-            "binaries" => binaries.has(workspace, name),
-            "unlisted" => dependencies.has_package(workspace, name),
-            _ => unresolved.has(workspace, name) || dependencies.has(workspace, name),
-        };
+        let file = relative(self.root, &self.file).unwrap_or(&self.file);
+        let is_ignored = self.ignores.has(kind, file, workspace, name);
         if !is_ignored && self.seen.insert((kind, name.to_string())) {
             self.found.issues.push(Issue {
                 kind,
-                file: relative(self.root, &self.file)
-                    .unwrap_or(&self.file)
-                    .to_string(),
+                file: file.to_string(),
                 symbol: name.to_string(),
                 parent: None,
                 symbol_kind: "unknown",
@@ -360,7 +434,7 @@ impl Reader<'_, '_> {
         }
         match located {
             Some(path) if !is_in_node_modules(&path) => {
-                if !gitignore::is_ignored(&path) {
+                if !self.resolver.git.is_ignored(&path) {
                     self.add_entry(input, path);
                 }
             }
@@ -377,7 +451,7 @@ impl Reader<'_, '_> {
             }
             None => {
                 let is_quiet = matches!(input.kind, Kind::File | Kind::Config(_));
-                if !is_quiet && self.is_reportable(input) && !gitignore::is_ignored(&path) {
+                if !is_quiet && self.is_reportable(input) && !self.resolver.git.is_ignored(&path) {
                     self.report("unresolved", index, name);
                 }
             }

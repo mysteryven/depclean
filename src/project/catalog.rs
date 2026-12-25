@@ -99,7 +99,7 @@ pub fn find_issues(root: &str, workspaces: &[Workspace], scripts: Vec<Entry>) ->
                     let found = locate(&source, path);
                     let found =
                         found.or_else(|| locate(&source, &[&["workspaces"], path].concat()));
-                    // Here Knip counts from the quote.
+                    // Here the position is that of the quote.
                     found.map(|found| Position {
                         offset: found.offset - 1,
                         column: found.column - 1,

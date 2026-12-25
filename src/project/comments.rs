@@ -29,7 +29,7 @@ pub fn find_imports(finder: &mut Finder, start: u32) {
     for comment in semantic.comments() {
         let span = comment.content_span();
         let text = &source[span.start as usize..span.end as usize];
-        // Knip counts from the start of the text, but adds the start of the comment.
+        // This counts from the start of the text, but adds the start of the comment.
         let offset = |found: usize| comment.span.start + u32::try_from(found).unwrap_or_default();
         let mut add = |specifier: &str,
                        at: usize,

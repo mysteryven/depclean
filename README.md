@@ -1,8 +1,12 @@
 <h1 align="center">🧼 DepClean</h1>
 
-Finds unused and missing dependencies in JavaScript and TypeScript projects, fast. Written in Rust on top of [oxc].
+<p align="center">
+  <a href="https://www.npmjs.com/package/depclean"><img src="https://img.shields.io/npm/dm/depclean" alt="npm downloads"></a>
+</p>
 
-It is a drop-in replacement for [depcheck]: the options, the output and the exit codes are the same. It also knows how current tools name packages in their configuration, and is on its way to cover what [Knip] does.
+Finds unused and missing dependencies in JavaScript and TypeScript projects, and unused files and exports, fast. Written in Rust on top of [oxc].
+
+It does the work of [depcheck] and [Knip] in one tool: it follows the imports of a project, and knows where scripts and configuration files name packages. A package is only unused if neither shows a use.
 
 ## Installation
 
@@ -15,20 +19,16 @@ The `depclean` package on npm is an early prototype, and doesn't have what is de
 ## Usage
 
 ```sh
-depclean [DIRECTORY] [OPTIONS]
+depclean [--directory DIR] [--include files,exports,types] [--reporter json]
 ```
 
-`depclean --help` lists the options. They can also be set in `.depcheckrc` or under `depcheck` in `package.json`, as in depcheck.
+Without options, it reports dependencies of the project and its workspaces that nothing uses, packages that `package.json` doesn't list, and imports of files that don't exist. `--include` picks other checks, and `--include all` is for all of them: also files, exports, types, enum members and namespace members that nothing uses, duplicate exports, programs in scripts that no package provides, and unused entries of catalogs. `--production` leaves out tests and tools. `depclean --help` lists the options.
 
-It reads JavaScript, JSX, TypeScript, Vue, Svelte, CoffeeScript, Sass, GraphQL, `tsconfig.json` and Storybook files.
+It reads the configuration of Knip, such as `knip.json`, but not every tool that Knip has a plugin for is known yet, so it can report files and exports that are in use.
 
-### Unused files and exports
+It follows imports in JavaScript, TypeScript, Sass, Less, Stylus and Tailwind CSS. It also finds the packages that `tsconfig.json` uses, and those that the types a package publishes need. In languages for components, such as Vue and Svelte, it only looks for the packages they name.
 
-```sh
-depclean --knip [--directory DIR] [--include files,exports,types] [--reporter json]
-```
-
-This finds dependencies, files, exports, types, enum members and namespace members that nothing uses, duplicate exports, imports of missing files, programs in `package.json` scripts that no package provides, unused entries of catalogs and of `imports` in `package.json`, and with `--cycles` files that import each other. It has the rules and the configuration of [Knip]. `--production` leaves out tests and tools, and with `--strict` workspaces also have to list what they use themselves. It is new: what Knip gets from its plugins and compilers isn't known yet, so it can report files, exports and dependencies that are in use. For unused dependencies, `depclean` without `--knip` knows more tools.
+The options of depcheck, such as `--json` and `--ignores`, still work and give its report. So does a project with a configuration for depcheck, such as `.depcheckrc`, if there are no options.
 
 ## Compatibility
 
@@ -36,21 +36,14 @@ This finds dependencies, files, exports, types, enum members and namespace membe
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 378 | 895 | 225 | 578 | 29.6% |
+| [Knip](https://knip.dev) 6.58.0 | 471 | 731 | 296 | 578 | 39.1% |
 <!-- /compat -->
 
-[COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. The goal for Knip is what it does with its default configuration, or with `--production`; cases for its other options, such as `--fix`, are out of scope. Most of the ones that fail need Knip's plugins.
+[COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. The goal for Knip is what it does with its default configuration, or with `--production`; cases for its other options, such as `--fix`, and for languages such as Vue and Svelte are out of scope. Most of the ones that fail need Knip's plugins.
 
-For single checks, depclean and Knip give the same result in this many of Knip's 428 other fixtures: 421 for unused exports, 422 for unresolved imports, 426 for circular dependencies, 428 for catalogs, 425 for subpaths, 425 for unlisted packages, 425 for unlisted binaries, 375 for unused dependencies and 376 for unused files. The last two need plugins, which `--knip` doesn't have yet.
+For single checks, depclean and Knip give the same result in this many of Knip's 428 fixtures without plugins: 399 for unused dependencies, 387 for unused files, 424 for unresolved imports and 425 for unlisted packages. For unused dependencies, that is 459 of its 602 plugin fixtures.
 
-For unused dependencies, `depclean` without `--knip` and Knip give the same result in 447 of Knip's 602 plugin fixtures. It reports 191 dependencies as unused that Knip doesn't, and Knip reports 70 that depclean doesn't.
-
-## Differences from depcheck
-
-- It doesn't run configuration files such as `.eslintrc.js`, but works out their value from the code. It may miss packages in a configuration that is computed.
-- It also counts a declared package as used if a configuration file, script, CI workflow or style names it, whatever the tool, or if a workspace of the project uses it. `--specials` turns this off.
-- Custom parsers and detectors written in JavaScript aren't supported.
-- It accepts valid TypeScript that depcheck reports as invalid, such as `<a>b` in a `.ts` file. If a file can't be parsed, such as one with Flow syntax that oxc doesn't support, dependencies it seems to import still count as used, but missing ones aren't reported.
+depclean is more careful with unused dependencies on purpose: a package also counts as used if a configuration file, a style or a string in the code names it.
 
 ## Development
 
@@ -68,7 +61,7 @@ just verify      # everything
 ## Credits
 
 - [depcheck], which this started as a port of. Its test suite is in `packages/depclean`.
-- [Knip], whose test cases and fixtures this is checked against
+- [Knip], which following the imports is a port of, and whose test cases this is checked against
 - [oxc], which parses the code
 
 ## LICENSE

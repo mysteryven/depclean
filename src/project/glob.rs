@@ -1,5 +1,5 @@
-//! Glob patterns as Knip has them, which come from picomatch: braces, `**`,
-//! character classes and extended globs such as `!(a|b)`.
+//! Glob patterns like those of picomatch: braces, `**`, character classes and
+//! extended globs such as `!(a|b)`.
 
 /// Patterns where the ones starting with `!` exclude.
 pub struct Globs {
@@ -83,6 +83,11 @@ impl Glob {
             base: find_base(&alternatives),
             alternatives,
         }
+    }
+
+    /// The directory that everything it matches is in.
+    pub fn base(&self) -> &str {
+        &self.base
     }
 
     pub fn matches(&self, path: &str) -> bool {

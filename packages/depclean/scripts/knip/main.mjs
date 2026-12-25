@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { run } from './binary.mjs';
-import { checkOption } from './scope.mjs';
+import { run, withDefaults } from './binary.mjs';
+import { checkFiles, checkOption } from './scope.mjs';
 
 const KINDS = [
   'files',
@@ -83,14 +83,26 @@ async function withConfig({ createdFrom, parsedConfig }, run) {
   }
 }
 
+// JSON has no patterns and no undefined, and the binary has no absolute paths.
+function toHint(hint, cwd) {
+  const { identifier, filePath } = hint;
+  return {
+    ...hint,
+    ...(identifier.$regex !== undefined && { identifier: new RegExp(identifier.$regex) }),
+    ...(filePath && { filePath: path.join(cwd, filePath) }),
+    ...(hint.workspaceName === null && { workspaceName: undefined }),
+  };
+}
+
 export async function main(options) {
   const { cwd, includedIssueTypes: included } = options;
+  checkFiles(cwd);
   const read = (args) => {
     const { stdout, stderr } = run(args);
     if (!stdout) throw new Error(stderr);
     return JSON.parse(stdout);
   };
-  const args = ['--knip', '--directory', cwd, '--reporter', 'json', ...toArgs(options)];
+  const args = ['--directory', cwd, '--reporter', 'json', ...withDefaults(toArgs(options))];
   const report = await withConfig(options, (config) => read([...args, ...config]));
   const issues = Object.fromEntries(KINDS.map((type) => [type, {}]));
   const counters = { ...Object.fromEntries(KINDS.map((type) => [type, 0])), ...report.counters };
@@ -108,5 +120,7 @@ export async function main(options) {
     }
   }
   const includedWorkspaceDirs = report.workspaces.map((dir) => path.join(cwd, dir));
-  return { issues, counters, includedWorkspaceDirs };
+  const configurationHints = report.configurationHints.map((hint) => toHint(hint, cwd));
+  const tagHints = new Set(report.tagHints.map((hint) => toHint(hint, cwd)));
+  return { issues, counters, configurationHints, tagHints, includedWorkspaceDirs };
 }

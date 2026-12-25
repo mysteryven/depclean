@@ -1,0 +1,75 @@
+//! Whether Git ignores a file, also one that doesn't exist.
+
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::{Arc, RwLock},
+};
+
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
+
+/// Reads the rules of each directory once.
+#[derive(Default)]
+pub struct GitIgnore {
+    dirs: RwLock<HashMap<PathBuf, Arc<Rules>>>,
+}
+
+struct Rules {
+    /// The ones that count most come first.
+    files: Vec<Gitignore>,
+    is_root: bool,
+}
+
+impl GitIgnore {
+    pub fn is_ignored(&self, path: &str) -> bool {
+        if path
+            .split('/')
+            .any(|part| part == ".git" || part == "node_modules")
+        {
+            return true;
+        }
+        let path = Path::new(path);
+        for dir in path.ancestors().skip(1) {
+            let rules = self.rules(dir);
+            for file in &rules.files {
+                let found = file.matched_path_or_any_parents(path, false);
+                if !found.is_none() {
+                    return found.is_ignore();
+                }
+            }
+            if rules.is_root {
+                break;
+            }
+        }
+        false
+    }
+
+    fn rules(&self, dir: &Path) -> Arc<Rules> {
+        if let Some(rules) = self.dirs.read().unwrap().get(dir) {
+            return rules.clone();
+        }
+        let rules = Arc::new(Rules::read(dir));
+        let mut dirs = self.dirs.write().unwrap();
+        dirs.insert(dir.to_path_buf(), rules.clone());
+        rules
+    }
+}
+
+impl Rules {
+    fn read(dir: &Path) -> Self {
+        let is_root = dir.join(".git").exists();
+        let names = [".gitignore", ".git/info/exclude"];
+        let names = names.iter().take(1 + usize::from(is_root));
+        let files = names.map(|name| dir.join(name));
+        let files = files.filter(|file| file.is_file()).map(|file| {
+            // The patterns in `info/exclude` are relative to the repository.
+            let mut builder = GitignoreBuilder::new(dir);
+            builder.add(file);
+            builder.build().unwrap_or_else(|_| Gitignore::empty())
+        });
+        Self {
+            files: files.collect(),
+            is_root,
+        }
+    }
+}

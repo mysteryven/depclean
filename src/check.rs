@@ -1,6 +1,7 @@
 //! Walks a project and compares what it uses with what it declares.
 
 use std::{
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
 };
@@ -8,6 +9,7 @@ use std::{
 use globset::{GlobBuilder, GlobMatcher};
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
+use regex::bytes::Regex;
 use serde_json::{Map, Value};
 
 use crate::{
@@ -54,10 +56,8 @@ impl Report {
 pub fn check(root: &Path, options: &Options) -> Result<Report, String> {
     let manifest = read_json(&root.join("package.json"))?;
     let packages = Packages::default();
-    let ignores = Patterns::new(&options.ignores)?;
-    let is_checked = |name: &String| {
-        !(ignores.matches(name) || options.ignore_bin_package && packages.has_bin(name, root))
-    };
+    let ignored = Ignored::new(options)?;
+    let is_checked = |name: &String| !ignored.has(name, &packages, root);
     let declared = |property| -> Vec<String> {
         let names = keys(&manifest, property).into_iter();
         names.filter(is_checked).collect()
@@ -79,34 +79,7 @@ pub fn check(root: &Path, options: &Options) -> Result<Report, String> {
         &mut report.invalid_dirs,
     );
 
-    let checker = Checker {
-        deps: &all_deps,
-        parsers: ParserMap::new(options)?,
-        specials: match &options.specials {
-            Some(names) => names
-                .iter()
-                .filter_map(|name| special::by_name(name))
-                .collect(),
-            None => special::SPECIALS
-                .iter()
-                .map(|(_, special)| *special)
-                .collect(),
-        },
-        detectors: match &options.detectors {
-            Some(names) => Detectors::from_names(names),
-            None => Detectors {
-                literals: options.specials.is_none(),
-                ..Detectors::defaults()
-            },
-        },
-        // A list of detectors asks for these and no others, as in depcheck.
-        index: options
-            .specials
-            .is_none()
-            .then(|| mentions::Index::new(&all_deps, &packages, root)),
-        imports: manifest.get("imports").cloned().unwrap_or_default(),
-        packages: &packages,
-    };
+    let checker = Checker::new(root, &manifest, &all_deps, &packages, options)?;
     let results: Vec<_> = files
         .par_iter()
         .map(|file| checker.check_file(file, root))
@@ -158,7 +131,34 @@ fn add_use(using: &mut Uses, name: String, file: &Path) {
     }
 }
 
-struct Checker<'a> {
+/// Which packages the options leave out.
+pub struct Ignored {
+    names: Patterns,
+    has_binaries: bool,
+}
+
+impl Ignored {
+    pub fn new(options: &Options) -> Result<Self, String> {
+        Ok(Self {
+            names: Patterns::new(&options.ignores)?,
+            has_binaries: options.ignore_bin_package,
+        })
+    }
+
+    pub fn has(&self, name: &str, packages: &Packages, dir: &Path) -> bool {
+        self.names.matches(name) || self.has_binaries && packages.has_bin(name, dir)
+    }
+}
+
+/// Which code still has to be read.
+pub struct Reads<'a> {
+    /// Code without this text can't have any of the packages.
+    pub text: Regex,
+    /// The imports of these files are known already.
+    pub done: &'a HashSet<&'a str>,
+}
+
+pub struct Checker<'a> {
     deps: &'a [String],
     parsers: ParserMap,
     specials: Vec<Special>,
@@ -167,9 +167,48 @@ struct Checker<'a> {
     detectors: Detectors,
     imports: Value,
     packages: &'a Packages,
+    /// Which code to look for imports in.
+    pub reads: Option<&'a Reads<'a>>,
 }
 
-impl Checker<'_> {
+impl<'a> Checker<'a> {
+    /// `deps` are the declared packages to look for.
+    pub fn new(
+        root: &Path,
+        manifest: &Value,
+        deps: &'a [String],
+        packages: &'a Packages,
+        options: &Options,
+    ) -> Result<Self, String> {
+        // A list of detectors asks for these and no others, as in depcheck.
+        let is_complete = options.specials.is_none();
+        Ok(Self {
+            deps,
+            parsers: ParserMap::new(options)?,
+            specials: match &options.specials {
+                Some(names) => names
+                    .iter()
+                    .filter_map(|name| special::by_name(name))
+                    .collect(),
+                None => special::SPECIALS
+                    .iter()
+                    .map(|(_, special)| *special)
+                    .collect(),
+            },
+            detectors: match &options.detectors {
+                Some(names) => Detectors::from_names(names),
+                None => Detectors {
+                    literals: is_complete,
+                    ..Detectors::defaults()
+                },
+            },
+            index: is_complete.then(|| mentions::Index::new(deps, packages, root)),
+            imports: manifest.get("imports").cloned().unwrap_or_default(),
+            packages,
+            reads: None,
+        })
+    }
+
     /// Workspaces can use what the root declares. Whatever they declare
     /// themselves is up to them, and so is what they are missing.
     fn add_workspaces(&self, mut nested: Vec<PathBuf>, ignorer: &Gitignore, using: &mut Uses) {
@@ -195,7 +234,7 @@ impl Checker<'_> {
 
     /// Returns the packages the file uses, and an error if it is invalid.
     /// `root` is the directory of the package the file is in.
-    fn check_file(&self, path: &Path, root: &Path) -> (Vec<String>, Option<String>) {
+    pub fn check_file(&self, path: &Path, root: &Path) -> (Vec<String>, Option<String>) {
         let context = Context {
             deps: self.deps,
             detectors: &self.detectors,
@@ -204,6 +243,10 @@ impl Checker<'_> {
         let mut found = Vec::new();
         let mut error = None;
         for parser in self.parsers.get(path) {
+            if let Some(names) = self.check_known(path, parser) {
+                found.extend(names);
+                continue;
+            }
             let parsed = parse_file(path, parser, &context);
             found.extend(parsed.found);
             error = parsed.error.or(error);
@@ -242,6 +285,17 @@ impl Checker<'_> {
             }
         }
         (using, error)
+    }
+
+    /// What is left to find in code, if there is no need to parse all of it.
+    fn check_known(&self, path: &Path, parser: Parser) -> Option<Vec<String>> {
+        let reads = self.reads.filter(|_| parser.is_code())?;
+        let source = fs::read(path).unwrap_or_default();
+        if !reads.text.is_match(&source) {
+            return Some(Vec::new());
+        }
+        let is_done = path.to_str().is_some_and(|path| reads.done.contains(path));
+        is_done.then(|| mentions::find_in_code(&String::from_utf8_lossy(&source), self.deps))
     }
 
     fn check_special(&self, path: &Path, root: &Path) -> Result<Vec<String>, String> {
@@ -354,7 +408,7 @@ const DEFAULT_IGNORES: &[&str] = &[
     "*.mp4",
 ];
 
-fn build_ignorer(root: &Path, options: &Options) -> Result<Gitignore, String> {
+pub fn build_ignorer(root: &Path, options: &Options) -> Result<Gitignore, String> {
     let mut builder = GitignoreBuilder::new(root);
     let fail = |error: ignore::Error| format!("Invalid ignore pattern: {error}");
     builder.case_insensitive(true).map_err(fail)?;

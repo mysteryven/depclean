@@ -1,10 +1,11 @@
-//! Knip's configuration, and the workspaces it applies to.
+//! The configuration, and the workspaces it applies to.
 
 use std::{collections::BTreeMap, fs, path::Path, sync::LazyLock};
 
 use serde_json::{Map, Value};
 
 use super::{
+    compilers::Compilers,
     glob::{escape, is_glob, Glob, Globs},
     path::{dirname, join, to_text},
 };
@@ -51,14 +52,30 @@ pub struct Config {
     pub file: Option<String>,
 }
 
+/// A pattern for files to leave out.
+pub struct IgnoredFiles {
+    /// Relative to the root.
+    pub pattern: String,
+    /// As it is in the configuration.
+    pub given: String,
+    /// The workspace that has it, unless it's at the top of the configuration.
+    pub workspace: Option<String>,
+    pub config_key: Option<String>,
+}
+
 pub struct Workspace {
     /// Relative to the root, which is `.`.
     pub name: String,
+    /// The key of its configuration, unless that is its name.
+    pub config_key: Option<String>,
     pub dir: String,
     pub manifest: Value,
     pub entry: Vec<String>,
+    /// Whether the configuration says what the entries are.
+    pub has_own_entries: bool,
     pub project: Vec<String>,
     pub paths: Map<String, Value>,
+    pub compilers: Compilers,
     /// The configuration, with the one of the root for what it doesn't have.
     settings: Map<String, Value>,
     /// Whether to report files that only `exports` names.
@@ -119,26 +136,44 @@ impl Config {
         list(self.raw.get(key)).unwrap_or_default()
     }
 
-    /// The patterns for files to leave out, relative to the root.
-    pub fn ignored(&self, workspaces: &[Workspace], key: &str) -> Vec<String> {
-        let mut patterns = self.list(key);
-        for Workspace { name, .. } in workspaces {
-            let ignored = list(self.for_workspace(name).get(key)).unwrap_or_default();
-            patterns.extend(ignored.iter().map(|pattern| in_dir(name, pattern)));
-        }
-        patterns
+    /// The patterns for files to leave out, those at the top first.
+    pub fn ignored<'w>(
+        &self,
+        workspaces: impl IntoIterator<Item = &'w Workspace>,
+        key: &str,
+    ) -> Vec<IgnoredFiles> {
+        let top = self.list(key).into_iter().map(|given| IgnoredFiles {
+            pattern: given.clone(),
+            given,
+            workspace: None,
+            config_key: None,
+        });
+        let own = workspaces.into_iter().flat_map(|workspace| {
+            let ignored = list(self.for_workspace(&workspace.name).get(key));
+            let ignored = ignored.unwrap_or_default().into_iter();
+            ignored.map(|given| IgnoredFiles {
+                pattern: in_dir(&workspace.name, &given),
+                given,
+                workspace: Some(workspace.name.clone()),
+                config_key: workspace.config_key.clone(),
+            })
+        });
+        top.chain(own).collect()
     }
 
-    /// What a workspace and the root say to ignore, such as `ignoreUnresolved`.
-    pub fn ignored_names(&self, workspace: &str, key: &str) -> Vec<&Value> {
-        let configs = [
-            self.for_workspace(workspace),
-            &self.raw,
-            self.for_workspace("."),
-        ];
-        let lists = configs.into_iter().map(|config| config.get(key));
-        let lists = lists.flatten().filter_map(Value::as_array);
-        lists.flatten().collect()
+    /// What a workspace says to ignore, such as `ignoreUnresolved`, with the key of
+    /// its configuration. For the root that includes what is at the top.
+    pub fn ignored_names(&self, workspace: &str, key: &str) -> Vec<(&Value, Option<&str>)> {
+        let own = self.for_workspace(workspace).get(key);
+        let own = own.map(|items| (items, self.config_key(workspace)));
+        let has_top = workspace == "." && self.raw.contains_key("workspaces");
+        let top = self.raw.get(key).filter(|_| has_top);
+        let lists = own.into_iter().chain(top.map(|items| (items, None)));
+        let names = lists.flat_map(|(items, config_key)| {
+            let items = items.as_array().into_iter().flatten();
+            items.map(move |item| (item, config_key))
+        });
+        names.filter(|(name, _)| *name != "").collect()
     }
 
     /// The types of issues to leave out for a pattern, relative to the root.
@@ -166,7 +201,7 @@ impl Config {
             .collect()
     }
 
-    fn workspace_keys(&self) -> impl Iterator<Item = &String> {
+    pub fn workspace_keys(&self) -> impl Iterator<Item = &String> {
         let workspaces = self.raw.get("workspaces").and_then(Value::as_object);
         workspaces.into_iter().flatten().map(|(key, _)| key)
     }
@@ -177,26 +212,37 @@ impl Config {
         let Some(workspaces) = workspaces else {
             return if name == "." { &self.raw } else { &NONE };
         };
-        let mut keys: Vec<&String> = workspaces.keys().rev().collect();
-        // The deepest one applies, and the last one of those.
-        keys.sort_by_key(|key| std::cmp::Reverse(key.split('/').count()));
-        let key = keys.into_iter().find(|key| match key.as_str() {
-            "." => name == ".",
-            key => Glob::new(key).matches(name),
-        });
-        match key {
-            Some(key) => workspaces[key].as_object().unwrap_or(&NONE),
-            None => &NONE,
-        }
+        let key = self.key_for(name);
+        let config = key.and_then(|key| workspaces[key].as_object());
+        config.unwrap_or(&NONE)
     }
 
+    fn key_for(&self, workspace: &str) -> Option<&String> {
+        let mut keys: Vec<&String> = self.workspace_keys().collect();
+        keys.reverse();
+        // The deepest one applies, and the last one of those.
+        keys.sort_by_key(|key| std::cmp::Reverse(key.split('/').count()));
+        keys.into_iter().find(|key| match key.as_str() {
+            "." => workspace == ".",
+            key => Glob::new(key).matches(workspace),
+        })
+    }
+
+    /// The key of the configuration of a workspace, unless that is its name. The root
+    /// can also be configured without a key.
+    fn config_key(&self, workspace: &str) -> Option<&str> {
+        let key = self.key_for(workspace)?;
+        (workspace == "." || key != workspace).then_some(key)
+    }
+
+    /// Also returns the names of all packages, with those to ignore.
     /// `reports_subpaths` is for workspaces that don't say so themselves.
     pub fn workspaces(
         &self,
         root: &str,
         manifest: Value,
         reports_subpaths: bool,
-    ) -> Vec<Workspace> {
+    ) -> (Vec<Workspace>, Vec<String>) {
         let listed = listed_workspaces(root, &manifest);
         let (excluded, mut patterns): (Vec<_>, Vec<_>) = listed
             .into_iter()
@@ -217,8 +263,11 @@ impl Config {
         for pattern in &patterns {
             find_packages(root, pattern, &mut found);
         }
-        let is_ignored = Globs::new(&ignored);
         found.insert(".".to_string(), manifest);
+        let is_excluded = Globs::new(excluded.iter().map(|name| &name[1..]));
+        let packages = found.keys().filter(|name| !is_excluded.matches(name));
+        let packages = packages.cloned().collect();
+        let is_ignored = Globs::new(&ignored);
         found.retain(|name, _| name == "." || !is_ignored.matches(name));
 
         let names: Vec<String> = found.keys().cloned().collect();
@@ -235,12 +284,16 @@ impl Config {
             let below = names.iter().filter(|other| is_below(other));
             negated.extend(below.map(|name| format!("!{}", escape(name))));
 
-            let extensions: Vec<&str> = EXTENSIONS.iter().map(|name| &name[1..]).collect();
+            let settings = self.raw.clone().into_iter().chain(config.clone()).collect();
+            let compilers = Compilers::new(&manifest, self.raw.get("compilers"), &settings);
+            let extensions: Vec<&str> = compilers.extensions().map(|name| &name[1..]).collect();
             let extensions = extensions.join(",");
             let entry = list(config.get("entry"));
             Workspace {
+                config_key: self.config_key(&name).map(String::from),
                 dir: join(root, &name),
                 manifest,
+                has_own_entries: entry.as_ref().is_some_and(|entry| !entry.is_empty()),
                 entry: entry.unwrap_or_else(|| {
                     ["", "src/"]
                         .map(|dir| format!("{dir}{{index,cli,main}}.{{{extensions}}}!"))
@@ -248,7 +301,8 @@ impl Config {
                 }),
                 project: list(config.get("project"))
                     .unwrap_or_else(|| vec![format!("**/*.{{{extensions}}}!")]),
-                settings: self.raw.clone().into_iter().chain(config.clone()).collect(),
+                settings,
+                compilers,
                 reports_subpaths: {
                     let key = "includeSubpathExports";
                     let value = config.get(key).or(self.raw.get(key));
@@ -263,7 +317,7 @@ impl Config {
                 name,
             }
         });
-        workspaces.collect()
+        (workspaces.collect(), packages)
     }
 }
 
