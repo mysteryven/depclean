@@ -258,3 +258,27 @@ pub fn mcp(config: &Value, file: &ConfigFile) -> Vec<Input> {
 pub fn uses_mcp(project: &Project) -> bool {
     MCP_CONFIG.iter().any(|path| project.has(path))
 }
+
+/// What a plugin of OpenClaw has in `package.json` or `openclaw.plugin.json`.
+pub fn openclaw(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    let mut paths = Vec::new();
+    for key in [
+        "/extensions",
+        "/runtimeExtensions",
+        "/setupEntry",
+        "/runtimeSetupEntry",
+        "/providerCatalogEntry",
+        "/channel/configuredState/specifier",
+        "/channel/persistedAuthState/specifier",
+    ] {
+        paths.extend(strings(config.pointer(key)));
+    }
+    let mut inputs: Vec<Input> = paths.into_iter().map(self::file).collect();
+    let hooks = strings(config.get("hooks")).into_iter();
+    inputs.extend(hooks.map(|dir| Input::entry(join(dir, "{handler,index}.{ts,js}"))));
+    let assets = items(config.pointer("/build/staticAssets")).iter();
+    inputs.extend(assets.filter_map(|asset| Some(Input::entry(text(asset, "source")?))));
+    let scripts = ["build", "copy"].map(|key| config.get("assetScripts")?.get(key)?.as_str());
+    inputs.extend(file.commands(scripts.into_iter().flatten()));
+    inputs.into_iter().map(Input::production).collect()
+}

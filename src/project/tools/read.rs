@@ -3,7 +3,7 @@
 use super::{
     angular, apps, babel, bun, bundlers, ci, codegen, commits, css, deploy, ember, eslint,
     git_hooks, jest, lint_staged, linters, markdown, node, package_managers, prettier, programs,
-    tasks, testing, typescript, vite, web, ConfigFile, Input, Project,
+    tasks, testing, typescript, varlock, vite, web, ConfigFile, Input, Project,
 };
 
 /// Finds what a configuration file uses, or `None` if nothing in it matters.
@@ -81,6 +81,7 @@ pub fn read(tool: &str, file: &ConfigFile) -> Option<Vec<Input>> {
         "nx" => file.read_value(tasks::nx),
         "nyc" => file.read_value(testing::nyc),
         "oclif" => file.read_value(programs::oclif),
+        "openclaw" => file.read_value(programs::openclaw),
         "orval" => file.read_code(codegen::orval),
         "osls" | "serverless-framework" => file.read_value(deploy::resolve_serverless),
         "oxlint" => file.read_value(linters::find_in_oxlint),
@@ -96,6 +97,7 @@ pub fn read(tool: &str, file: &ConfigFile) -> Option<Vec<Input>> {
         "prettier" => file.read_value(prettier::resolve),
         "prisma" => file.read_value(codegen::prisma),
         "quasar" => file.read_value(web::quasar),
+        "railway" => file.read_code(deploy::railway),
         "react-cosmos" => file.read_value(testing::react_cosmos),
         "react-native" => file.read_value(apps::react_native),
         "react-router" => file.read_code(web::react_router),
@@ -112,6 +114,7 @@ pub fn read(tool: &str, file: &ConfigFile) -> Option<Vec<Input>> {
         "sanity" => file.read_value(codegen::sanity),
         "semantic-release" => file.read_value(commits::resolve_semantic_release),
         "simple-git-hooks" => file.read_value(git_hooks::simple_git_hooks),
+        "solidjs-vite-plugin" => file.read_code(vite::solid),
         "sst" => file.read_code(deploy::sst),
         "starlight" => file.read_code(web::starlight),
         "stencil" => file.read_code(programs::stencil),
@@ -137,6 +140,8 @@ pub fn read(tool: &str, file: &ConfigFile) -> Option<Vec<Input>> {
         "typescript" => file.read_value(typescript::resolve),
         "typescript-content-mapper" => file.read_value(typescript::content_mapper),
         "unbuild" => file.read_value(bundlers::unbuild),
+        "varlock" if !file.is_manifest() => varlock::env_file(&file.source(), file),
+        "varlock" => file.read_value(varlock::varlock),
         "vercel" => file.read_code_or_value(deploy::vercel_code, deploy::resolve_vercel),
         "vite" => file.read_code_or_value(vite::vite_code, vite::vite),
         "vite-plugin-pwa" => file.read_value(vite::pwa_in_nuxt),
@@ -202,6 +207,7 @@ pub fn is_used(tool: &str, project: &Project) -> bool {
         "mise" => tasks::uses_mise(project),
         "netlify" => deploy::uses_netlify(project),
         "node" => node::is_used(project),
+        "openclaw" => project.manifest.get("openclaw").is_some(),
         "pnpm" => package_managers::uses_pnpm(project),
         "taskfile" => tasks::uses_taskfile(project),
         "travis" => ci::uses_travis(project),

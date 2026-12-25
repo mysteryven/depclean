@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 1016 | 145 | 290 | 625 | 87.5% |
+| [Knip](https://knip.dev) 6.58.0 | 1030 | 131 | 290 | 625 | 88.7% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs something about a tool that depclean doesn't know yet.
@@ -958,7 +958,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | namespaces | 15 | 0 | 0 | 0 | 100.0% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
 | plugin-config | 19 | 8 | 4 | 44 | 70.3% |
-| plugins | 565 | 75 | 55 | 44 | 88.2% |
+| plugins | 579 | 61 | 55 | 44 | 90.4% |
 | re-exports | 28 | 0 | 0 | 18 | 100.0% |
 | resolution | 45 | 2 | 11 | 3 | 95.7% |
 | session | 0 | 0 | 2 | 68 | – |
@@ -4070,13 +4070,13 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the openapi-ts plugin
 
 </details>
-<details><summary>❌ test/plugins/openclaw.test.ts: 0 of 3</summary>
+<details><summary>✅ test/plugins/openclaw.test.ts: 3 of 3</summary>
 
-- ❌ Discover literal entries from the native plugin manifest
+- ✅ Discover literal entries from the native plugin manifest
 - ➖ Do not enable from the private OpenClaw SDK dependency
 - ➖ Enable from OpenClaw package metadata
-- ❌ Enable from the native manifest
-- ❌ Treat public OpenClaw package entries as production entries
+- ✅ Enable from the native manifest
+- ✅ Treat public OpenClaw package entries as production entries
 
 </details>
 <details><summary>✅ test/plugins/orval.test.ts: 1 of 1</summary>
@@ -4200,9 +4200,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Mark importMap components as used with the Payload CMS plugin
 
 </details>
-<details><summary>❌ test/plugins/pino.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/pino.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the pino plugin
+- ✅ Find dependencies with the pino plugin
 
 </details>
 <details><summary>✅ test/plugins/playwright-ct.test.ts: 1 of 1</summary>
@@ -4231,9 +4231,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the Playwright plugin
 
 </details>
-<details><summary>❌ test/plugins/playwright5.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/playwright5.test.ts: 1 of 1</summary>
 
-- ❌ Find webServer commands in their cwd with the Playwright plugin
+- ✅ Find webServer commands in their cwd with the Playwright plugin
 
 </details>
 <details><summary>✅ test/plugins/playwright6.test.ts: 1 of 1</summary>
@@ -4401,11 +4401,11 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Load a JSX route module transitively imported by the react-router config
 
 </details>
-<details><summary>❌ test/plugins/react-router.test.ts: 4 of 5</summary>
+<details><summary>✅ test/plugins/react-router.test.ts: 5 of 5</summary>
 
 - ✅ Find dependencies and literal route entries with the react-router plugin
 - ✅ Find dependencies with the react-router plugin \[with .jsx config and routes\]
-- ❌ Find dependencies with the react-router plugin \[with .mts and .mjs entries\]
+- ✅ Find dependencies with the react-router plugin \[with .mts and .mjs entries\]
 - ✅ Find dependencies with the react-router plugin \[with absolute paths\]
 - ✅ Find dependencies with the react-router plugin \[with custom server entry\]
 
@@ -4580,14 +4580,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Report unused exports behind rstest module promise mocks
 
 </details>
-<details><summary>❌ test/plugins/rstest-projects-root.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/rstest-projects-root.test.ts: 1 of 1</summary>
 
-- ❌ Resolve rstest project roots and aliases against the runner root
+- ✅ Resolve rstest project roots and aliases against the runner root
 
 </details>
-<details><summary>❌ test/plugins/rstest-projects.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/rstest-projects.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies and literal project configs in rstest projects
+- ✅ Find dependencies and literal project configs in rstest projects
 
 </details>
 <details><summary>✅ test/plugins/rstest-workspaces.test.ts: 1 of 1</summary>
@@ -4668,16 +4668,16 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the size-limit plugin
 
 </details>
-<details><summary>❌ test/plugins/solidjs-vite-plugin.test.ts: 4 of 7</summary>
+<details><summary>✅ test/plugins/solidjs-vite-plugin.test.ts: 7 of 7</summary>
 
 - 🚫 Find entries with the @solidjs/vite-plugin plugin (custom root in client mode)
 - ✅ Find entries with the @solidjs/vite-plugin plugin (no start in production)
 - ✅ Find entries with the @solidjs/vite-plugin plugin (no start)
-- ❌ Find entries with the @solidjs/vite-plugin plugin (production with entry override)
-- ❌ Find entries with the @solidjs/vite-plugin plugin (production)
+- ✅ Find entries with the @solidjs/vite-plugin plugin (production with entry override)
+- ✅ Find entries with the @solidjs/vite-plugin plugin (production)
 - ✅ Find entries with the @solidjs/vite-plugin plugin (setup with a literal path and generated entries in production)
 - ✅ Find entries with the @solidjs/vite-plugin plugin (setup with a literal path and generated entries)
-- ❌ Find entries with the @solidjs/vite-plugin plugin (start options in SSR mode)
+- ✅ Find entries with the @solidjs/vite-plugin plugin (start options in SSR mode)
 
 </details>
 <details><summary>✅ test/plugins/sst.test.ts: 1 of 1</summary>
@@ -5085,9 +5085,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 Mark file-based routes as entries with the unplugin-vue-router plugin
 
 </details>
-<details><summary>❌ test/plugins/varlock-load-path.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/varlock-load-path.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies from custom Varlock load paths
+- ✅ Find dependencies from custom Varlock load paths
 
 </details>
 <details><summary>➖ test/plugins/varlock-parser.test.ts: 0 of 0</summary>
@@ -5104,14 +5104,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Preserve dynamic directive options
 
 </details>
-<details><summary>❌ test/plugins/varlock-production.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/varlock-production.test.ts: 1 of 1</summary>
 
-- ❌ Find Varlock plugin dependencies in production mode
+- ✅ Find Varlock plugin dependencies in production mode
 
 </details>
-<details><summary>❌ test/plugins/varlock.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/varlock.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the varlock plugin
+- ✅ Find dependencies with the varlock plugin
 
 </details>
 <details><summary>✅ test/plugins/vercel-og.test.ts: 1 of 1</summary>

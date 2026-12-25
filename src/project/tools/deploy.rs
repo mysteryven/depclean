@@ -387,3 +387,26 @@ pub fn wrangler(config: &Value, file: &ConfigFile) -> Vec<Input> {
     inputs.push(main);
     inputs
 }
+
+/// See https://docs.railway.com/infrastructure-as-code.
+pub fn railway(program: &Program, file: &ConfigFile) -> Vec<Input> {
+    let mut inputs = Vec::new();
+    for service in ast::second_arguments(program, file, "service") {
+        let roots = ["/source/rootDirectory", "/root", "/rootDirectory"];
+        let root = roots
+            .iter()
+            .find_map(|path| service.pointer(path)?.as_str());
+        let dir = join(file.project.dir, root.unwrap_or("."));
+        let commands = [
+            "/build",
+            "/build/buildCommand",
+            "/start",
+            "/preDeploy",
+            "/deploy/preDeployCommand",
+        ];
+        let commands = commands.iter();
+        let commands = commands.flat_map(|path| strings(service.pointer(path)));
+        inputs.extend(file.optional_commands_in(&dir, commands));
+    }
+    inputs
+}

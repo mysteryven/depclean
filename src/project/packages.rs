@@ -32,6 +32,14 @@ struct Installed {
     has_types: bool,
 }
 
+/// The configuration of React Router says whether the program needs these.
+fn knows_companions(name: &str, dir: &str) -> bool {
+    let extensions = ["js", "jsx", "ts", "tsx", "mjs", "mts"];
+    let mut files = extensions.iter();
+    name == "@react-router/dev"
+        && files.any(|end| Path::new(&join(dir, &format!("react-router.config.{end}"))).is_file())
+}
+
 type Cache = Mutex<HashMap<PathBuf, Option<Arc<Installed>>>>;
 
 fn find_installed(name: &str, dir: &str, cache: &Cache) -> Option<Arc<Installed>> {
@@ -343,7 +351,11 @@ impl<'w> Packages<'w> {
                 let names = installed.peers.iter().chain(&installed.optional);
                 names.map(String::as_str)
             });
-            for name in implied.chain(companions_of(&name).iter().copied()) {
+            let companions = match knows_companions(&name, dir) {
+                true => &[],
+                false => companions_of(&name),
+            };
+            for name in implied.chain(companions.iter().copied()) {
                 if let Some(workspace) = self.credit_name(workspace, name) {
                     used.push((workspace, name.to_string()));
                 }

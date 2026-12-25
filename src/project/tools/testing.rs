@@ -13,8 +13,9 @@ use super::{
 };
 use crate::{
     project::{
+        glob::Globs,
         inputs::Kind,
-        path::{dirname, extension, join, relative},
+        path::{dirname, extension, is_in_node_modules, join, relative, to_text},
         shell::Word,
     },
     value::{parse_yaml_documents, strings},
@@ -202,7 +203,11 @@ pub fn find_in_playwright(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let reporters = reporter.and_then(Value::as_str).into_iter();
     let reporters = reporters.chain(names(reporter));
     let reporters = reporters.filter(|name| !BUILT_IN.contains(name));
-    inputs.extend(reporters.map(Input::module));
+    // Another file can give the path to a package that is only for that file.
+    let reporters = reporters.map(|name| {
+        Input::module(name).optional(name.starts_with('/') && is_in_node_modules(name))
+    });
+    inputs.extend(reporters);
     inputs
 }
 
@@ -623,22 +628,8 @@ pub fn rstest(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let mut inputs = Vec::new();
     match config.get("projects").and_then(Value::as_array) {
         Some(projects) => {
-            let to_root = |path: &str| path.replace("<rootDir>", &root);
-            let patterns = projects.iter().filter_map(Value::as_str);
-            let patterns = patterns.flat_map(|path| {
-                let path = to_root(path);
-                let config = "rstest.config.{js,cjs,mjs,ts,cts,mts}";
-                [join(&path, config), path]
-            });
-            let patterns: Vec<String> = patterns.collect();
-            let files = file.project.glob(&root, &patterns).into_iter();
-            let files = files.filter(|path| path != file.path && path.contains("rstest"));
-            inputs.extend(files.map(|path| Input::config("rstest", path)));
-            for project in projects.iter().filter(|project| project.is_object()) {
-                let own =
-                    text(project, "/root").map_or(root.clone(), |own| join(&root, &to_root(own)));
-                inputs.extend(find_in_rstest(project, &own, &root, file));
-            }
+            let mut seen = vec![file.path.to_string()];
+            find_rstest_projects(projects, &root, &root, file, &mut seen, &mut inputs);
         }
         None => inputs.extend(find_in_rstest(config, &root, &root, file)),
     }
@@ -648,6 +639,85 @@ pub fn rstest(config: &Value, file: &ConfigFile) -> Vec<Input> {
         inputs.push(Input::package(coverage).optional(true));
     }
     inputs
+}
+
+/// Finds the projects in `dir`. Their roots and aliases are relative to `top`,
+/// where the tests start.
+fn find_rstest_projects(
+    projects: &[Value],
+    dir: &str,
+    top: &str,
+    file: &ConfigFile,
+    seen: &mut Vec<String>,
+    inputs: &mut Vec<Input>,
+) {
+    let project = file.project;
+    let mut patterns = Vec::new();
+    for own in projects {
+        if let Some(pattern) = own.as_str() {
+            patterns.push(pattern.replace("<rootDir>/", ""));
+            continue;
+        }
+        let root = text(own, "/root").map(|root| join(top, &root.replace("<rootDir>", dir)));
+        inputs.extend(find_in_rstest(
+            own,
+            root.as_deref().unwrap_or(dir),
+            top,
+            file,
+        ));
+    }
+    let with = |end: &str| {
+        patterns
+            .iter()
+            .map(|path| join(path, end))
+            .collect::<Vec<_>>()
+    };
+    let configs = with("rstest.config.{js,cjs,mjs,ts,cts,mts}");
+    let mut files = project.glob(dir, &[&patterns[..], &configs].concat());
+    files.retain(|path| path.contains("rstest"));
+    // A directory doesn't need a configuration.
+    let is_project = Globs::new(&patterns);
+    let mut dirs: Vec<String> = Vec::new();
+    for path in project.glob(dir, &with("**")) {
+        let above = Path::new(&path).ancestors().skip(1).map(to_text);
+        for own in above.take_while(|own| relative(dir, own).is_some_and(|own| !own.is_empty())) {
+            let is_wanted = relative(dir, &own).is_some_and(|own| is_project.matches(own));
+            let has_config = files.iter().any(|path| dirname(path) == own);
+            if is_wanted && !has_config && !dirs.contains(&own) {
+                dirs.push(own);
+            }
+        }
+    }
+    for own in dirs {
+        inputs.extend(find_in_rstest(&Value::Null, &own, top, file));
+    }
+    let is_same = |dir: &str| {
+        let manifest = project.manifest_for(dir);
+        manifest.is_some_and(|manifest| std::ptr::eq(manifest, project.manifest))
+    };
+    for path in files {
+        if seen.contains(&path) {
+            continue;
+        }
+        seen.push(path.clone());
+        let own_dir = dirname(&path).to_string();
+        let own = is_same(&own_dir).then(|| file.read(&path)).flatten();
+        let Some(own) = own else {
+            inputs.push(Input::config("rstest", path));
+            continue;
+        };
+        inputs.push(Input::new(Kind::File, path));
+        match own.get("projects").and_then(Value::as_array) {
+            Some(projects) => {
+                find_rstest_projects(projects, &own_dir, top, file, seen, inputs);
+            }
+            None => {
+                let root = text(&own, "/root").map(|root| join(top, root));
+                let root = root.unwrap_or(own_dir);
+                inputs.extend(find_in_rstest(&own, &root, top, file));
+            }
+        }
+    }
 }
 
 fn find_in_rstest(config: &Value, root: &str, top: &str, file: &ConfigFile) -> Vec<Input> {

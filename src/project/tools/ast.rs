@@ -231,6 +231,11 @@ pub fn method_options(program: &Program, file: &ConfigFile, method: &str) -> Vec
     collect(program, file, Wanted::Method(method))
 }
 
+/// The options in `name(a, { ... })`.
+pub fn second_arguments(program: &Program, file: &ConfigFile, name: &str) -> Vec<Value> {
+    collect(program, file, Wanted::Second(name))
+}
+
 /// All strings in the code.
 pub fn all_strings(program: &Program) -> Vec<String> {
     struct Strings(Vec<String>);
@@ -247,6 +252,8 @@ pub fn all_strings(program: &Program) -> Vec<String> {
 enum Wanted<'w> {
     Call(&'w dyn Fn(&str) -> bool),
     Method(&'w str),
+    /// The second argument of a function.
+    Second(&'w str),
     Property(&'w str),
 }
 
@@ -287,6 +294,9 @@ impl<'a> Visit<'a> for Collector<'_, 'a> {
         };
         if is_wanted {
             self.add(call.arguments.first().and_then(Argument::as_expression));
+        }
+        if matches!(self.wanted, Wanted::Second(name) if call.callee.is_specific_id(name)) {
+            self.add(call.arguments.get(1).and_then(Argument::as_expression));
         }
         walk::walk_call_expression(self, call);
     }

@@ -278,6 +278,8 @@ impl<'r, 'w> Handler<'r, 'w> {
         let near = join(dir, "file.ts");
         let path = match name.starts_with(['#', '~', '@', '/']) {
             true => name.clone(),
+            // Only a directory, and not a file with the same name.
+            false if name.ends_with('/') => format!("{}/", join(dir, name)),
             false => join(dir, name),
         };
         let located = self.resolver.locate(&path, &near);
