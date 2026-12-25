@@ -7,7 +7,6 @@ import { Minimatch } from 'minimatch';
 import requirePackageName from 'require-package-name';
 import { loadModuleData, readJSON } from './utils';
 import getNodes from './utils/parser';
-import createScanner from './utils/scanner';
 import { getAtTypesName } from './utils/typescript';
 import { availableParsers } from './constants';
 
@@ -135,16 +134,14 @@ async function getDependencies({
   detectors,
   importsMap,
   parser,
-  scan,
 }) {
-  const scanned = await scan(filename, parser);
-  const result = scanned ? null : await parser(filename, deps, dir);
+  const result = await parser(filename, deps, dir);
 
   // when parser returns string array, skip detector step and treat them as dependencies.
   const dependencies =
-    !scanned && lodash.isArray(result) && result.every(lodash.isString)
+    lodash.isArray(result) && result.every(lodash.isString)
       ? result
-      : lodash(scanned || detect(detectors, getNodes(result), deps))
+      : lodash(detect(detectors, getNodes(result), deps))
           .uniq()
           .flatMap(lodash.partial(applyImportsMap, importsMap))
           .map(requirePackageName)
@@ -192,7 +189,6 @@ function checkFile({
   filename,
   importsMap,
   parsers,
-  scan,
 }) {
   debugFile(filename);
 
@@ -208,7 +204,6 @@ function checkFile({
       filename,
       importsMap,
       parser,
-      scan,
     }).then(
       (using) => {
         if (using.length) {
@@ -249,8 +244,6 @@ function checkDirectory({
     parser: parsers[glob],
   }));
 
-  const scan = createScanner(deps, detectors);
-
   return new Promise((resolve) => {
     const promises = [];
 
@@ -269,7 +262,6 @@ function checkDirectory({
           filename: entry.fullPath,
           importsMap,
           parsers: matchers,
-          scan,
         }),
       );
     });

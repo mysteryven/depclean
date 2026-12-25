@@ -63,9 +63,9 @@ jobs:
         with:
           cache-key: native
       - run: npm ci --ignore-scripts
-      - run: npm run build:native
+      - run: cargo build --release
       - run: npm test
-      - run: npm run parity
+      - run: npm run test:rust
       - run: git diff --exit-code
 
   typos:
