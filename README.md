@@ -41,7 +41,7 @@ This finds files that nothing uses, with the rules and the configuration of [Kni
 
 [COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. Most of Knip's fail because depclean doesn't report unused exports yet, and doesn't have Knip's plugins.
 
-For unused dependencies alone, depclean and Knip give the same result in 441 of Knip's 594 plugin fixtures. It reports 188 dependencies as unused that Knip doesn't, and Knip reports 70 that depclean doesn't.
+For unused dependencies alone, depclean and Knip give the same result in 447 of Knip's 602 plugin fixtures. It reports 191 dependencies as unused that Knip doesn't, and Knip reports 70 that depclean doesn't.
 
 ## Differences from depcheck
 

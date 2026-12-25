@@ -1,8 +1,8 @@
 //! Finds files that nothing uses.
 
-use std::{collections::HashSet, fs};
+use std::{collections::HashSet, fs, sync::Mutex};
 
-use ignore::WalkBuilder;
+use ignore::{WalkBuilder, WalkState};
 use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator, ParallelIterator};
 use serde_json::Value;
 
@@ -30,51 +30,12 @@ pub fn find_unused(root: &str, config: &Config, workspaces: &[Workspace]) -> Fil
     let mut entries: HashSet<String> = config.file.iter().cloned().collect();
     let mut project = HashSet::new();
     let mut scopes = Vec::new();
-    for workspace in workspaces {
-        let tsconfig = tsconfig::read(&workspace.dir).unwrap_or_default();
-        let globs = [
-            workspace.globs(without_production_exclusions(&workspace.entry)),
-            Globs::new(manifest_entries(
-                root,
-                workspace,
-                &tsconfig.source_maps,
-                &files,
-            )),
-            declarations(root, &tsconfig),
-        ];
-        let project_globs = workspace.globs(without_production_exclusions(&workspace.project));
-        let find = |globs: &Globs| -> Vec<String> {
-            let found = files.par_iter().filter(|file| globs.matches(file));
-            found.map(|file| join(root, file)).collect()
-        };
-        for (index, globs) in globs.iter().enumerate() {
-            let found = find(globs).into_iter();
-            entries.extend(found.filter(|file| index < 2 || is_declaration(file)));
-        }
-        project.extend(find(&project_globs));
-
-        let mut paths = tsconfig::resolve_paths(&workspace.paths, &workspace.dir);
-        paths.extend(tsconfig.paths);
-        scopes.push(Scope {
-            dir: workspace.dir.clone(),
-            package: workspace
-                .manifest
-                .get("name")
-                .and_then(Value::as_str)
-                .map(String::from),
-            exports: workspace
-                .manifest
-                .get("exports")
-                .cloned()
-                .unwrap_or_default(),
-            imports: workspace
-                .manifest
-                .get("imports")
-                .cloned()
-                .unwrap_or_default(),
-            paths,
-            source_maps: tsconfig.source_maps,
-        });
+    let read = workspaces.par_iter();
+    let read = read.map(|workspace| read_workspace(root, workspace, &files));
+    for found in read.collect::<Vec<_>>() {
+        entries.extend(found.entries);
+        project.extend(found.project);
+        scopes.push(found.scope);
     }
     let is_accepted = |file: &String| EXTENSIONS.contains(&extension(file));
     entries.retain(is_accepted);
@@ -97,6 +58,50 @@ pub fn find_unused(root: &str, config: &Config, workspaces: &[Workspace]) -> Fil
         analyzed,
         total,
         unused,
+    }
+}
+
+struct Found {
+    entries: Vec<String>,
+    project: Vec<String>,
+    scope: Scope,
+}
+
+fn read_workspace(root: &str, workspace: &Workspace, files: &[String]) -> Found {
+    let tsconfig = tsconfig::read(&workspace.dir).unwrap_or_default();
+    let entry = workspace.globs(without_production_exclusions(&workspace.entry));
+    let published = Globs::new(manifest_entries(
+        root,
+        workspace,
+        &tsconfig.source_maps,
+        files,
+    ));
+    let declared = declarations(root, &tsconfig);
+    let project = workspace.globs(without_production_exclusions(&workspace.project));
+
+    let find = |is_wanted: &(dyn Fn(&String) -> bool + Sync)| -> Vec<String> {
+        let found = files.par_iter().filter(|file| is_wanted(file));
+        found.map(|file| join(root, file)).collect()
+    };
+    let is_entry = |file: &String| {
+        entry.matches(file)
+            || published.matches(file)
+            || is_declaration(file) && declared.matches(file)
+    };
+    let mut paths = tsconfig::resolve_paths(&workspace.paths, &workspace.dir);
+    paths.extend(tsconfig.paths);
+    let get = |key: &str| workspace.manifest.get(key);
+    Found {
+        entries: find(&is_entry),
+        project: find(&|file| project.matches(file)),
+        scope: Scope {
+            dir: workspace.dir.clone(),
+            package: get("name").and_then(Value::as_str).map(String::from),
+            exports: get("exports").cloned().unwrap_or_default(),
+            imports: get("imports").cloned().unwrap_or_default(),
+            paths,
+            source_maps: tsconfig.source_maps,
+        },
     }
 }
 
@@ -157,14 +162,21 @@ fn list_files(root: &str) -> Vec<String> {
             let name = entry.file_name();
             name != "node_modules" && name != ".git"
         })
-        .build();
-    let files = walk.flatten().filter(|entry| {
-        let kind = entry.file_type();
-        kind.is_some_and(|kind| kind.is_file())
+        .build_parallel();
+    let files = Mutex::new(Vec::new());
+    walk.run(|| {
+        Box::new(|entry| {
+            if let Ok(entry) = entry {
+                let is_file = entry.file_type().is_some_and(|kind| kind.is_file());
+                let path = to_text(entry.path());
+                if let (true, Some(path)) = (is_file, relative(root, &path)) {
+                    files.lock().unwrap().push(path.to_string());
+                }
+            }
+            WalkState::Continue
+        })
     });
-    files
-        .filter_map(|entry| relative(root, &to_text(entry.path())).map(String::from))
-        .collect()
+    files.into_inner().unwrap()
 }
 
 /// Excluding a pattern with a `!` at the end is only for production.
