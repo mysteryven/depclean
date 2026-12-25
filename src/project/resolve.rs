@@ -146,7 +146,7 @@ impl Resolver {
             },
             Some(path) => Target::File(path),
             None if declaration.is_some() => Target::Declaration(declaration.unwrap_or_default()),
-            None if original.starts_with("http") || has_protocol(original) => Target::Elsewhere,
+            None if original.contains("://") || has_protocol(original) => Target::Elsewhere,
             None if is_package(specifier) => {
                 // `icons:home` is about the package `icons`.
                 let name = package_of(specifier).unwrap_or(specifier);

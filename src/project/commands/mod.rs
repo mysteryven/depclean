@@ -142,7 +142,7 @@ pub fn find<S: AsRef<str>>(scripts: impl IntoIterator<Item = S>, context: &Conte
         let name = &input.name;
         let is_wanted = match input.kind {
             Kind::Binary => is_word(name),
-            Kind::Package => !name.starts_with("http"),
+            Kind::Package => !name.contains("://"),
             _ => true,
         };
         is_wanted && !name.is_empty() && !name.starts_with('$') && !name.contains("${")

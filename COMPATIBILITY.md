@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 1005 | 153 | 293 | 625 | 86.7% |
+| [Knip](https://knip.dev) 6.58.0 | 1004 | 154 | 293 | 625 | 86.7% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs something about a tool that depclean doesn't know yet.
@@ -958,7 +958,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | namespaces | 15 | 0 | 0 | 0 | 100.0% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
 | plugin-config | 19 | 8 | 4 | 44 | 70.3% |
-| plugins | 554 | 83 | 58 | 44 | 86.9% |
+| plugins | 553 | 84 | 58 | 44 | 86.8% |
 | re-exports | 28 | 0 | 0 | 18 | 100.0% |
 | resolution | 45 | 2 | 11 | 3 | 95.7% |
 | session | 0 | 0 | 2 | 68 | – |
@@ -4470,9 +4470,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the Remark plugin
 
 </details>
-<details><summary>✅ test/plugins/remix.test.ts: 1 of 1</summary>
+<details><summary>❌ test/plugins/remix.test.ts: 0 of 1</summary>
 
-- ✅ Find dependencies with the Remix plugin
+- ❌ Find dependencies with the Remix plugin
 
 </details>
 <details><summary>✅ test/plugins/remix3.test.ts: 1 of 1</summary>

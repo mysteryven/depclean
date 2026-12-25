@@ -487,6 +487,10 @@ fn find_packages(root: &str, pattern: &str, found: &mut BTreeMap<String, Value>)
         }
     };
     let pattern = join("", pattern);
+    if pattern.is_empty() {
+        // The root is always one.
+        return;
+    }
     if !is_glob(&pattern) {
         return add(&pattern);
     }

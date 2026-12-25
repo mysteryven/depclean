@@ -21,6 +21,7 @@ const COMPANIONS: &[(&str, &[&str])] = &[
     ("karma-coverage", &["karma"]),
     ("karma-jasmine", &["jasmine-core"]),
     ("next", &["react", "react-dom"]),
+    ("oxlint", &["oxlint-tsgolint"]),
     ("react-dom", &["react"]),
     ("react-native", &["@react-native-community/cli", "react"]),
     ("rspress", &["react", "react-dom"]),
@@ -29,6 +30,7 @@ const COMPANIONS: &[(&str, &[&str])] = &[
     ("ts-jest", &["typescript"]),
     ("ts-loader", &["typescript"]),
     ("ts-node", &["typescript"]),
+    ("tsdown", &["unrun"]),
     ("webpack-cli", &["webpack"]),
     ("webpack-dev-server", &["webpack"]),
 ];
