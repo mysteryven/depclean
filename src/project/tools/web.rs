@@ -744,31 +744,3 @@ pub fn quasar(config: &Value, file: &ConfigFile) -> Vec<Input> {
     }
     inputs.into_iter().map(|input| input.within(dir)).collect()
 }
-
-/// See https://cli.emberjs.com/release/basic-use/folder-layout/.
-pub fn ember_defaults(project: &Project) -> Vec<Input> {
-    // It loads all addons by itself.
-    let addons = project.installed_for("ember", |manifest| {
-        strings(manifest.get("keywords")).contains(&"ember-addon")
-    });
-    let development = project.manifest.get("devDependencies");
-    let addons = addons.into_iter().map(|name| Input {
-        is_production: development.is_none_or(|names| names.get(&name).is_none()),
-        ..Input::package(name)
-    });
-    let mut inputs: Vec<Input> = addons.collect();
-    if lists(project.manifest, "ember-auto-import") {
-        inputs.push(Input::package("webpack").production().optional(true));
-    }
-    // Code imports files of the app by its name.
-    let name = text(project.manifest, "name");
-    if let Some(name) = name.filter(|_| project.manifest.get("exports").is_none()) {
-        inputs.push(alias(format!("{name}/tests/*"), "./tests/*"));
-        inputs.push(alias(format!("{name}/*"), "./app/*"));
-    }
-    inputs
-}
-
-pub fn uses_ember(project: &Project) -> bool {
-    lists(project.manifest, "ember-source")
-}

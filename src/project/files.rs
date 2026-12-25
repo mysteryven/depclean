@@ -39,7 +39,7 @@ use super::{
     published,
     resolve::{package_of, without_extension, Resolver, Scope, Subpath, Target, ALIASES},
     scripts,
-    tools::{self, Project},
+    tools::{self, ember, Project},
     tsconfig::{self, SourceMap, TsConfig},
     uses::{self, declares, Dirs},
 };
@@ -764,7 +764,8 @@ fn read_workspace(
     files: &[String],
     mode: Mode,
 ) -> Found {
-    let tsconfig = tsconfig::read(&workspace.dir).unwrap_or_default();
+    let mut tsconfig = tsconfig::read(&workspace.dir).unwrap_or_default();
+    tsconfig.source_maps.extend(ember::source_map(tools));
     let entry = workspace.entry_globs(mode);
     let targets = manifest_targets(workspace);
     let (published, missing) =

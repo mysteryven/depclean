@@ -17,7 +17,7 @@ use crate::{
         path::{dirname, extension, join, relative},
         shell::Word,
     },
-    value::strings,
+    value::{parse_yaml_documents, strings},
 };
 
 fn text<'c>(config: &'c Value, path: &str) -> Option<&'c str> {
@@ -686,4 +686,38 @@ fn find_in_rstest(config: &Value, root: &str, top: &str, file: &ConfigFile) -> V
     }
     inputs.extend(vite::find_aliases(config.pointer("/resolve/alias"), top));
     inputs
+}
+
+/// See https://docs.maestro.dev/api-reference/commands. A flow has its settings
+/// first, and then its commands.
+pub fn maestro(file: &ConfigFile) -> Vec<Input> {
+    let [settings, commands] = &parse_yaml_documents(&file.source())[..] else {
+        return Vec::new();
+    };
+    let mut inputs = Vec::new();
+    for key in ["onFlowStart", "onFlowComplete"] {
+        find_in_flow(settings.get(key), &mut inputs);
+    }
+    find_in_flow(Some(commands), &mut inputs);
+    let inputs = inputs.into_iter();
+    let inputs = inputs.filter(|input| !input.name.contains("${"));
+    inputs.map(|input| input.within(file.dir())).collect()
+}
+
+fn find_in_flow(commands: Option<&Value>, inputs: &mut Vec<Input>) {
+    let commands = commands.and_then(Value::as_array);
+    for command in commands.into_iter().flatten() {
+        let path = |key: &str| {
+            let value = command.get(key)?;
+            value.as_str().or_else(|| value.get("file")?.as_str())
+        };
+        inputs.extend(path("runScript").map(|path| Input::new(Kind::File, path)));
+        for key in ["runFlow", "retry"] {
+            inputs.extend(path(key).map(|path| Input::config("maestro", path)));
+        }
+        for key in ["runFlow", "repeat", "retry"] {
+            let nested = command.get(key).and_then(|value| value.get("commands"));
+            find_in_flow(nested, inputs);
+        }
+    }
 }

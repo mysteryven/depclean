@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 1004 | 154 | 293 | 625 | 86.7% |
+| [Knip](https://knip.dev) 6.58.0 | 1016 | 145 | 290 | 625 | 87.5% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs something about a tool that depclean doesn't know yet.
@@ -958,7 +958,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | namespaces | 15 | 0 | 0 | 0 | 100.0% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
 | plugin-config | 19 | 8 | 4 | 44 | 70.3% |
-| plugins | 553 | 84 | 58 | 44 | 86.8% |
+| plugins | 565 | 75 | 55 | 44 | 88.2% |
 | re-exports | 28 | 0 | 0 | 18 | 100.0% |
 | resolution | 45 | 2 | 11 | 3 | 95.7% |
 | session | 0 | 0 | 2 | 68 | – |
@@ -2962,9 +2962,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the Capacitor plugin
 
 </details>
-<details><summary>❌ test/plugins/catalyst.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/catalyst.test.ts: 1 of 1</summary>
 
-- ❌ Credit custom elements registered via Catalyst @controller
+- ✅ Credit custom elements registered via Catalyst @controller
 
 </details>
 <details><summary>✅ test/plugins/changelogen.test.ts: 1 of 1</summary>
@@ -3186,14 +3186,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the ember-template-lint plugin
 
 </details>
-<details><summary>❌ test/plugins/ember.test.ts: 1 of 4</summary>
+<details><summary>✅ test/plugins/ember.test.ts: 7 of 7</summary>
 
-- ❌ Credit Ember addons in devDependencies as development dependencies
-- 🚫 Find Ember 7 app entries and implicit addons (isProduction: false)
-- 🚫 Find Ember 7 app entries and implicit addons (isProduction: true)
-- ❌ Find Ember classic app entries, in-repo addons, app name imports and modules provided by addons
-- ❌ Find Ember v1 addon entries, dummy app and blueprints
-- 🚫 Find Ember v2 addon entries, built sources and addon main with ember-source as a peer
+- ✅ Credit Ember addons in devDependencies as development dependencies
+- ✅ Find Ember 7 app entries and implicit addons (isProduction: false)
+- ✅ Find Ember 7 app entries and implicit addons (isProduction: true)
+- ✅ Find Ember classic app entries, in-repo addons, app name imports and modules provided by addons
+- ✅ Find Ember v1 addon entries, dummy app and blueprints
+- ✅ Find Ember v2 addon entries, built sources and addon main with ember-source as a peer
 - ✅ Honor Ember entry overrides when an environment config is present
 
 </details>
@@ -3322,9 +3322,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the expressive-code plugin (Starlight)
 
 </details>
-<details><summary>❌ test/plugins/fast.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/fast.test.ts: 1 of 1</summary>
 
-- ❌ Credit FAST elements registered via @customElement or static define()
+- ✅ Credit FAST elements registered via @customElement or static define()
 
 </details>
 <details><summary>✅ test/plugins/filesystem-routing.test.ts: 2 of 2</summary>
@@ -3677,9 +3677,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the LintHTML plugin
 
 </details>
-<details><summary>❌ test/plugins/lit.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/lit.test.ts: 1 of 1</summary>
 
-- ❌ Credit custom elements registered via Lit @customElement
+- ✅ Credit custom elements registered via Lit @customElement
 
 </details>
 <details><summary>✅ test/plugins/lockfile-lint.test.ts: 1 of 1</summary>
@@ -3698,11 +3698,11 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the lunaria starlight integration scenario
 
 </details>
-<details><summary>❌ test/plugins/maestro.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/maestro.test.ts: 2 of 2</summary>
 
 - ➖ Decode Maestro YAML documents
-- ❌ Enable the Maestro plugin with flows only in subdirectories
-- ❌ Find scripts run by flows with the Maestro plugin
+- ✅ Enable the Maestro plugin with flows only in subdirectories
+- ✅ Find scripts run by flows with the Maestro plugin
 
 </details>
 <details><summary>❌ test/plugins/markdownlint-cli2.test.ts: 0 of 1</summary>
@@ -4702,9 +4702,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the Steiger plugin
 
 </details>
-<details><summary>❌ test/plugins/stencil.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/stencil.test.ts: 1 of 1</summary>
 
-- ❌ Find literal global entries and credit @Component with the Stencil plugin
+- ✅ Find literal global entries and credit @Component with the Stencil plugin
 
 </details>
 <details><summary>✅ test/plugins/storybook-config-dir.test.ts: 1 of 1</summary>

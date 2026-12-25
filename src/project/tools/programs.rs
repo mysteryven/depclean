@@ -179,6 +179,10 @@ pub fn stencil(program: &Program, config: &ConfigFile) -> Vec<Input> {
         let paths = ast::collect_values(program, name).into_iter();
         inputs.extend(paths.map(|path| file(path).production()));
     }
+    let targets = ast::values_of(program, config, "outputTargets");
+    let targets = targets.iter().flat_map(|targets| items(Some(targets)));
+    let styles = targets.filter(|target| text(target, "type") == Some("global-style"));
+    inputs.extend(styles.filter_map(|target| Some(file(text(target, "input")?).production())));
     for name in ["setupFiles", "setupFilesAfterEnv"] {
         inputs.extend(
             ast::collect_values(program, name)

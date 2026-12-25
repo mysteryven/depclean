@@ -6,7 +6,7 @@ use oxc_ast::{ast::*, AstKind};
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
 
-use super::imports::argument_text;
+use super::imports::{argument_text, is_imported};
 
 /// A module that a test loads or replaces.
 pub struct Mock {
@@ -85,30 +85,6 @@ fn is_jest(semantic: &Semantic, name: &IdentifierReference) -> bool {
         Some(_) => is_imported(semantic, name, &[("@jest/globals", "jest")]),
         None => name.name == "jest",
     }
-}
-
-/// Whether a name is an import of one of these, given as module and name.
-pub fn is_imported(
-    semantic: &Semantic,
-    name: &IdentifierReference,
-    wanted: &[(&str, &str)],
-) -> bool {
-    let scoping = semantic.scoping();
-    let symbol = scoping.get_reference(name.reference_id()).symbol_id();
-    let Some(id) = symbol.map(|symbol| scoping.symbol_declaration(symbol)) else {
-        return false;
-    };
-    let nodes = semantic.nodes();
-    let AstKind::ImportSpecifier(specifier) = nodes.kind(id) else {
-        return false;
-    };
-    let AstKind::ImportDeclaration(import) = nodes.parent_kind(id) else {
-        return false;
-    };
-    let module = import.source.value.as_str();
-    let imported = specifier.imported.name();
-    let mut wanted = wanted.iter();
-    wanted.any(|(from, name)| module == Some(*from) && imported.as_str() == *name)
 }
 
 /// Whether the options have `virtual: true`.

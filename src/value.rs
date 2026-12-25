@@ -126,6 +126,23 @@ pub fn parse_yaml(source: &str) -> Option<Value> {
     Some(from_yaml(value))
 }
 
+/// The values of a file that has several, with `---` between them.
+pub fn parse_yaml_documents(source: &str) -> Vec<Value> {
+    let mut documents = vec![String::new()];
+    for line in source.lines() {
+        let is_end = |rest: &str| rest.is_empty() || rest.starts_with(char::is_whitespace);
+        if line.strip_prefix("---").is_some_and(is_end) {
+            documents.push(String::new());
+        } else if let Some(document) = documents.last_mut() {
+            document.push_str(line);
+            document.push('\n');
+        }
+    }
+    let values = documents.iter().filter_map(|document| parse_yaml(document));
+    // Such as what comes before a `---` at the start.
+    values.filter(|value| !value.is_null()).collect()
+}
+
 /// Drops tags such as `!Ref`, which JSON has no equivalent for.
 fn from_yaml(value: serde_yaml_ng::Value) -> Value {
     use serde_yaml_ng::Value as Yaml;
@@ -1220,6 +1237,13 @@ mod tests {
             .map(|i| format!("const a{i} = [a{}, a{}];", i - 1, i - 1))
             .collect();
         parse(&format!("const a0 = 1; {nested} module.exports = a59"));
+    }
+
+    #[test]
+    fn yaml_documents() {
+        let source = "# A\n---\na: |\n  --- b\n--- # B\n- c\n";
+        let expected = [json!({ "a": "--- b\n" }), json!(["c"])];
+        assert_eq!(parse_yaml_documents(source), expected);
     }
 
     #[test]

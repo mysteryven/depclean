@@ -11,12 +11,14 @@ use super::{
     path::{extension, relative},
 };
 
+mod ember;
 mod html;
 mod prisma;
 mod styles;
 
 #[derive(Clone, Copy)]
 enum Compiler {
+    Ember,
     Less,
     /// For files without imports, such as images.
     Nothing,
@@ -31,6 +33,7 @@ enum Compiler {
 impl Compiler {
     fn compile(self, text: &str) -> String {
         match self {
+            Self::Ember => ember::compile(text),
             Self::Less => styles::less(text),
             Self::Nothing => String::new(),
             Self::Prisma { has_client } => prisma::compile(text, has_client),
@@ -74,6 +77,14 @@ const BUILT_IN: &[Rule] = &[
 /// Those that belong to a tool. The configuration can turn them off by its name.
 /// The first one for an extension applies.
 const FROM_PLUGINS: &[(&str, Rule)] = &[
+    (
+        "ember",
+        rule(
+            &[".gjs", ".gts"],
+            Compiler::Ember,
+            &["ember-cli", "ember-source"],
+        ),
+    ),
     (
         "prisma",
         rule(
@@ -147,7 +158,11 @@ impl Compilers {
             compilers.packages.extend(packages);
         }
         for (plugin, rule) in FROM_PLUGINS {
-            let is_used = rule.packages.iter().any(|name| has(name));
+            // An addon can leave the framework to the app.
+            let is_used = rule
+                .packages
+                .iter()
+                .any(|name| has(name) || *plugin == "ember" && has_in(&["peerDependencies"], name));
             if !is_used || settings.get(*plugin) == Some(&Value::Bool(false)) {
                 continue;
             }

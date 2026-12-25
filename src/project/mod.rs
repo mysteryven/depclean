@@ -28,6 +28,7 @@ mod comments;
 mod compilers;
 mod config;
 mod cycles;
+mod decorators;
 mod exports;
 mod files;
 mod gitignore;
