@@ -50,6 +50,8 @@ pub struct Config {
     raw: Map<String, Value>,
     /// The path of the file, unless it is `package.json`.
     pub file: Option<String>,
+    /// Whether the file has settings that can be known without running it.
+    pub is_readable: bool,
 }
 
 /// A pattern for files to leave out.
@@ -106,11 +108,13 @@ impl Config {
             return Err(format!("Unable to find {file} or package.json#knip"));
         }
         let Some(file) = found else {
-            let raw = manifest.get("knip").and_then(Value::as_object);
+            let mut keys = ["depclean", "knip"].iter();
+            let raw = keys.find_map(|key| manifest.get(key)?.as_object());
             return Ok(Self {
                 mode,
                 raw: raw.cloned().unwrap_or_default(),
                 file: None,
+                is_readable: true,
             });
         };
         let source = fs::read_to_string(&file).map_err(|error| format!("{file}: {error}"))?;
@@ -121,12 +125,13 @@ impl Config {
             value::parse_module(Path::new(&file), &source)
         };
         let raw = match parsed {
-            Some(Value::Object(raw)) => raw,
-            _ => Map::new(),
+            Some(Value::Object(raw)) => Some(raw),
+            _ => None,
         };
         Ok(Self {
             mode,
-            raw,
+            is_readable: raw.is_some(),
+            raw: raw.unwrap_or_default(),
             file: Some(file),
         })
     }

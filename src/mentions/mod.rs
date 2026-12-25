@@ -33,6 +33,7 @@ const DESCRIPTIVE: &[&str] = &[
     "catalogs",
     "contributors",
     "depcheck",
+    "depclean",
     "dependencies",
     "dependenciesMeta",
     "description",
@@ -66,16 +67,32 @@ const DESCRIPTIVE: &[&str] = &[
 ];
 
 /// Finds packages that strings in any code name. Names without a `-`, `/` or
-/// `.` don't count, because they may be ordinary words.
+/// `.` may be ordinary words, so those only count with the path of a file.
 pub fn find_in_code(source: &str, deps: &[String]) -> Vec<String> {
-    let is_distinctive = |name: &String| name.contains(['-', '/', '.']);
     let mut found = Vec::new();
     literals::visit(source, &mut |text| {
-        let name = Some(text).filter(|text| text.len() < 100);
-        let name = name.and_then(package_name);
-        found.extend(name.filter(|name| is_distinctive(name) && deps.contains(name)));
+        found.extend(installed_names(text));
+        if text.len() < 100 && !text.contains(char::is_whitespace) {
+            let is_file = text
+                .rsplit_once('/')
+                .is_some_and(|(_, file)| file.contains('.'));
+            let name = package_name(text);
+            found.extend(name.filter(|name| is_file || name.contains(['-', '/', '.'])));
+        }
     });
+    found.retain(|name| deps.contains(name));
     found
+}
+
+/// The packages in paths such as `../node_modules/a/b.css`. A program in
+/// `node_modules/.bin` stands for the package of that name.
+fn installed_names(text: &str) -> impl Iterator<Item = String> + '_ {
+    let paths = text.split("node_modules/").skip(1);
+    paths.filter_map(|path| {
+        let path = path.strip_prefix(".bin/").unwrap_or(path);
+        let is_end = |char: char| char.is_whitespace() || "\"'`()<>$\\".contains(char);
+        package_name(path.split(is_end).next()?)
+    })
 }
 
 /// Finds what the file mentions.
@@ -109,7 +126,8 @@ pub fn find(path: &Path, kind: Kind, source: &str, index: &Index) -> Vec<String>
             }
         }
         Kind::Markup => {
-            for name in scan::scan_text(source) {
+            let imported = scan::scan_text(source).into_iter();
+            for name in imported.chain(installed_names(source)) {
                 names.add_package(&name);
             }
         }
@@ -133,7 +151,10 @@ fn find_in_manifest(manifest: &Value, names: &mut Names) {
     for (property, value) in manifest.as_object().into_iter().flatten() {
         if !DESCRIPTIVE.contains(&property.as_str()) {
             // `simple-git-hooks: {...}` is for the package of that name.
-            names.add_package(property);
+            names.add_package(match property.as_str() {
+                "gitHooks" => "yorkie",
+                name => name,
+            });
             names.set_tool(property.to_lowercase());
             add_strings(value, names);
         }
@@ -168,4 +189,20 @@ fn lines(source: &str) -> impl Iterator<Item = &str> {
             .unwrap_or(line.len());
         (!is_comment).then(|| &line[..end])
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_names_in_code() {
+        let deps = ["sinon", "qunit", "a-b", "tool", "@a/b", "word"].map(String::from);
+        let source = "copy({ 'sinon/pkg/sinon.js': 'qunit/qunit' }, 'a-b', 'word', 'word games.');
+            run(`node_modules/.bin/tool${ end }`); link('../node_modules/@a/b/style.css')";
+        assert_eq!(
+            find_in_code(source, &deps),
+            ["sinon", "a-b", "tool", "@a/b"]
+        );
+    }
 }

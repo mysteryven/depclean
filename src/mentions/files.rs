@@ -122,6 +122,7 @@ pub fn tool(path: &Path) -> String {
 pub fn compilers(path: &Path, source: &str) -> Vec<&'static str> {
     const LANGUAGES: &[(&str, &[&str])] = &[
         ("less", &["less"]),
+        ("pug", &["pug"]),
         ("sass", &["sass", "sass-embedded", "node-sass"]),
         ("scss", &["sass", "sass-embedded", "node-sass"]),
         ("styl", &["stylus"]),

@@ -4,9 +4,25 @@
   <a href="https://www.npmjs.com/package/depclean"><img src="https://img.shields.io/npm/dm/depclean" alt="npm downloads"></a>
 </p>
 
-Finds unused and missing dependencies in JavaScript and TypeScript projects, and unused files and exports, fast. Written in Rust on top of [oxc].
+Finds the dependencies that your JavaScript or TypeScript project doesn't use. Fast, and without configuration.
 
-It does the work of [depcheck] and [Knip] in one tool: it follows the imports of a project, and knows where scripts and configuration files name packages. A package is only unused if neither shows a use.
+```console
+$ depclean
+Unused dependencies (1)
+  left-pad  package.json:12:5
+
+Unused devDependencies (1)
+  sinon     package.json:31:5
+```
+
+It exits with 1 if it finds any, so in CI it only takes one line after installing your packages:
+
+```yaml
+- run: npm ci
+- run: depclean
+```
+
+Workspaces work too. A package counts as used if code imports it, or if a script, a configuration file, a style or another package needs it.
 
 ## Installation
 
@@ -14,21 +30,28 @@ It does the work of [depcheck] and [Knip] in one tool: it follows the imports of
 cargo install --locked --git https://github.com/mysteryven/depclean   # needs Rust 1.97
 ```
 
-The `depclean` package on npm is an early prototype, and doesn't have what is described here yet.
+The `depclean` package on npm is still an early prototype without most of this.
 
-## Usage
+## Keep a package
 
-```sh
-depclean [--directory DIR] [--include files,exports,types] [--reporter json]
+If a package is in use anyway, add it to `package.json`, and please [open an issue](https://github.com/mysteryven/depclean/issues):
+
+```json
+{ "depclean": { "ignoreDependencies": ["left-pad"] } }
 ```
 
-Without options, it reports dependencies of the project and its workspaces that nothing uses, packages that `package.json` doesn't list, and imports of files that don't exist. `--include` picks other checks, and `--include all` is for all of them: also files, exports, types, enum members and namespace members that nothing uses, duplicate exports, programs in scripts that no package provides, and unused entries of catalogs. `--production` leaves out tests and tools. `depclean --help` lists the options.
+## More checks
 
-It reads the configuration of Knip, such as `knip.json`, but not every tool that Knip has a plugin for is known yet, so it can report files and exports that are in use.
+```sh
+depclean --include unlisted     # imported, but not in package.json
+depclean --include files        # files that nothing imports
+depclean --include exports      # exports that nothing imports
+depclean --include all
+depclean --production           # without tests and tools
+depclean --reporter json
+```
 
-It follows imports in JavaScript, TypeScript, Sass, Less, Stylus and Tailwind CSS. It knows where tools such as ESLint, Babel, Jest, Prettier and lint-staged have their configuration, and what that uses. It also finds the packages that `tsconfig.json` uses, and those that the types a package publishes need. In languages for components, such as Vue and Svelte, it only looks for the packages they name.
-
-The options of depcheck, such as `--json` and `--ignores`, still work and give its report. So does a project with a configuration for depcheck, such as `.depcheckrc`, if there are no options.
+Coming from [depcheck] or [Knip]? Their configuration files and the main options work here as well.
 
 ## Compatibility
 
@@ -39,11 +62,7 @@ The options of depcheck, such as `--json` and `--ignores`, still work and give i
 | [Knip](https://knip.dev) 6.58.0 | 543 | 659 | 296 | 578 | 45.1% |
 <!-- /compat -->
 
-[COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. The goal for Knip is what it does with its default configuration, or with `--production`; cases for its other options, such as `--fix`, and for languages such as Vue and Svelte are out of scope. Most of the ones that fail are about tools that depclean doesn't know well yet.
-
-For single checks, depclean and Knip give the same result in this many of Knip's 428 fixtures without plugins: 399 for unused dependencies, 387 for unused files, 424 for unresolved imports and 425 for unlisted packages. For unused dependencies, that is 459 of its 602 plugin fixtures.
-
-depclean is more careful with unused dependencies on purpose: a package also counts as used if a configuration file, a style or a string in the code names it.
+[COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case. For Knip, the goal is what it does by default and with `--production`. Out of scope are its other options, and languages such as Vue and Svelte, where only the names of packages count.
 
 ## Development
 

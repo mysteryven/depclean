@@ -1,6 +1,6 @@
 use std::{
     env,
-    io::{self, Write},
+    io::{self, IsTerminal, Write},
     process::ExitCode,
 };
 
@@ -22,6 +22,8 @@ fn main() -> ExitCode {
             // Nothing is left to do if the reader is gone.
             if !output.is_empty() {
                 let _ = writeln!(io::stdout(), "{output}");
+            } else if is_watched() && !args.iter().any(|arg| arg == "--quiet") {
+                let _ = writeln!(io::stderr(), "No issues found");
             }
             ExitCode::from(code)
         }
@@ -30,4 +32,9 @@ fn main() -> ExitCode {
             ExitCode::from(FAILURE)
         }
     }
+}
+
+/// Whether a person sees the output, there or in the log of CI.
+fn is_watched() -> bool {
+    io::stderr().is_terminal() || env::var_os("CI").is_some_and(|value| !value.is_empty())
 }

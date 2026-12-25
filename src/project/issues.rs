@@ -94,7 +94,7 @@ pub const KINDS: [(&str, &str); 18] = [
 ];
 
 /// What to report unless told otherwise.
-const DEFAULT: [&str; 4] = ["dependencies", "devDependencies", "unlisted", "unresolved"];
+const DEFAULT: [&str; 2] = ["dependencies", "devDependencies"];
 
 /// What `--dependencies` is short for.
 pub const DEPENDENCIES: [&str; 6] = [

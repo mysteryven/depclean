@@ -1,0 +1,112 @@
+use std::{env, fs, path::PathBuf, process};
+
+fn create(name: &str, files: &[(&str, &str)]) -> PathBuf {
+    let dir = env::temp_dir().join(format!("depclean-{}-{name}", process::id()));
+    for (file, content) in files {
+        let path = dir.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    dir
+}
+
+/// Runs without options, as in CI.
+fn run(name: &str, files: &[(&str, &str)]) -> (String, u8) {
+    let dir = create(name, files);
+    let result = depclean::run(&[dir.to_string_lossy().into_owned()]).unwrap();
+    fs::remove_dir_all(&dir).unwrap();
+    result
+}
+
+#[test]
+fn reports_only_unused_dependencies() {
+    let files = [
+        (
+            "package.json",
+            "{\n  \"dependencies\": {\n    \"used\": \"1\",\n    \"unused\": \"1\"\n  }\n}",
+        ),
+        ("node_modules/used/package.json", r#"{ "name": "used" }"#),
+        (
+            "index.js",
+            "import 'used'; import 'unlisted'; import './missing'",
+        ),
+        ("other.js", ""),
+    ];
+    let (output, code) = run("default", &files);
+    assert_eq!(
+        output,
+        "Unused dependencies (1)\n  unused  package.json:4:6\n\n\
+         Remove them, or keep one with this in package.json:\n  \
+         \"depclean\": { \"ignoreDependencies\": [\"name\"] }"
+    );
+    assert_eq!(code, 1);
+}
+
+#[test]
+fn accepts_what_the_report_suggests() {
+    let files = [(
+        "package.json",
+        r#"{ "dependencies": { "a": "1" }, "depclean": { "ignoreDependencies": ["a"] } }"#,
+    )];
+    assert_eq!(run("suggestion", &files), (String::new(), 0));
+}
+
+#[test]
+fn says_what_makes_the_result_worse() {
+    let files = [
+        ("package.json", r#"{ "dependencies": { "a": "1" } }"#),
+        ("knip.js", "module.exports = load()"),
+    ];
+    let (output, _) = run("notes", &files);
+    assert!(output.contains("the packages aren't installed"), "{output}");
+    assert!(output.contains("knip.js was left out"), "{output}");
+}
+
+#[test]
+fn knows_indirect_uses() {
+    let files = [
+        (
+            "package.json",
+            r#"{
+                "workspaces": ["packages/*"],
+                "devDependencies": { "copied": "1", "linked": "1", "runner": "1", "yorkie": "1" },
+                "gitHooks": { "pre-commit": "true" }
+            }"#,
+        ),
+        (
+            "build.js",
+            "copy('copied/dist/a.js'); run(`node_modules/.bin/runner${end}`)",
+        ),
+        (
+            "docs/index.html",
+            "<link rel=\"stylesheet\" href=\"../node_modules/linked/index.css\">",
+        ),
+        (
+            "packages/peer/package.json",
+            r#"{ "peerDependencies": { "host": "1" }, "devDependencies": { "host": "1" } }"#,
+        ),
+        // Something builds this from the source of the other one.
+        (
+            "packages/generated/package.json",
+            r#"{ "name": "generated", "main": "index.js", "dependencies": { "bundled": "1", "unused": "1" } }"#,
+        ),
+        (
+            "packages/generated/index.js",
+            "module.exports = require('./build.js')",
+        ),
+        (
+            "packages/source/package.json",
+            r#"{ "name": "source", "main": "index.js" }"#,
+        ),
+        ("packages/source/index.js", "import 'bundled'"),
+    ];
+    let (output, _) = run("indirect", &files);
+    let found: Vec<&str> = output
+        .lines()
+        .filter(|line| line.starts_with("  "))
+        .collect();
+    assert_eq!(
+        found[..found.len() - 1],
+        ["  unused  packages/generated/package.json:1:79"]
+    );
+}
