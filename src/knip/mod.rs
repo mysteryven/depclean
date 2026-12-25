@@ -18,6 +18,8 @@ use self::{
 
 use crate::package::read_json;
 
+#[cfg_attr(not(test), expect(dead_code, reason = "reading `scripts` comes next"))]
+mod args;
 mod catalog;
 mod comments;
 mod config;
@@ -34,6 +36,8 @@ mod manifest;
 mod packages;
 mod path;
 mod resolve;
+#[cfg_attr(not(test), expect(dead_code, reason = "reading `scripts` comes next"))]
+mod shell;
 mod tsconfig;
 
 pub const HELP: &str = "Usage: depclean --knip [OPTIONS]
