@@ -4,6 +4,7 @@
 use std::path::Path;
 
 mod check;
+pub mod knip;
 mod mentions;
 mod options;
 mod package;
