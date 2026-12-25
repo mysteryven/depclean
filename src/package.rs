@@ -128,7 +128,7 @@ pub fn read_json(path: &Path) -> Result<Value, String> {
 /// A package found in `node_modules`.
 pub struct Installed {
     pub dir: PathBuf,
-    pub manifest: Value,
+    pub manifest: Arc<Value>,
 }
 
 /// Looks up installed packages, and remembers the result.
@@ -136,6 +136,10 @@ pub struct Installed {
 pub struct Packages {
     /// By the directory to look from, and the name.
     cache: Mutex<HashMap<(PathBuf, String), Lookup>>,
+    /// The manifests by their directory.
+    manifests: Mutex<HashMap<PathBuf, Option<Arc<Value>>>>,
+    /// Whether a directory has a `node_modules`. Most of them don't.
+    has_modules: Mutex<HashMap<PathBuf, bool>>,
 }
 
 type Lookup = Option<Arc<Installed>>;
@@ -147,7 +151,7 @@ impl Packages {
         if let Some(found) = self.cache.lock().unwrap().get(&key) {
             return found.clone();
         }
-        let found = find_installed(name, dir).map(Arc::new);
+        let found = self.find_installed(name, dir).map(Arc::new);
         self.cache.lock().unwrap().insert(key, found.clone());
         found
     }
@@ -156,35 +160,55 @@ impl Packages {
         self.find(name, dir)
             .is_some_and(|package| package.manifest.get("bin").is_some())
     }
-}
 
-fn find_installed(name: &str, dir: &Path) -> Option<Installed> {
-    // A relative import belongs to the project itself. Like depcheck, this makes
-    // its own peer dependencies count as used.
-    if matches!(name, "." | "..") {
-        let dir = dir.join(name);
-        let manifest = read_json(&dir.join("package.json")).ok()?;
-        return Some(Installed { dir, manifest });
-    }
-    if name.is_empty() || name.starts_with(['.', '/']) {
-        return None;
-    }
-    // Packages with `exports` can import themselves by name.
-    let own = dir
-        .ancestors()
-        .find_map(|dir| Some((dir, read_json(&dir.join("package.json")).ok()?)));
-    if let Some((dir, manifest)) = own {
-        let is_self = manifest.get("name").and_then(Value::as_str) == Some(name);
-        if is_self && manifest.get("exports").is_some() {
-            let dir = dir.to_path_buf();
+    fn find_installed(&self, name: &str, dir: &Path) -> Option<Installed> {
+        // A relative import belongs to the project itself. Like depcheck, this makes
+        // its own peer dependencies count as used.
+        if matches!(name, "." | "..") {
+            let dir = dir.join(name);
+            let manifest = self.manifest(&dir)?;
             return Some(Installed { dir, manifest });
         }
+        if name.is_empty() || name.starts_with(['.', '/']) {
+            return None;
+        }
+        // Packages with `exports` can import themselves by name.
+        let mut dirs = dir.ancestors();
+        let own = dirs.find_map(|dir| Some((dir, self.manifest(dir)?)));
+        if let Some((dir, manifest)) = own {
+            let is_self = manifest.get("name").and_then(Value::as_str) == Some(name);
+            if is_self && manifest.get("exports").is_some() {
+                let dir = dir.to_path_buf();
+                return Some(Installed { dir, manifest });
+            }
+        }
+        let mut dirs = dir.ancestors().filter(|dir| self.has_modules(dir));
+        dirs.find_map(|dir| {
+            let dir = dir.join("node_modules").join(name);
+            let manifest = self.manifest(&dir)?;
+            Some(Installed { dir, manifest })
+        })
     }
-    dir.ancestors().find_map(|dir| {
-        let dir = dir.join("node_modules").join(name);
-        let manifest = read_json(&dir.join("package.json")).ok()?;
-        Some(Installed { dir, manifest })
-    })
+
+    fn manifest(&self, dir: &Path) -> Option<Arc<Value>> {
+        if let Some(found) = self.manifests.lock().unwrap().get(dir) {
+            return found.clone();
+        }
+        let found = read_json(&dir.join("package.json")).ok().map(Arc::new);
+        let mut manifests = self.manifests.lock().unwrap();
+        manifests.insert(dir.to_path_buf(), found.clone());
+        found
+    }
+
+    fn has_modules(&self, dir: &Path) -> bool {
+        if let Some(found) = self.has_modules.lock().unwrap().get(dir) {
+            return *found;
+        }
+        let found = dir.join("node_modules").is_dir();
+        let mut known = self.has_modules.lock().unwrap();
+        known.insert(dir.to_path_buf(), found);
+        found
+    }
 }
 
 /// Replaces a `#specifier` using the `imports` of `package.json`.
