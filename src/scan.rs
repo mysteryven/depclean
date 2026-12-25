@@ -10,6 +10,8 @@ use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
 use regex::Regex;
 
+use crate::package::package_name;
+
 /// The dialect a parser accepts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lang {
@@ -32,6 +34,9 @@ pub struct Detectors {
     pub grunt_load_task_call: bool,
     pub express_view_engine: bool,
     pub import_type: bool,
+    /// Finds strings that are the name of a declared package, such as
+    /// `target: "pino-pretty"`. depcheck doesn't have this.
+    pub literals: bool,
 }
 
 impl Detectors {
@@ -40,6 +45,7 @@ impl Detectors {
         Self {
             express_view_engine: false,
             import_type: false,
+            literals: false,
             ..Self::from_names(&[
                 "importDeclaration",
                 "exportDeclaration",
@@ -84,12 +90,12 @@ pub struct SyntaxError {
 
 /// Finds the raw specifiers used by the code, in source order.
 ///
-/// `has_types` tells whether an `@types` package is declared.
+/// `is_declared` tells whether a package is declared.
 pub fn scan(
     source: &str,
     lang: Lang,
     detectors: &Detectors,
-    has_types: &dyn Fn(&str) -> bool,
+    is_declared: &dyn Fn(&str) -> bool,
 ) -> Result<Vec<String>, SyntaxError> {
     if is_deeply_nested(source) {
         return Err(SyntaxError {
@@ -101,7 +107,7 @@ pub fn scan(
         parse(source, source_type, |program| {
             let mut scanner = Scanner {
                 detectors,
-                has_types,
+                is_declared,
                 found: Vec::new(),
                 seen: HashSet::new(),
             };
@@ -130,14 +136,14 @@ pub fn scan(
 pub fn scan_text(source: &str) -> Vec<String> {
     static SPECIFIER: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-            r#"(?m)^\s*(?:import|export)\b[^'"`;()]*?\bfrom\s*['"]([^'"\n]+)['"]|^\s*import\s*['"]([^'"\n]+)['"]|\b(?:require|require\.resolve|import)\(\s*['"`]([^'"`$\n]+)['"`]\s*\)"#,
+            r#"(?m)^\s*(?:import|export)\b[^'"`;()]*?\bfrom\s*['"]([^'"\n]+)['"]|^\s*import\s*['"]([^'"\n]+)['"]|\b(?:require|require\.resolve|import)\(\s*['"`]([^'"`$\n]+)['"`]\s*[,)]"#,
         )
         .unwrap()
     });
-    let has_types = |_: &str| false;
+    let is_declared = |_: &str| false;
     let mut scanner = Scanner {
         detectors: &Detectors::default(),
-        has_types: &has_types,
+        is_declared: &is_declared,
         found: Vec::new(),
         seen: HashSet::new(),
     };
@@ -204,7 +210,7 @@ fn is_deeply_nested(source: &str) -> bool {
 
 struct Scanner<'o> {
     detectors: &'o Detectors,
-    has_types: &'o dyn Fn(&str) -> bool,
+    is_declared: &'o dyn Fn(&str) -> bool,
     found: Vec<String>,
     seen: HashSet<String>,
 }
@@ -229,6 +235,21 @@ impl Scanner<'_> {
         } else {
             for part in parts {
                 self.add(part);
+            }
+        }
+    }
+
+    /// Handles `jest.mock("a")`, `vi.importActual("a")` and the like.
+    fn detect_mock(&mut self, call: &CallExpression) {
+        let Expression::StaticMemberExpression(callee) = &call.callee else {
+            return;
+        };
+        let is_runner = matches!(&callee.object, Expression::Identifier(object)
+            if matches!(object.name.as_str(), "jest" | "vi" | "vitest" | "mock"));
+        if let (true, Some(Argument::StringLiteral(name))) = (is_runner, call.arguments.first()) {
+            let name = name.value.as_str().and_then(package_name);
+            if let Some(name) = name.filter(|name| (self.is_declared)(name)) {
+                self.add(&name);
             }
         }
     }
@@ -333,7 +354,7 @@ impl<'a> Visit<'a> for Scanner<'_> {
             // `import type` only needs the types, if they are declared.
             let package = source.split('/').next().unwrap_or_default();
             let types_package = format!("@types/{package}");
-            if (self.has_types)(&types_package) {
+            if (self.is_declared)(&types_package) {
                 self.add(&types_package);
                 return;
             }
@@ -378,6 +399,24 @@ impl<'a> Visit<'a> for Scanner<'_> {
         // Children first, the order upstream lists nodes in.
         walk::walk_call_expression(self, call);
         self.detect_call(call);
+        if self.detectors.literals {
+            self.detect_mock(call);
+        }
+    }
+
+    fn visit_string_literal(&mut self, literal: &StringLiteral<'a>) {
+        // Other names may be ordinary words.
+        let is_distinctive = |name: &str| name.contains(['-', '/', '.']);
+        if self.detectors.literals {
+            let name = literal.value.as_str().filter(|text| text.len() < 100);
+            let name = name
+                .filter(|text| is_distinctive(text))
+                .and_then(package_name);
+            if let Some(name) = name.filter(|name| is_distinctive(name) && (self.is_declared)(name))
+            {
+                self.add(&name);
+            }
+        }
     }
 
     fn visit_switch_case(&mut self, case: &SwitchCase<'a>) {

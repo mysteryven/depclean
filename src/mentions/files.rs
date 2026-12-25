@@ -1,0 +1,143 @@
+//! Which files can mention packages.
+
+use std::path::Path;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// The `package.json` of the project.
+    Manifest,
+    /// Configuration in JavaScript or TypeScript.
+    Script,
+    /// JSON, YAML, TOML and shell scripts.
+    Data,
+    TsConfig,
+    Style,
+    /// Files with imports between their markup.
+    Markup,
+}
+
+/// These list packages without using them.
+const LISTS: &[&str] = &[
+    ".depcheckrc",
+    ".npmrc",
+    ".ncurc",
+    ".package-lock",
+    ".pnp",
+    ".renovaterc",
+    ".syncpackrc",
+    "bun.lock",
+    "composer.",
+    "deno.lock",
+    "dependabot.",
+    "knip.",
+    ".knip.",
+    "npm-shrinkwrap.",
+    "package-lock.",
+    "pnpm-lock.",
+    "pnpm-workspace.",
+    "renovate.",
+    "yarn.lock",
+];
+
+/// Configuration without `config` in its name.
+const CONFIGURATION: &[&str] = &[
+    "angular.json",
+    "app.json",
+    "ember-cli-build.js",
+    "gridsome.server.js",
+    "gruntfile.js",
+    "gulpfile.js",
+    "nx.json",
+    "project.json",
+    "turbo.json",
+];
+
+impl Kind {
+    pub fn of(path: &Path, root: &Path) -> Option<Self> {
+        let name = path.file_name()?.to_str()?.to_lowercase();
+        let dir = path.strip_prefix(root).ok()?.parent()?;
+        let is_root = dir.as_os_str().is_empty();
+        if name == "package.json" {
+            return is_root.then_some(Self::Manifest);
+        }
+        if LISTS.iter().any(|list| name.starts_with(list)) {
+            return None;
+        }
+        let is_hidden = name.starts_with('.')
+            || dir
+                .iter()
+                .any(|part| part.to_string_lossy().starts_with('.'));
+        let is_configuration = is_hidden
+            || [".config.", ".conf.", ".workspace."]
+                .iter()
+                .any(|part| name.contains(part))
+            || CONFIGURATION.contains(&name.as_str())
+            || name.starts_with("webpack.");
+        let extension = match name.rsplit_once('.') {
+            Some((start, extension)) if !start.is_empty() => extension,
+            _ => "",
+        };
+        match extension {
+            "json" | "jsonc" if name.starts_with("tsconfig") || name.contains(".tsconfig.") => {
+                Some(Self::TsConfig)
+            }
+            "json" | "jsonc" | "json5" | "yml" | "yaml" | "toml" => {
+                (is_root || is_configuration).then_some(Self::Data)
+            }
+            "js" | "mjs" | "cjs" | "jsx" | "ts" | "mts" | "cts" | "tsx" => {
+                (is_configuration).then_some(Self::Script)
+            }
+            "css" | "pcss" | "postcss" | "less" | "scss" | "sass" | "styl" => Some(Self::Style),
+            "astro" | "gjs" | "gts" | "html" | "marko" | "mdx" | "svelte" | "vue" => {
+                Some(Self::Markup)
+            }
+            "sh" | "bash" | "schema" => (is_root || is_hidden).then_some(Self::Data),
+            "" => {
+                let is_known = matches!(
+                    name.as_str(),
+                    "dockerfile" | "makefile" | "justfile" | "procfile"
+                );
+                (is_hidden || is_known).then_some(Self::Data)
+            }
+            _ if name.starts_with('.') => Some(Self::Data),
+            _ => None,
+        }
+    }
+}
+
+/// The tool that the name of a configuration file starts with: `babel` for
+/// `.babelrc.json` and `babel.config.js`.
+pub fn tool(path: &Path) -> String {
+    let name = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_lowercase();
+    let name = name.trim_start_matches('.');
+    let tool = name.split('.').next().unwrap_or(name);
+    tool.strip_suffix("rc").unwrap_or(tool).to_string()
+}
+
+/// The packages that compile a file, though nothing names them.
+pub fn compilers(path: &Path, source: &str) -> Vec<&'static str> {
+    const LANGUAGES: &[(&str, &[&str])] = &[
+        ("less", &["less"]),
+        ("sass", &["sass", "sass-embedded", "node-sass"]),
+        ("scss", &["sass", "sass-embedded", "node-sass"]),
+        ("styl", &["stylus"]),
+        ("stylus", &["stylus"]),
+    ];
+    let extension = path.extension().unwrap_or_default().to_string_lossy();
+    let is_used = |language: &str| match extension.as_ref() {
+        // `<style lang="scss">`
+        "astro" | "html" | "svelte" | "vue" => ['"', '\'']
+            .iter()
+            .any(|quote| source.contains(&format!("lang={quote}{language}{quote}"))),
+        extension => extension == language,
+    };
+    LANGUAGES
+        .iter()
+        .filter(|(language, _)| is_used(language))
+        .flat_map(|(_, packages)| packages.iter().copied())
+        .collect()
+}

@@ -15,14 +15,13 @@ mod jest;
 mod karma;
 mod manifest;
 mod mocha;
-mod modern;
 mod tools;
 mod webpack;
 
 /// Returns package names. Files the tool doesn't use give none.
 pub type Special = fn(&File) -> Vec<String>;
 
-/// The first ones have the names that depcheck uses.
+/// The names are those depcheck uses.
 pub const SPECIALS: &[(&str, Special)] = &[
     ("babel", babel::parse),
     ("bin", bin::parse),
@@ -43,14 +42,6 @@ pub const SPECIALS: &[(&str, Special)] = &[
     ("tslint", tools::tslint),
     ("ttypescript", tools::ttypescript),
     ("webpack", webpack::parse),
-    // depcheck doesn't have these.
-    ("commitlint", modern::commitlint),
-    ("eslint-flat", modern::eslint_flat),
-    ("postcss", modern::postcss),
-    ("prettier-config", modern::prettier),
-    ("semantic-release", modern::semantic_release),
-    ("stylelint", modern::stylelint),
-    ("vitest", modern::vitest),
 ];
 
 pub fn by_name(name: &str) -> Option<Special> {
@@ -128,7 +119,6 @@ pub fn is_candidate(name: &str) -> bool {
     NAMES.contains(&name)
         || PREFIXES.iter().any(|prefix| name.starts_with(prefix))
         || jest::is_config(name)
-        || modern::is_config(name)
         || tools::is_tsconfig(name)
         || webpack::is_config(name)
 }
