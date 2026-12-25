@@ -12,6 +12,11 @@ test *names: build
 compare *dirs: build
   cd packages/depclean && npm run -s build && npm run -s compare -- {{dirs}}
 
+# Runs depcheck's and Knip's test cases, and writes which ones pass to
+# COMPATIBILITY.md and the README. `just compat --check` only compares.
+compat *args: build
+  cd packages/depclean && npm run -s compat -- {{args}}
+
 # Everything. Needs `npm ci --ignore-scripts` in packages/depclean.
 verify: build
   cargo fmt --check
@@ -21,3 +26,4 @@ verify: build
   cd packages/depclean && npm test
   just test
   just compare
+  just compat --check

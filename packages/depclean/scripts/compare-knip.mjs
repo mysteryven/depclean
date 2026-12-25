@@ -1,7 +1,6 @@
 // Compares the unused dependencies that depclean and Knip find.
 //
-//   npm i --prefix <dir> knip typescript @types/node
-//   KNIP=<dir>/node_modules/knip/bin/knip.js npm run compare:knip [-- <dir>...]
+//   npm run compare:knip [-- <dir>...]
 //
 // Without arguments this runs on the fixtures of Knip's plugins. `false` is a
 // dependency only depclean reports, `missed` one that only Knip reports.
@@ -12,8 +11,7 @@ import { join, relative, resolve } from 'node:path';
 
 const repository = resolve(import.meta.dirname, '../../..');
 const BINARY = process.env.DEPCLEAN_BINARY ?? join(repository, 'target/release/depclean');
-const { KNIP } = process.env;
-if (!KNIP) throw new Error('Set KNIP to the path of knip.js');
+const KNIP = resolve(import.meta.dirname, '../node_modules/knip/bin/knip.js');
 
 const run = (file, args, cwd) =>
   new Promise((done) => {
