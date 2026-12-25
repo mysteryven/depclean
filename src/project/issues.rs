@@ -40,7 +40,7 @@ pub struct Symbol {
 }
 
 impl Issue {
-    pub fn to_json(&self) -> Value {
+    pub fn to_details(&self) -> Value {
         let position = |position: &Position| match position.line {
             // It is about the whole file, or nowhere to be found.
             0 => json!({}),

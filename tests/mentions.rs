@@ -27,7 +27,7 @@ fn unused(file: &str, content: &str, deps: &[&str]) -> Vec<String> {
         serde_json::from_str::<Value>(&output).unwrap()
     };
     let depcheck = run("--json");
-    let report = run("--reporter=json");
+    let report = run("--reporter=details");
     fs::remove_dir_all(&dir).unwrap();
     assert_eq!(depcheck["missing"], json!({}), "{file}");
     let unused: Vec<String> = serde_json::from_value(depcheck["devDependencies"].clone()).unwrap();

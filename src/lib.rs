@@ -42,14 +42,22 @@ The options of depcheck, such as --json and --ignores, give its report.";
 /// What depcheck exits with if there is an issue.
 const DEPCHECK_ISSUE: u8 = 255;
 
-/// Runs the command line interface. Returns what to print, and the exit code.
-pub fn run(args: &[String]) -> Result<(String, u8), String> {
+/// What the two exit with if they can't do their work.
+const DEPCHECK_FAILURE: u8 = 255;
+const FAILURE: u8 = 2;
+
+/// What to print, and the exit code.
+type Output = (String, u8);
+
+/// Runs the command line interface. If something is wrong with the options or the
+/// project, that is the error.
+pub fn run(args: &[String]) -> Result<Output, Output> {
     run_on_github(args, None)
 }
 
 /// The same in a workflow of GitHub, which shows issues next to the code.
 /// `repository` is its directory.
-pub fn run_on_github(args: &[String], repository: Option<&str>) -> Result<(String, u8), String> {
+pub fn run_on_github(args: &[String], repository: Option<&str>) -> Result<Output, Output> {
     let has = |names: [&str; 2]| args.iter().any(|arg| names.contains(&arg.as_str()));
     if has(["-h", "--help"]) {
         return Ok((HELP.to_string(), 0));
@@ -57,14 +65,15 @@ pub fn run_on_github(args: &[String], repository: Option<&str>) -> Result<(Strin
     if has(["-V", "--version"]) {
         return Ok((env!("CARGO_PKG_VERSION").to_string(), 0));
     }
-    match options::is_for_depcheck(args)? {
-        true => run_as_depcheck(args),
-        false => project::run(args, repository),
+    match options::is_for_depcheck(args) {
+        Ok(true) => run_as_depcheck(args).map_err(|error| (error, DEPCHECK_FAILURE)),
+        Ok(false) => project::run(args, repository).map_err(|error| (error, FAILURE)),
+        Err(error) => Err((error, FAILURE)),
     }
 }
 
 /// Gives the report of depcheck, with its options.
-fn run_as_depcheck(args: &[String]) -> Result<(String, u8), String> {
+fn run_as_depcheck(args: &[String]) -> Result<Output, String> {
     let options = Options::read(args)?;
     let dir = &options.dir;
     let root = std::path::absolute(dir).map_err(|error| error.to_string())?;

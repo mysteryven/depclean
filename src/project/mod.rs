@@ -70,6 +70,15 @@ pub fn has_option(arg: &str) -> bool {
     NAMES.contains(&arg.split('=').next().unwrap_or(arg))
 }
 
+#[derive(Default, Clone, Copy)]
+enum Format {
+    #[default]
+    Text,
+    Json,
+    /// Everything that is known, for tests.
+    Details,
+}
+
 #[derive(Default)]
 struct Options {
     dir: String,
@@ -80,7 +89,7 @@ struct Options {
     includes_entries: bool,
     reports_subpaths: bool,
     mode: Mode,
-    is_json: bool,
+    format: Format,
     has_exit_code: bool,
 }
 
@@ -117,9 +126,10 @@ pub fn run(args: &[String], repository: Option<&str>) -> Result<(String, u8), St
             "--production" => options.mode = Mode::Production,
             "--strict" => options.mode = Mode::Strict,
             "--reporter" => {
-                options.is_json = match value()?.as_str() {
-                    "json" => true,
-                    "symbols" => false,
+                options.format = match value()?.as_str() {
+                    "json" => Format::Json,
+                    "details" => Format::Details,
+                    "symbols" => Format::Text,
                     name => return Err(format!("Unknown reporter: {name}")),
                 }
             }
@@ -155,9 +165,10 @@ pub fn run(args: &[String], repository: Option<&str>) -> Result<(String, u8), St
     let report = files::find_issues(&root, &config, &workspaces, &names, &settings, &ours)?;
     let mut kinds = report.issues.iter().map(|issue| issue.kind);
     let has_issue = kinds.any(|kind| settings.severity(kind) == "error") && options.has_exit_code;
-    let output = match options.is_json {
-        true => to_json(&report, &settings, &workspaces),
-        false => {
+    let output = match options.format {
+        Format::Json => report::to_json(&report, &settings),
+        Format::Details => to_details(&report, &settings, &workspaces),
+        Format::Text => {
             let mut text = report::to_text(&report, &config);
             if let Some(repository) = repository {
                 text += &report::to_annotations(&report, &settings, &root, repository);
@@ -168,12 +179,12 @@ pub fn run(args: &[String], repository: Option<&str>) -> Result<(String, u8), St
     Ok((output, has_issue.into()))
 }
 
-fn to_json(report: &Report, settings: &Settings, workspaces: &[Workspace]) -> String {
+fn to_details(report: &Report, settings: &Settings, workspaces: &[Workspace]) -> String {
     let mut issues: BTreeMap<&str, BTreeMap<&str, Vec<Value>>> = BTreeMap::new();
     let mut counters = BTreeMap::new();
     for issue in &report.issues {
         let files = issues.entry(issue.kind).or_default();
-        let mut value = issue.to_json();
+        let mut value = issue.to_details();
         value["severity"] = settings.severity(issue.kind).into();
         files.entry(&issue.file).or_default().push(value);
         *counters.entry(issue.kind).or_insert(0) += 1;

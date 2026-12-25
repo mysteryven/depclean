@@ -4,9 +4,6 @@ use std::{
     process::ExitCode,
 };
 
-/// Like depcheck, which exits with -1.
-const FAILURE: u8 = 255;
-
 fn main() -> ExitCode {
     // The parser is recursive, so give deeply nested code more room than the
     // 2 MiB default. Only the part that gets used takes up memory.
@@ -16,7 +13,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let repository = repository_on_github();
     let result = pool
-        .map_err(|error| error.to_string())
+        .map_err(|error| (error.to_string(), 2))
         .and_then(|pool| pool.install(|| depclean::run_on_github(&args, repository.as_deref())));
     match result {
         Ok((output, code)) => {
@@ -28,9 +25,9 @@ fn main() -> ExitCode {
             }
             ExitCode::from(code)
         }
-        Err(message) => {
+        Err((message, code)) => {
             eprintln!("{message}");
-            ExitCode::from(FAILURE)
+            ExitCode::from(code)
         }
     }
 }

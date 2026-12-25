@@ -47,7 +47,7 @@ fn reads_files_that_are_not_javascript() {
     let args = [
         "--directory",
         &dir.to_string_lossy(),
-        "--reporter=json",
+        "--reporter=details",
         "--include=all",
     ];
     let result = depclean::run(&args.map(String::from));

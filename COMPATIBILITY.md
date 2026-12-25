@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 941 | 217 | 293 | 625 | 81.2% |
+| [Knip](https://knip.dev) 6.58.0 | 949 | 209 | 293 | 625 | 81.9% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs something about a tool that depclean doesn't know yet.
@@ -942,7 +942,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 
 | Group | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| cli | 3 | 59 | 150 | 0 | 4.8% |
+| cli | 11 | 51 | 150 | 0 | 17.7% |
 | compilers | 9 | 4 | 5 | 28 | 69.2% |
 | dependencies | 64 | 3 | 3 | 3 | 95.5% |
 | e2e | 0 | 2 | 0 | 0 | 0.0% |
@@ -988,11 +988,11 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Read a nested .gitignore outside the workspace directories of a monorepo
 
 </details>
-<details><summary>❌ test/cli/cli-include.test.ts: 2 of 4</summary>
+<details><summary>✅ test/cli/cli-include.test.ts: 4 of 4</summary>
 
-- ❌ knip --include file,dep
+- ✅ knip --include file,dep
 - ✅ knip --include files --include dependencies
-- ❌ knip --include files --include deps
+- ✅ knip --include files --include deps
 - ✅ knip --include files,dependencies
 
 </details>
@@ -1087,17 +1087,17 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 knip --reporter github-actions --treat-tag-hints-as-errors
 
 </details>
-<details><summary>❌ test/cli/cli-reporter-json-catalog.test.ts: 0 of 1</summary>
+<details><summary>✅ test/cli/cli-reporter-json-catalog.test.ts: 1 of 1</summary>
 
-- ❌ knip --reporter json (catalog)
+- ✅ knip --reporter json (catalog)
 
 </details>
-<details><summary>❌ test/cli/cli-reporter-json.test.ts: 0 of 4</summary>
+<details><summary>✅ test/cli/cli-reporter-json.test.ts: 4 of 4</summary>
 
-- ❌ knip --reporter json (dependencies)
-- ❌ knip --reporter json (enum members)
-- ❌ knip --reporter json (exports & types)
-- ❌ knip --reporter json (files, unlisted & unresolved)
+- ✅ knip --reporter json (dependencies)
+- ✅ knip --reporter json (enum members)
+- ✅ knip --reporter json (exports & types)
+- ✅ knip --reporter json (files, unlisted & unresolved)
 
 </details>
 <details><summary>🚫 test/cli/cli-reporter-markdown-short.test.ts: 0 of 0</summary>
@@ -1165,10 +1165,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 Find entries in route groups and dynamic route directories
 
 </details>
-<details><summary>❌ test/cli/cli-suppressions-reporting.test.ts: 0 of 3</summary>
+<details><summary>❌ test/cli/cli-suppressions-reporting.test.ts: 1 of 3</summary>
 
 - ❌ JSON reporter keeps positions on suppressed issues
-- ❌ JSON reporter reports an empty suppressed list when there is no suppressions file
+- ✅ JSON reporter reports an empty suppressed list when there is no suppressions file
 - 🚫 JSON reporter reports suppressed issues separately from live ones
 - ❌ Suppressed count is reported without a TTY, so CI can see it
 - 🚫 The symbols reporter writes the suppressed count to the output file
