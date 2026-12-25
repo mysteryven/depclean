@@ -60,7 +60,6 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci --ignore-scripts
-      - run: npm run upstream
       - run: npm test
       - run: git diff --exit-code
 
