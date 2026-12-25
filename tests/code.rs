@@ -54,9 +54,10 @@ fn follows_commands_and_patterns_in_code() {
         "--directory",
         &*dir_text,
         "--reporter=json",
+        "--include=all",
         "--include-entry-exports",
     ];
-    let result = depclean::knip::run(&args.map(String::from));
+    let result = depclean::run(&args.map(String::from));
     fs::remove_dir_all(&dir).unwrap();
     let report: Value = serde_json::from_str(&result.unwrap().0).unwrap();
     let symbols = |kind: &str| -> Vec<&str> {

@@ -1,6 +1,9 @@
 //! Finds unused exports, and decides which issues to report.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, HashMap, HashSet},
+};
 
 use regex::Regex;
 use serde_json::{json, Value};
@@ -9,7 +12,7 @@ use super::{
     comments::Tags,
     config::{Config, Workspace},
     exports::{Export, Member},
-    glob::Globs,
+    glob::{Glob, Globs},
     graph::{File, Graph},
     lines::Position,
 };
@@ -90,6 +93,9 @@ pub const KINDS: [(&str, &str); 18] = [
     ("cycles", "Circular dependencies"),
 ];
 
+/// What to report unless told otherwise.
+const DEFAULT: [&str; 4] = ["dependencies", "devDependencies", "unlisted", "unresolved"];
+
 /// What `--dependencies` is short for.
 pub const DEPENDENCIES: [&str; 6] = [
     "dependencies",
@@ -132,7 +138,11 @@ impl Settings {
             let items = items.iter().flat_map(|item| item.split(','));
             items.map(String::from).collect()
         };
-        let (include, exclude) = (split(include), split(exclude));
+        let (mut include, exclude) = (split(include), split(exclude));
+        // Everything but the types that have to be asked for by name.
+        let has_all = include.iter().any(|name| name == "all");
+        include.retain(|name| name != "all");
+        let is_chosen = has_all || !include.is_empty();
         for name in include.iter().chain(&exclude) {
             if !KINDS.iter().any(|(kind, _)| kind == name) {
                 return Err(format!("Invalid issue type: {name}"));
@@ -166,9 +176,13 @@ impl Settings {
         }
 
         let is_add_on = |name: &str| matches!(name, "nsExports" | "nsTypes");
-        let is_default = included.iter().all(|name| is_add_on(name));
+        let is_default = included.iter().all(|name| is_add_on(name)) && (has_all || !is_chosen);
         let kinds = KINDS.iter().map(|(name, _)| *name).filter(|name| {
-            let is_included = is_default && !is_add_on(name) && *name != "cycles";
+            let is_included = is_default
+                && match has_all {
+                    true => !is_add_on(name) && *name != "cycles",
+                    false => DEFAULT.contains(name),
+                };
             (is_included || included.iter().any(|other| other == name))
                 && !excluded.iter().any(|other| other == name)
         });
@@ -211,7 +225,12 @@ impl Settings {
     }
 
     pub fn needs_packages(&self) -> bool {
-        let kinds = ["dependencies", "unlisted"];
+        let kinds = [
+            "dependencies",
+            "devDependencies",
+            "optionalPeerDependencies",
+            "unlisted",
+        ];
         kinds.iter().any(|kind| self.has(kind))
     }
 
@@ -220,9 +239,19 @@ impl Settings {
         EXPORTS.iter().chain(&add_ons).any(|kind| self.has(kind))
     }
 
+    pub fn includes_entries_of(&self, workspace: &Workspace) -> bool {
+        let own = workspace.setting("includeEntryExports");
+        own.and_then(Value::as_bool)
+            .unwrap_or(self.includes_entries)
+    }
+
     /// Whether nothing has to use exports with these tags.
     fn is_exempt(&self, tags: &Tags) -> bool {
         is_public(tags) || self.is_production && tags.contains("@internal")
+    }
+
+    fn leaves_out(&self, tag: &String) -> bool {
+        self.tags[1].contains(tag)
     }
 
     pub fn is_ignored(&self, tags: &Tags) -> bool {
@@ -266,39 +295,41 @@ struct Finder<'g> {
     ignored_members: Vec<Regex>,
 }
 
-/// Knip takes text that looks like a pattern as one.
+pub fn is_pattern(text: &str) -> bool {
+    text.contains(['*', '+', '\\', '(', '|', '{', '^', '$'])
+}
+
+/// Text that looks like a pattern is one.
 pub fn to_pattern(value: &Value) -> Option<Regex> {
     let text = match value {
-        Value::String(text) if text.contains(['*', '+', '\\', '(', '|', '{', '^', '$']) => text,
+        Value::String(text) if is_pattern(text) => text,
         Value::String(text) => return Regex::new(&format!("^{}$", regex::escape(text))).ok(),
         value => value.get(REGEX)?.as_str()?,
     };
     Regex::new(text).ok()
 }
 
-/// Finds the issues in one file.
+/// Finds the issues in one file, and tags that make no difference.
 pub fn find_in_file(
     graph: &Graph,
     file: File,
     path: &str,
     workspace: &Workspace,
     settings: &Settings,
-) -> Vec<Issue> {
-    let includes_entries = workspace
-        .setting("includeEntryExports")
-        .and_then(Value::as_bool);
+) -> (Vec<Issue>, Vec<Value>) {
     let ignored = workspace.setting("ignoreMembers").and_then(Value::as_array);
     let ignored = ignored.into_iter().flatten();
     let finder = Finder {
         graph,
         settings,
         file,
-        includes_entries: includes_entries.unwrap_or(settings.includes_entries),
+        includes_entries: settings.includes_entries_of(workspace),
         used_in_file: UsedInFile(workspace.setting("ignoreExportsUsedInFile")),
         ignored_members: ignored.filter_map(to_pattern).collect(),
     };
     let node = &graph.nodes[file];
     let mut issues = Vec::new();
+    let mut tags = Vec::new();
     let mut add = |kind, name: &str, parent: Option<String>, symbol_kind, position| {
         if settings.has(kind) {
             issues.push(Issue {
@@ -326,7 +357,9 @@ pub fn find_in_file(
         for export in &node.module.exports {
             match finder.check(export) {
                 Verdict::Used => {
-                    for member in finder.unused_members(export) {
+                    let members = finder.members(export);
+                    tags.extend(finder.needless_member_tags(export, &members));
+                    for member in members.unused {
                         let kind = match export.kind {
                             "enum" => "enumMembers",
                             _ => "namespaceMembers",
@@ -338,6 +371,7 @@ pub fn find_in_file(
                 Verdict::Unused(kind, parent) => {
                     add(kind, &export.name, parent, export.kind, export.position);
                 }
+                Verdict::Tagged => tags.extend(finder.needless_tags(export)),
                 Verdict::Ignored => {}
             }
         }
@@ -364,20 +398,35 @@ pub fn find_in_file(
             });
         }
     }
-    issues
+    let tags = tags.into_iter().map(|(name, tag)| {
+        json!({ "type": "tag", "filePath": path, "identifier": name, "tagName": tag })
+    });
+    (issues, tags.collect())
+}
+
+/// Members of an export to report, and used ones with a tag to leave them out.
+#[derive(Default)]
+struct Members<'e> {
+    unused: Vec<&'e Member>,
+    tagged: Vec<&'e Member>,
 }
 
 enum Verdict {
     Used,
     Ignored,
+    /// Tags say to leave it out.
+    Tagged,
     /// With the type of the issue, and the namespace that has it.
     Unused(&'static str, Option<String>),
 }
 
 impl Finder<'_> {
     fn check(&self, export: &Export) -> Verdict {
-        if self.settings.is_exempt(&export.tags) || self.settings.is_ignored(&export.tags) {
+        if is_public(&export.tags) {
             return Verdict::Ignored;
+        }
+        if self.settings.is_exempt(&export.tags) || self.settings.is_ignored(&export.tags) {
+            return Verdict::Tagged;
         }
         let node = &self.graph.nodes[self.file];
         if node.links.is_some() {
@@ -437,7 +486,46 @@ impl Finder<'_> {
         })
     }
 
-    fn unused_members<'e>(&self, export: &'e Export) -> Vec<&'e Member> {
+    /// The tags of an export that say to leave it out, although something uses it. Tags
+    /// that hide unused members do make a difference.
+    fn needless_tags<'e>(&self, export: &'e Export) -> Vec<(String, &'e String)> {
+        if self.graph.nodes[self.file].links.is_none() {
+            return Vec::new();
+        }
+        let found = self
+            .graph
+            .find(self.file, &export.name, self.includes_entries, false);
+        if !found.is_used && !self.is_needed(export, &mut HashSet::new()) {
+            return Vec::new();
+        }
+        let members = match found.is_used {
+            true => self.members(export),
+            false => Members::default(),
+        };
+        let mut found = self.needless_member_tags(export, &members);
+        if members.unused.is_empty() {
+            let tags = export.tags.iter().filter(|tag| {
+                self.settings.leaves_out(tag) || self.settings.is_production && *tag == "@internal"
+            });
+            found.extend(tags.map(|tag| (export.name.clone(), tag)));
+        }
+        found
+    }
+
+    fn needless_member_tags<'e>(
+        &self,
+        export: &Export,
+        members: &Members<'e>,
+    ) -> Vec<(String, &'e String)> {
+        let members = members.tagged.iter().flat_map(|member| {
+            let tags = member.tags.iter();
+            let tags = tags.filter(|tag| self.settings.leaves_out(tag));
+            tags.map(|tag| (format!("{}.{}", export.name, member.name), tag))
+        });
+        members.collect()
+    }
+
+    fn members<'e>(&self, export: &'e Export) -> Members<'e> {
         let is_enum = export.kind == "enum";
         let kind = if is_enum {
             "enumMembers"
@@ -452,7 +540,7 @@ impl Finder<'_> {
             || is_passed_on && !self.settings.has("nsTypes")
             || self.graph.is_enumerated(self.file, &export.name)
         {
-            return Vec::new();
+            return Members::default();
         }
         let prefix = format!("{}.", export.name);
         let has_member = links.is_some_and(|links| {
@@ -462,20 +550,26 @@ impl Finder<'_> {
                 .any(|member| member.starts_with(&prefix))
         });
         if is_enum && is_passed_on && !has_member {
-            return Vec::new();
+            return Members::default();
         }
-        let members = export.members.iter().filter(|member| {
-            let path = format!("{prefix}{}", member.name);
-            !(self
-                .ignored_members
-                .iter()
-                .any(|pattern| pattern.is_match(&member.name))
+        let mut members = Members::default();
+        for member in &export.members {
+            let mut ignored = self.ignored_members.iter();
+            if ignored.any(|pattern| pattern.is_match(&member.name))
                 || self.settings.is_exempt(&member.tags)
-                || self.settings.is_ignored(&member.tags)
                 || member.is_used_in_file
-                || self.graph.find(self.file, &path, true, true).is_used)
-        });
-        members.collect()
+            {
+                continue;
+            }
+            let path = format!("{prefix}{}", member.name);
+            let is_used = self.graph.find(self.file, &path, true, true).is_used;
+            match (is_used, self.settings.is_ignored(&member.tags)) {
+                (false, false) => members.unused.push(member),
+                (true, true) => members.tagged.push(member),
+                _ => {}
+            }
+        }
+        members
     }
 }
 
@@ -483,6 +577,8 @@ impl Finder<'_> {
 pub struct Ignored {
     all: Globs,
     by_kind: BTreeMap<String, Globs>,
+    /// The files with issues that `ignore` and `ignoreFiles` left out.
+    left_out: [RefCell<HashSet<String>>; 2],
 }
 
 impl Ignored {
@@ -493,7 +589,11 @@ impl Ignored {
                 patterns.entry(kind).or_default().push(pattern.clone());
             }
         }
-        let files = config.ignored(workspaces, "ignoreFiles");
+        let patterns_of = |key: &str| {
+            let ignored = config.ignored(workspaces, key).into_iter();
+            ignored.map(|ignored| ignored.pattern).collect::<Vec<_>>()
+        };
+        let files = patterns_of("ignoreFiles");
         let mut by_kind: BTreeMap<String, Globs> = patterns
             .into_iter()
             .map(|(kind, patterns)| (kind, Globs::new(patterns)))
@@ -503,8 +603,9 @@ impl Ignored {
             by_kind.insert("ignoreFiles".to_string(), globs);
         }
         Self {
-            all: Globs::new(config.ignored(workspaces, "ignore")).or_everything_else(),
+            all: Globs::new(patterns_of("ignore")).or_everything_else(),
             by_kind,
+            left_out: Default::default(),
         }
     }
 
@@ -514,6 +615,18 @@ impl Ignored {
                 .get(kind)
                 .is_some_and(|globs| globs.matches(file))
         };
-        self.all.matches(file) || is_in(kind) || kind == "files" && is_in("ignoreFiles")
+        let leave_out = |index: usize| {
+            self.left_out[index].borrow_mut().insert(file.to_string());
+            true
+        };
+        self.all.matches(file) && leave_out(0)
+            || kind == "files" && is_in("ignoreFiles") && leave_out(1)
+            || is_in(kind)
+    }
+
+    /// Whether the pattern for `ignore` or `ignoreFiles` left out an issue.
+    pub fn is_needed(&self, key: &str, pattern: &Glob) -> bool {
+        let files = self.left_out[usize::from(key == "ignoreFiles")].borrow();
+        files.iter().any(|file| pattern.matches(file))
     }
 }

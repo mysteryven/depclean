@@ -1,3 +1,6 @@
+import { readdirSync } from 'node:fs';
+import path from 'node:path';
+
 // depclean does what Knip does with its default configuration, or with
 // `--production`. Test cases that need one of these other options are out of
 // scope, unless they pass anyway. Any other missing option makes a case fail.
@@ -36,6 +39,10 @@ const OPTIONS = [
 
 const REPORTERS = ['symbols', 'json'];
 
+// Languages for components, which depclean doesn't follow imports in. Test cases
+// that fail and have such a file in their fixture are out of scope too.
+const LANGUAGES = ['.astro', '.gjs', '.gts', '.marko', '.mdx', '.svelte', '.tsrx', '.vue'];
+
 const outside = (name) => {
   (globalThis.depcleanOutside ??= new Set()).add(name);
 };
@@ -50,4 +57,12 @@ export function checkArgs(args) {
 
 export function checkOption(name) {
   if (OPTIONS.includes(name)) outside(name);
+}
+
+export function checkFiles(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules') continue;
+    if (entry.isDirectory()) checkFiles(path.join(dir, entry.name));
+    else if (LANGUAGES.includes(path.extname(entry.name))) outside(path.extname(entry.name));
+  }
 }

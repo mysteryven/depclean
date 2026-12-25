@@ -1,5 +1,6 @@
-//! Finds unused files, exports and dependencies the way [Knip](https://knip.dev) does. This is a port of
-//! parts of Knip, which is under the ISC license:
+//! Finds unused files, exports and dependencies of a project by following its
+//! imports. This is a port of parts of [Knip](https://knip.dev), which is under
+//! the ISC license:
 //!
 //! Copyright 2022-2026 Lars Kappert
 //!
@@ -24,6 +25,7 @@ mod calls;
 mod catalog;
 mod commands;
 mod comments;
+mod compilers;
 mod config;
 mod cycles;
 mod exports;
@@ -31,6 +33,8 @@ mod files;
 mod gitignore;
 mod glob;
 mod graph;
+mod hints;
+mod ignores;
 mod imports;
 mod issues;
 mod lines;
@@ -41,30 +45,27 @@ mod resolve;
 mod scripts;
 mod shell;
 mod tsconfig;
+mod uses;
 
-pub const HELP: &str = "Usage: depclean --knip [OPTIONS]
-
-Finds unused files, exports and dependencies, imports of missing files, and
-files that import each other, with the configuration of Knip.
-
-Options:
-  --directory DIR          The project (default: the current directory)
-  -c, --config FILE        The configuration, instead of knip.json
-  --files                  Only report unused files
-  --exports                Only report unused exports
-  --dependencies           Only report unused, unlisted and unresolved packages
-  --cycles                 Only report files that import each other
-  --include TYPES          Only report these types of issues, such as files,exports
-  --exclude TYPES          Leave out these types of issues
-  --include-entry-exports  Report unused exports of entry files too
-  --include-subpath-exports
-                           Report unused subpaths of `exports`, and files only used there
-  --production             Only look at code for production, not at tests and tools
-  --strict                 Like --production, and workspaces have to list what they use
-  --tags TAGS              Only report exports with a tag, or without it for -TAG
-  --reporter NAME          How to print the result: symbols (default) or json
-  --no-exit-code           Always exit with 0
-  -h, --help               Show this help";
+/// Whether this is an option of `run`, with or without its value.
+pub fn has_option(arg: &str) -> bool {
+    const NAMES: &[&str] = &[
+        "--cycles",
+        "--dependencies",
+        "--exclude",
+        "--exports",
+        "--files",
+        "--include",
+        "--include-entry-exports",
+        "--include-subpath-exports",
+        "--no-exit-code",
+        "--production",
+        "--reporter",
+        "--strict",
+        "--tags",
+    ];
+    NAMES.contains(&arg.split('=').next().unwrap_or(arg))
+}
 
 #[derive(Default)]
 struct Options {
@@ -80,7 +81,7 @@ struct Options {
     has_exit_code: bool,
 }
 
-/// Runs the command line interface. Returns what to print, and the exit code.
+/// Returns what to print, and the exit code.
 pub fn run(args: &[String]) -> Result<(String, u8), String> {
     let mut options = Options {
         dir: ".".to_string(),
@@ -98,7 +99,6 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
             value.ok_or_else(|| format!("{name} needs a value"))
         };
         match name {
-            "-h" | "--help" => return Ok((HELP.to_string(), 0)),
             "--directory" => options.dir = value()?,
             "-c" | "--config" => options.config = Some(value()?),
             "--files" | "--cycles" => options.include.push(name[2..].to_string()),
@@ -120,7 +120,8 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
                 }
             }
             "--no-exit-code" => options.has_exit_code = false,
-            _ => return Err(format!("Unknown option: {name}")),
+            _ if name.starts_with('-') => return Err(format!("Unknown option: {name}")),
+            _ => options.dir = arg.clone(),
         }
     }
 
@@ -134,7 +135,7 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
     let manifest = read_json(&Path::new(&root).join("package.json"))
         .map_err(|error| format!("Unable to find package.json ({error})"))?;
     let config = config::Config::read(&root, &manifest, options.config.as_deref(), options.mode)?;
-    let workspaces = config.workspaces(&root, manifest, options.reports_subpaths);
+    let (workspaces, names) = config.workspaces(&root, manifest, options.reports_subpaths);
     let Options {
         include,
         exclude,
@@ -143,7 +144,9 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
         ..
     } = &options;
     let settings = Settings::new(&config, include, exclude, tags, *includes_entries)?;
-    let report = files::find_issues(&root, &config, &workspaces, &settings);
+    // This is about the same packages, whatever the report looks like.
+    let ours = crate::Options::read(std::slice::from_ref(&root))?;
+    let report = files::find_issues(&root, &config, &workspaces, &names, &settings, &ours)?;
     let mut kinds = report.issues.iter().map(|issue| issue.kind);
     let has_issue = kinds.any(|kind| settings.severity(kind) == "error") && options.has_exit_code;
     let output = match options.is_json {
@@ -166,7 +169,13 @@ fn to_json(report: &Report, settings: &Settings) -> String {
     let files = counters.get("files").unwrap_or(&0);
     counters.insert("processed", report.analyzed + files);
     counters.insert("total", report.total);
-    json!({ "issues": issues, "counters": counters }).to_string()
+    let report = json!({
+        "issues": issues,
+        "counters": counters,
+        "configurationHints": report.config_hints,
+        "tagHints": report.tag_hints,
+    });
+    report.to_string()
 }
 
 fn to_text(report: &Report) -> String {

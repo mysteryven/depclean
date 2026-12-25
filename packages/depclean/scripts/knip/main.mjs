@@ -1,8 +1,8 @@
 // Stands in for Knip's `main(options)`: asks the binary, and puts its report in
 // the form of Knip's.
 import path from 'node:path';
-import { run } from './binary.mjs';
-import { checkOption } from './scope.mjs';
+import { run, withDefaults } from './binary.mjs';
+import { checkFiles, checkOption } from './scope.mjs';
 
 const KINDS = [
   'files',
@@ -60,14 +60,26 @@ function toArgs({ createdFrom: options }) {
   });
 }
 
+// JSON has no patterns and no undefined, and the binary has no absolute paths.
+function toHint(hint, cwd) {
+  const { identifier, filePath } = hint;
+  return {
+    ...hint,
+    ...(identifier.$regex !== undefined && { identifier: new RegExp(identifier.$regex) }),
+    ...(filePath && { filePath: path.join(cwd, filePath) }),
+    ...(hint.workspaceName === null && { workspaceName: undefined }),
+  };
+}
+
 export async function main(options) {
   const { cwd, includedIssueTypes: included } = options;
+  checkFiles(cwd);
   const read = (args) => {
     const { stdout, stderr } = run(args);
     if (!stdout) throw new Error(stderr);
     return JSON.parse(stdout);
   };
-  const report = read(['--knip', '--directory', cwd, '--reporter', 'json', ...toArgs(options)]);
+  const report = read(['--directory', cwd, '--reporter', 'json', ...withDefaults(toArgs(options))]);
   const issues = Object.fromEntries(KINDS.map((type) => [type, {}]));
   const counters = { ...Object.fromEntries(KINDS.map((type) => [type, 0])), ...report.counters };
   for (const [type, files] of Object.entries(report.issues)) {
@@ -83,5 +95,7 @@ export async function main(options) {
       issues[type][file] = Object.fromEntries(entries);
     }
   }
-  return { issues, counters };
+  const configurationHints = report.configurationHints.map((hint) => toHint(hint, cwd));
+  const tagHints = new Set(report.tagHints.map((hint) => toHint(hint, cwd)));
+  return { issues, counters, configurationHints, tagHints };
 }

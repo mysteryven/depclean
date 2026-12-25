@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::knip::{args::Args, path::join};
+use crate::project::{args::Args, path::join};
 
 use super::{
     super::{is_internal, Context, Input, Kind},

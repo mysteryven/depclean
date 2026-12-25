@@ -1,5 +1,4 @@
-//! Parses the arguments of a command the way Knip does, without knowing all of
-//! its options.
+//! Parses the arguments of a command without knowing all of its options.
 
 use std::collections::{HashMap, HashSet};
 
