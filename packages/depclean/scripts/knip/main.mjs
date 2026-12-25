@@ -23,8 +23,9 @@ const KINDS = [
   'unlisted',
   'binaries',
 ];
+const EXPORTS = ['exports', 'types', 'nsExports', 'nsTypes'];
 // These make no difference without the feature they are about.
-const HARMLESS = ['args', 'cwd', 'isShowProgress', 'noSuppressions'];
+const HARMLESS = ['args', 'cwd', 'isShowProgress'];
 
 const toList = (value) => [value].flat().map(String);
 const toInclude = (value) => ['--include', toList(value).join()];
@@ -44,6 +45,7 @@ const OPTIONS = {
   isIncludeEntryExports: () => ['--include-entry-exports'],
   'include-entry-exports': () => ['--include-entry-exports'],
   isIncludeSubpathExports: () => ['--include-subpath-exports'],
+  noSuppressions: () => ['--no-suppressions'],
   'include-subpath-exports': () => ['--include-subpath-exports'],
 };
 
@@ -65,20 +67,25 @@ export async function main(options) {
     return JSON.parse(stdout);
   };
   const report = read(['--knip', '--directory', cwd, '--reporter', 'json', ...toArgs(options)]);
-  const issues = Object.fromEntries(KINDS.map((type) => [type, {}]));
+  const isIncluded = ([type]) => included[type];
+  const fullName = ({ parentSymbol, symbol }) => (parentSymbol ? `${parentSymbol}.${symbol}` : symbol);
+  // Knip lists a suppressed export without the namespace that has it.
+  const suppressedName = (issue, type) => (EXPORTS.includes(type) ? issue.symbol : fullName(issue));
+  const toRecords = (found, toName) => {
+    const records = Object.fromEntries(KINDS.map((type) => [type, {}]));
+    for (const [type, files] of Object.entries(found).filter(isIncluded)) {
+      for (const [file, issues] of Object.entries(files)) {
+        const entries = issues.map((issue) => [
+          toName(issue, type),
+          { ...issue, type, filePath: path.join(cwd, file) },
+        ]);
+        records[type][file] = Object.fromEntries(entries);
+      }
+    }
+    return records;
+  };
   const counters = { ...Object.fromEntries(KINDS.map((type) => [type, 0])), ...report.counters };
-  for (const [type, files] of Object.entries(report.issues)) {
-    if (!included[type]) {
-      counters[type] = 0;
-      continue;
-    }
-    for (const [file, found] of Object.entries(files)) {
-      const entries = found.map((issue) => {
-        const name = issue.parentSymbol ? `${issue.parentSymbol}.${issue.symbol}` : issue.symbol;
-        return [name, { ...issue, type, filePath: path.join(cwd, file) }];
-      });
-      issues[type][file] = Object.fromEntries(entries);
-    }
-  }
-  return { issues, counters };
+  for (const type of KINDS) if (!included[type]) counters[type] = 0;
+  const suppressedIssues = toRecords(report.suppressed, suppressedName);
+  return { issues: toRecords(report.issues, fullName), suppressedIssues, counters };
 }

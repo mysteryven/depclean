@@ -206,6 +206,11 @@ impl Settings {
         }
     }
 
+    /// Whether an issue of this type makes the run fail.
+    pub fn is_error(&self, kind: &str) -> bool {
+        self.has(kind) && self.severity(kind) == "error"
+    }
+
     pub fn has(&self, kind: &str) -> bool {
         self.kinds.contains(kind)
     }

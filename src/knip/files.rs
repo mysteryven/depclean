@@ -37,6 +37,8 @@ pub struct Report {
     pub analyzed: usize,
     /// How many files the project has.
     pub total: usize,
+    /// The files whose issues are known.
+    pub files: HashSet<String>,
 }
 
 pub fn find_issues(
@@ -81,6 +83,16 @@ pub fn find_issues(
         .filter(|file| used.contains_key(file))
         .count();
     let total = analyzed + unused.len();
+    let analyzed_files = project.iter().filter(|file| used.contains_key(file));
+    let mut known: HashSet<String> = analyzed_files
+        .chain(unused.iter().copied())
+        .cloned()
+        .collect();
+    known.extend(
+        workspaces
+            .iter()
+            .map(|workspace| join(&workspace.dir, "package.json")),
+    );
 
     let is_ignored = Ignored::new(config, workspaces);
     let mut issues: Vec<Issue> = Vec::new();
@@ -155,6 +167,7 @@ pub fn find_issues(
         issues,
         analyzed,
         total,
+        files: known,
     }
 }
 

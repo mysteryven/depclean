@@ -15,6 +15,7 @@ use self::{
     config::Mode,
     files::Report,
     issues::{Issue, Settings, DEPENDENCIES, EXPORTS, KINDS},
+    suppressions::Outcome,
 };
 
 use crate::package::read_json;
@@ -39,6 +40,7 @@ mod path;
 mod resolve;
 mod scripts;
 mod shell;
+mod suppressions;
 mod tsconfig;
 
 pub const HELP: &str = "Usage: depclean --knip [OPTIONS]
@@ -61,6 +63,12 @@ Options:
   --production             Only look at code for production, not at tests and tools
   --strict                 Like --production, and workspaces have to list what they use
   --tags TAGS              Only report exports with a tag, or without it for -TAG
+  --suppress-all           Write all issues to a file, so they aren't reported anymore
+  --prune-suppressions     Remove what no longer applies from the file
+  --check-suppressions     Fail if something in the file no longer applies
+  --suppressions-location FILE
+                           The file, instead of .knip-suppressions.json
+  --no-suppressions        Report issues that are in the file too
   --reporter NAME          How to print the result: symbols (default) or json
   --no-exit-code           Always exit with 0
   -h, --help               Show this help";
@@ -77,10 +85,12 @@ struct Options {
     mode: Mode,
     is_json: bool,
     has_exit_code: bool,
+    suppressions: suppressions::Options,
 }
 
-/// Runs the command line interface. Returns what to print, and the exit code.
-pub fn run(args: &[String]) -> Result<(String, u8), String> {
+/// Runs the command line interface. Returns what to print, the exit code, and
+/// what to print to stderr after that.
+pub fn run(args: &[String]) -> Result<(String, u8, String), String> {
     let mut options = Options {
         dir: ".".to_string(),
         has_exit_code: true,
@@ -97,7 +107,7 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
             value.ok_or_else(|| format!("{name} needs a value"))
         };
         match name {
-            "-h" | "--help" => return Ok((HELP.to_string(), 0)),
+            "-h" | "--help" => return Ok((HELP.to_string(), 0, String::new())),
             "--directory" => options.dir = value()?,
             "-c" | "--config" => options.config = Some(value()?),
             "--files" | "--cycles" => options.include.push(name[2..].to_string()),
@@ -118,6 +128,11 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
                     name => return Err(format!("Unknown reporter: {name}")),
                 }
             }
+            "--suppress-all" => options.suppressions.suppresses_all = true,
+            "--prune-suppressions" => options.suppressions.prunes = true,
+            "--check-suppressions" => options.suppressions.checks = true,
+            "--suppressions-location" => options.suppressions.location = Some(value()?),
+            "--no-suppressions" => options.suppressions.is_off = true,
             "--no-exit-code" => options.has_exit_code = false,
             _ => return Err(format!("Unknown option: {name}")),
         }
@@ -142,33 +157,61 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
         ..
     } = &options;
     let settings = Settings::new(&config, include, exclude, tags, *includes_entries)?;
-    let report = files::find_issues(&root, &config, &workspaces, &settings);
-    let mut kinds = report.issues.iter().map(|issue| issue.kind);
-    let has_issue = kinds.any(|kind| settings.severity(kind) == "error") && options.has_exit_code;
-    let output = match options.is_json {
-        true => to_json(&report, &settings),
-        false => to_text(&report),
+    let mut report = files::find_issues(&root, &config, &workspaces, &settings);
+    let scope = suppressions::Scope {
+        root: &root,
+        files: &report.files,
+        settings: &settings,
     };
-    Ok((output, has_issue.into()))
+    let flags = &options.suppressions;
+    let outcome = suppressions::apply(&mut report.issues, flags, options.mode, &scope)?;
+    let (suppressed, stale) = match outcome {
+        Outcome::Written(message) => return Ok((message, 0, String::new())),
+        Outcome::Report { suppressed, stale } => (suppressed, stale),
+    };
+    let mut kinds = report.issues.iter().map(|issue| issue.kind);
+    let has_issue = kinds.any(|kind| settings.is_error(kind)) || flags.checks && stale > 0;
+    let output = match options.is_json {
+        true => to_json(&report, &suppressed, &settings),
+        false => to_text(&report, suppressed.len()),
+    };
+    let warning = match stale {
+        0 => String::new(),
+        _ => {
+            let label = match stale {
+                1 => "suppression no longer applies",
+                _ => "suppressions no longer apply",
+            };
+            format!("\nSuppressions file is out of date: {stale} {label}. Rerun with `--prune-suppressions` to update it.")
+        }
+    };
+    Ok((output, (has_issue && options.has_exit_code).into(), warning))
 }
 
-fn to_json(report: &Report, settings: &Settings) -> String {
-    let mut issues: BTreeMap<&str, BTreeMap<&str, Vec<Value>>> = BTreeMap::new();
+fn to_json(report: &Report, suppressed: &[Issue], settings: &Settings) -> String {
+    let group = |issues: &[Issue]| {
+        let mut groups: BTreeMap<&str, BTreeMap<String, Vec<Value>>> = BTreeMap::new();
+        for issue in issues {
+            let files = groups.entry(issue.kind).or_default();
+            let mut value = issue.to_json();
+            value["severity"] = settings.severity(issue.kind).into();
+            files.entry(issue.file.clone()).or_default().push(value);
+        }
+        groups
+    };
     let mut counters = BTreeMap::new();
     for issue in &report.issues {
-        let files = issues.entry(issue.kind).or_default();
-        let mut value = issue.to_json();
-        value["severity"] = settings.severity(issue.kind).into();
-        files.entry(&issue.file).or_default().push(value);
         *counters.entry(issue.kind).or_insert(0) += 1;
     }
-    let files = counters.get("files").unwrap_or(&0);
+    let all = report.issues.iter().chain(suppressed);
+    let files = all.filter(|issue| issue.kind == "files").count();
     counters.insert("processed", report.analyzed + files);
     counters.insert("total", report.total);
-    json!({ "issues": issues, "counters": counters }).to_string()
+    let (issues, suppressed) = (group(&report.issues), group(suppressed));
+    json!({ "issues": issues, "suppressed": suppressed, "counters": counters }).to_string()
 }
 
-fn to_text(report: &Report) -> String {
+fn to_text(report: &Report, suppressed: usize) -> String {
     let sections = KINDS.iter().filter_map(|(kind, title)| {
         let issues = report.issues.iter().filter(|issue| issue.kind == *kind);
         let lines = issues.map(|issue| {
@@ -195,5 +238,6 @@ fn to_text(report: &Report) -> String {
         let lines: Vec<String> = lines.collect();
         (!lines.is_empty()).then(|| format!("{title} ({})\n{}", lines.len(), lines.join("\n")))
     });
-    sections.collect::<Vec<_>>().join("\n")
+    let count = (suppressed > 0).then(|| format!("({suppressed} suppressed)"));
+    sections.chain(count).collect::<Vec<_>>().join("\n")
 }
