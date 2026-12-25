@@ -275,6 +275,13 @@ impl Workspace {
         }
     }
 
+    pub fn has_default_entries(&self) -> bool {
+        self.entry.iter().all(|pattern| {
+            let pattern = pattern.strip_prefix("src/").unwrap_or(pattern);
+            pattern.starts_with("{index,cli,main}.{js,mjs,cjs,jsx,ts,tsx,mts,cts")
+        })
+    }
+
     pub fn project_globs(&self, mode: Mode) -> Globs {
         if !mode.is_production() {
             return self.globs(without_production_exclusions(&self.project));

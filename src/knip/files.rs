@@ -20,7 +20,7 @@ use super::{
     cycles, gitignore,
     glob::{escape, Glob, Globs},
     graph::{Graph, Node},
-    imports::{self, Import, Kind, Module},
+    imports::{self, FileGlob, Import, Kind, Module},
     issues::{self, Ignored, Issue, Settings, Symbol},
     lines::Position,
     manifest,
@@ -46,7 +46,7 @@ pub fn find_issues(
     workspaces: &[Workspace],
     settings: &Settings,
 ) -> Report {
-    let files = list_files(root);
+    let files = list_files(root, root, true);
     let mut entries: HashSet<String> = config.file.iter().cloned().collect();
     let mut project = HashSet::new();
     let mut scopes = Vec::new();
@@ -70,7 +70,7 @@ pub fn find_issues(
     let started = scripts.entries.into_iter().filter(is_accepted);
     entries.extend(started.clone());
     project.extend(started);
-    let (modules, subpaths, declared) = follow(&mut entries, &mut project, &resolver);
+    let (modules, subpaths, declared) = follow(root, &files, &mut entries, &mut project, &resolver);
     let used: HashMap<&String, usize> = modules.keys().zip(0..).collect();
     let unused: Vec<&String> = project
         .par_iter()
@@ -117,7 +117,9 @@ pub fn find_issues(
             .into_iter()
             .filter(|issue| settings.has(issue.kind)),
     );
+    let mut published = Vec::new();
     if settings.needs_packages() {
+        published = find_published(root, config, workspaces, &mut packages);
         let found = find_packages(
             root,
             config,
@@ -154,15 +156,59 @@ pub fn find_issues(
     // Imports can lead to files that aren't part of the project.
     issues.retain(|issue| {
         let is_module = EXTENSIONS.contains(&extension(&issue.file));
+        let is_same = |other: &Issue| (&other.file, &other.symbol) == (&issue.file, &issue.symbol);
         (!is_module || project.contains(&join(root, &issue.file)))
-            && !is_ignored.has(issue.kind, &issue.file)
+            && !(issue.kind == "unlisted" && published.iter().any(is_same))
     });
+    // What a package publishes doesn't have to be part of it either.
+    issues.extend(
+        published
+            .into_iter()
+            .filter(|issue| settings.has(issue.kind)),
+    );
+    issues.retain(|issue| !is_ignored.has(issue.kind, &issue.file));
     issues.sort_by(|a, b| (&a.file, a.position).cmp(&(&b.file, b.position)));
     Report {
         issues,
         analyzed,
         total,
     }
+}
+
+/// Finds unlisted dependencies that the published types need.
+fn find_published(
+    root: &str,
+    config: &Config,
+    workspaces: &[Workspace],
+    packages: &mut Packages,
+) -> Vec<Issue> {
+    let ignored = packages::Ignored::new(config, workspaces, "ignoreDependencies");
+    let needed = workspaces.par_iter().enumerate();
+    let needed = needed.filter(|(_, workspace)| workspace.is_included);
+    let needed = needed.map(|(index, workspace)| (index, published::find(workspace)));
+    let mut seen = HashSet::new();
+    let mut issues = Vec::new();
+    for (workspace, needed) in needed.collect::<Vec<_>>() {
+        for package in needed {
+            let reference = Reference {
+                name: &package.name,
+                is_type_only: true,
+                is_installed: package.is_installed,
+                is_published: true,
+                is_development: false,
+                is_caught: false,
+            };
+            let is_listed = packages.credit(workspace, reference);
+            if is_listed || ignored.has_package(workspace, &package.name) {
+                continue;
+            }
+            let file = relative(root, &package.file).unwrap_or(&package.file);
+            if seen.insert((file.to_string(), package.name.clone())) {
+                issues.push(packages::unlisted(file, &package.name, package.position));
+            }
+        }
+    }
+    issues
 }
 
 /// Finds unused, unlisted and optional dependencies.
@@ -177,32 +223,6 @@ fn find_packages(
 ) -> Vec<Issue> {
     let ignored = packages::Ignored::new(config, workspaces, "ignoreDependencies");
     let mut issues = Vec::new();
-    // Declaration files don't have to be part of the project.
-    let mut published = HashSet::new();
-    let needed = workspaces.par_iter().enumerate();
-    let needed = needed.filter(|(_, workspace)| workspace.is_included);
-    let needed = needed.map(|(index, workspace)| (index, published::find(workspace)));
-    for (workspace, needed) in needed.collect::<Vec<_>>() {
-        for package in needed {
-            let reference = Reference {
-                name: &package.name,
-                is_type_only: true,
-                is_installed: package.is_installed,
-                is_published: true,
-                is_development: false,
-                is_caught: false,
-            };
-            let is_listed = packages.credit(workspace, reference);
-            let Some(file) = relative(root, &package.file) else {
-                continue;
-            };
-            let key = (file.to_string(), package.name.clone());
-            if !is_listed && !ignored.has_package(workspace, &package.name) && published.insert(key)
-            {
-                issues.push(packages::unlisted(file, &package.name, package.position));
-            }
-        }
-    }
     for (path, followed) in modules {
         let Some((workspace, file)) = packages.owner(path).zip(relative(root, path)) else {
             continue;
@@ -246,7 +266,6 @@ fn find_packages(
                 && !is_tagged
                 && !ignored.has_package(workspace, name)
                 && seen.insert(name)
-                && !published.contains(&(file.to_string(), name.to_string()))
             {
                 issues.push(packages::unlisted(file, name, position));
             }
@@ -550,6 +569,9 @@ fn read_workspace(root: &str, workspace: &Workspace, files: &[String], mode: Mod
     let linked = linked.filter(|file| !is_in_node_modules(file) && relative(root, file).is_some());
     let mut entries = find(&is_entry);
     entries.extend(linked);
+    if !workspace.has_default_entries() {
+        entries.extend(find_ignored(root, &entry));
+    }
     let mut paths = tsconfig::resolve_paths(&workspace.paths, &workspace.dir);
     paths.extend(tsconfig.paths);
     let get = |key: &str| workspace.manifest.get(key);
@@ -587,6 +609,19 @@ fn aliases_of(manifest: &Value) -> HashMap<String, String> {
     aliases.collect()
 }
 
+/// Finds entry files that Git ignores: naming them in the configuration is enough.
+fn find_ignored(root: &str, entry: &Globs) -> Vec<String> {
+    let bases: BTreeSet<&str> = entry.bases().collect();
+    let is_covered = |base: &str| {
+        let mut others = bases.iter().filter(|other| **other != base);
+        others.any(|other| other.is_empty() || relative(other, base).is_some())
+    };
+    let wanted = bases.iter().filter(|base| !is_covered(base));
+    let files = wanted.flat_map(|base| list_files(root, &join(root, base), false));
+    let files = files.filter(|file| entry.matches(file));
+    files.map(|file| join(root, &file)).collect()
+}
+
 /// The directory of a package, and a key in its `exports` or `imports`.
 type UsedSubpaths = HashSet<(String, String)>;
 
@@ -595,6 +630,8 @@ type Declared = HashMap<String, BTreeSet<String>>;
 
 /// Follows the imports, one level at a time.
 fn follow(
+    root: &str,
+    files: &[String],
     entries: &mut HashSet<String>,
     project: &mut HashSet<String>,
     resolver: &Resolver,
@@ -693,10 +730,33 @@ fn follow(
                     level.push(target.clone());
                 }
             }
+            let dir = resolver.scope(&file).map(|scope| scope.dir.as_str());
+            for glob in &followed.module.globs {
+                for target in find_globbed(root, dir.unwrap_or(root), glob, files) {
+                    project.insert(target.clone());
+                    entries.insert(target.clone());
+                    if seen.insert(target.clone()) {
+                        level.push(target);
+                    }
+                }
+            }
             modules.insert(file, followed);
         }
     }
     (modules, subpaths, declared)
+}
+
+/// Finds what `glob()` of Node.js gives a module.
+fn find_globbed(root: &str, dir: &str, glob: &FileGlob, files: &[String]) -> Vec<String> {
+    let Some(dir) = relative(root, dir) else {
+        return Vec::new();
+    };
+    let dir = join(&escape(dir), &glob.dir);
+    let globs = Globs::new(glob.patterns.iter().map(|pattern| join(&dir, pattern)));
+    let found = files
+        .iter()
+        .filter(|file| EXTENSIONS.contains(&extension(file)) && globs.matches(file));
+    found.map(|file| join(root, file)).collect()
 }
 
 /// Declares globals, so nothing has to import it.
@@ -708,12 +768,13 @@ fn is_ambient(file: &str) -> bool {
             .is_some_and(|imports| !imports.has_exports)
 }
 
-/// The files Git doesn't ignore, relative to the root.
-fn list_files(root: &str) -> Vec<String> {
-    let walk = WalkBuilder::new(root)
-        .hidden(false)
-        .ignore(false)
-        .git_global(false)
+/// The files in a directory, relative to the root.
+fn list_files(root: &str, dir: &str, respects_git: bool) -> Vec<String> {
+    let walk = WalkBuilder::new(dir)
+        .standard_filters(false)
+        .parents(respects_git)
+        .git_ignore(respects_git)
+        .git_exclude(respects_git)
         .require_git(false)
         .filter_entry(|entry| {
             let name = entry.file_name();

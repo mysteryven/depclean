@@ -13,7 +13,7 @@ use super::{
     lines::Position,
     packages::types_for,
     path::{is_declaration, join, relative, to_text},
-    resolve::{clean, find_export, is_package, package_of},
+    resolve::{clean, find_export, has_protocol, is_package, package_of},
 };
 use crate::package::{is_core_module, keys, read_json};
 
@@ -80,6 +80,11 @@ pub fn find(workspace: &Workspace) -> Vec<Dependency> {
         let module = imports::find(&file, &source).unwrap_or_default();
         for import in module.imports {
             let specifier = clean(&import.specifier);
+            // `icons:home` is about the package `icons`.
+            let specifier = match specifier.split_once(':') {
+                Some((name, _)) if is_package(name) && !has_protocol(specifier) => name,
+                _ => specifier,
+            };
             if import.kind == Kind::Augment || is_core_module(specifier) {
                 continue;
             }

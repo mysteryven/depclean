@@ -94,7 +94,7 @@ impl Resolver {
         }
     }
 
-    fn scope(&self, path: &str) -> Option<&Scope> {
+    pub fn scope(&self, path: &str) -> Option<&Scope> {
         let mut scopes = self.scopes.iter();
         scopes.find(|scope| relative(&scope.dir, path).is_some())
     }
@@ -282,7 +282,7 @@ impl Resolver {
     }
 }
 
-fn has_protocol(specifier: &str) -> bool {
+pub fn has_protocol(specifier: &str) -> bool {
     let protocol = specifier.split_once(':').map(|(name, _)| name);
     protocol.is_some_and(|name| matches!(name, "node" | "virtual" | "cloudflare" | "uno"))
 }

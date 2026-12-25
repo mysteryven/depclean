@@ -1,6 +1,10 @@
 // Stands in for Knip's `main(options)`: asks the binary, and puts its report in
 // the form of Knip's.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { run } from './binary.mjs';
 import { checkOption } from './scope.mjs';
 
@@ -60,6 +64,25 @@ function toArgs({ createdFrom: options }) {
   });
 }
 
+const { createOptions } = await import(`${pathToFileURL(process.env.KNIP_DIR)}/src/util/create-options.ts`);
+
+/** Some tests change the configuration after Knip read it. */
+async function withConfig({ createdFrom, parsedConfig }, run) {
+  const { parsedConfig: original } = await createOptions(createdFrom);
+  if (isDeepStrictEqual(parsedConfig, original)) return run([]);
+  if (!isDeepStrictEqual(parsedConfig, JSON.parse(JSON.stringify(parsedConfig)))) {
+    throw new Error("The changed configuration can't be written as JSON");
+  }
+  const dir = mkdtempSync(path.join(tmpdir(), 'depclean-config-'));
+  try {
+    const file = path.join(dir, 'knip.json');
+    writeFileSync(file, JSON.stringify(parsedConfig));
+    return run(['--config', file]);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+}
+
 export async function main(options) {
   const { cwd, includedIssueTypes: included } = options;
   const read = (args) => {
@@ -67,7 +90,8 @@ export async function main(options) {
     if (!stdout) throw new Error(stderr);
     return JSON.parse(stdout);
   };
-  const report = read(['--knip', '--directory', cwd, '--reporter', 'json', ...toArgs(options)]);
+  const args = ['--knip', '--directory', cwd, '--reporter', 'json', ...toArgs(options)];
+  const report = await withConfig(options, (config) => read([...args, ...config]));
   const issues = Object.fromEntries(KINDS.map((type) => [type, {}]));
   const counters = { ...Object.fromEntries(KINDS.map((type) => [type, 0])), ...report.counters };
   for (const [type, files] of Object.entries(report.issues)) {

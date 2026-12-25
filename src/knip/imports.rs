@@ -120,6 +120,15 @@ pub struct Module {
     /// Several names for the same thing.
     pub duplicates: Vec<Vec<(String, Position)>>,
     pub has_exports: bool,
+    pub globs: Vec<FileGlob>,
+}
+
+/// The files that `glob()` of Node.js finds.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FileGlob {
+    pub patterns: Vec<String>,
+    /// From the directory of the workspace.
+    pub dir: String,
 }
 
 /// Returns nothing if the code is invalid.
@@ -158,6 +167,7 @@ fn read(semantic: &Semantic, is_script: bool) -> Module {
     let start = start.map_or(u32::MAX, |first| first.span().start);
     comments::find_imports(&mut finder, start);
     module.imports = finder.imports;
+    module.globs = finder.globs;
     module
 }
 
@@ -185,7 +195,10 @@ pub struct Finder<'s, 'a> {
     pub semantic: &'s Semantic<'a>,
     pub lines: Lines<'s>,
     pub imports: Vec<Import>,
+    globs: Vec<FileGlob>,
     pub bindings: HashMap<SymbolId, Binding>,
+    /// What `require("fs/promises")` gives, by the name of the export or `*`.
+    required_fs: HashMap<SymbolId, String>,
     aliases: Vec<Alias>,
     /// Aliases that are used by exporting them.
     pub exported: Vec<SymbolId>,
@@ -200,7 +213,9 @@ impl<'s, 'a> Finder<'s, 'a> {
             semantic,
             lines: Lines::new(semantic.source_text()),
             imports: Vec::new(),
+            globs: Vec::new(),
             bindings: HashMap::new(),
+            required_fs: HashMap::new(),
             aliases: Vec::new(),
             exported: Vec::new(),
             has_module: false,
@@ -280,9 +295,12 @@ impl<'s, 'a> Finder<'s, 'a> {
     }
 
     pub fn binding_of(&self, name: &IdentifierReference) -> Option<Binding> {
+        self.bindings.get(&self.symbol_of(name)?).cloned()
+    }
+
+    fn symbol_of(&self, name: &IdentifierReference) -> Option<SymbolId> {
         let scoping = self.semantic.scoping();
-        let reference = scoping.get_reference(name.reference_id.get()?);
-        self.bindings.get(&reference.symbol_id()?).cloned()
+        scoping.get_reference(name.reference_id.get()?).symbol_id()
     }
 
     fn bind(&mut self, local: &BindingIdentifier, import: usize, imported: &str, is_dynamic: bool) {
@@ -619,7 +637,38 @@ impl<'s, 'a> Finder<'s, 'a> {
         }
     }
 
+    /// Whether it's `glob` of `node:fs/promises`.
+    fn is_glob(&self, callee: &Expression) -> bool {
+        let (name, member) = match callee {
+            Expression::Identifier(name) => (name, None),
+            Expression::StaticMemberExpression(member) => match &member.object {
+                Expression::Identifier(name) => (name, Some(member.property.name.as_str())),
+                _ => return false,
+            },
+            _ => return false,
+        };
+        let imported = match self.binding_of(name) {
+            Some(binding) if is_fs(&self.imports[binding.import].specifier) => binding.imported,
+            Some(_) => return false,
+            None => {
+                let symbol = self.symbol_of(name);
+                let required = symbol.and_then(|symbol| self.required_fs.get(&symbol));
+                let Some(imported) = required else {
+                    return false;
+                };
+                imported.clone()
+            }
+        };
+        match member {
+            Some(member) => imported == STAR && member == "glob",
+            None => imported == "glob",
+        }
+    }
+
     fn read_call(&mut self, id: NodeId, call: &CallExpression) {
+        if self.is_glob(&call.callee) {
+            self.globs.extend(read_glob(call));
+        }
         let first = call.arguments.first();
         let start = first.map_or(call.span.start, |first| first.span().start);
         let Some(specifier) = first.and_then(argument_text) else {
@@ -678,6 +727,9 @@ impl<'s, 'a> Finder<'s, 'a> {
                 match &declarator.id {
                     BindingPattern::BindingIdentifier(local) => {
                         self.add_use(index, Use::import("default", &local.name));
+                        if specifier.is_some_and(is_fs) {
+                            self.required_fs.insert(local.symbol_id(), STAR.to_string());
+                        }
                     }
                     BindingPattern::ObjectPattern(pattern) => {
                         self.move_to_names(index, pattern);
@@ -686,7 +738,12 @@ impl<'s, 'a> Finder<'s, 'a> {
                                 continue;
                             };
                             let local = match &property.value {
-                                BindingPattern::BindingIdentifier(local) => local.name.as_str(),
+                                BindingPattern::BindingIdentifier(local) => {
+                                    if specifier.is_some_and(is_fs) {
+                                        self.required_fs.insert(local.symbol_id(), name.clone());
+                                    }
+                                    local.name.as_str()
+                                }
                                 _ => &name,
                             };
                             self.add_use(index, Use::import(&name, local));
@@ -1093,6 +1150,42 @@ fn method_name<'b>(callee: &'b Expression) -> Option<&'b str> {
     }
 }
 
+fn is_fs(specifier: &str) -> bool {
+    matches!(specifier, "node:fs/promises" | "fs/promises")
+}
+
+/// Reads the arguments of `glob()` if all of them are literal.
+fn read_glob(call: &CallExpression) -> Option<FileGlob> {
+    let patterns = match call.arguments.first()? {
+        Argument::ArrayExpression(items) => {
+            let items = items.elements.iter();
+            let texts = items.map(|item| item.as_expression().and_then(expression_text));
+            texts.collect::<Option<Vec<_>>>()?
+        }
+        pattern => vec![argument_text(pattern)?],
+    };
+    if patterns.is_empty() || patterns.iter().any(|pattern| pattern.starts_with('!')) {
+        return None;
+    }
+    let dir = match call.arguments.get(1) {
+        None => ".",
+        Some(Argument::ObjectExpression(options)) => match options.properties.as_slice() {
+            [] => ".",
+            [ObjectPropertyKind::ObjectProperty(option)]
+                if !option.computed && key_name(&option.key).as_deref() == Some("cwd") =>
+            {
+                expression_text(&option.value)?
+            }
+            _ => return None,
+        },
+        Some(_) => return None,
+    };
+    Some(FileGlob {
+        patterns: patterns.into_iter().map(String::from).collect(),
+        dir: dir.to_string(),
+    })
+}
+
 /// The path of `join(__dirname, "a", "b.js")`.
 fn path_in_dir(argument: &Argument) -> Option<String> {
     let Argument::CallExpression(call) = argument else {
@@ -1111,6 +1204,20 @@ fn path_in_dir(argument: &Argument) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_globs() {
+        let source = "import { glob as find } from 'node:fs/promises';
+            import * as fs from 'fs/promises';
+            const { glob } = require('fs/promises');
+            find('a/*.js');
+            fs.glob(['*.js'], { cwd: 'b' });
+            glob('c.js', {});
+            find(name); find('!d'); find('e', { cwd: 'e', exclude: [] }); fs.readFile('f');";
+        let found = find("a.js", source).unwrap().globs.into_iter();
+        let found = found.map(|glob| format!("{} {}", glob.dir, glob.patterns.join(",")));
+        assert_eq!(found.collect::<Vec<_>>(), [". a/*.js", "b *.js", ". c.js"]);
+    }
 
     fn texts(path: &str, source: &str, kind: Kind) -> Vec<String> {
         let found = find(path, source).unwrap().imports.into_iter();
