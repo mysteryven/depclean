@@ -72,6 +72,11 @@ pub fn find_in_code(source: &str, deps: &[String]) -> Vec<String> {
     let mut found = Vec::new();
     literals::visit(source, &mut |text| {
         found.extend(installed_names(text));
+        // Tests write the code of small projects.
+        if text.contains("import") || text.contains("require") {
+            let imported = scan::scan_text(text);
+            found.extend(imported.iter().filter_map(|name| package_name(name)));
+        }
         if text.len() < 100 && !text.contains(char::is_whitespace) {
             let is_file = text
                 .rsplit_once('/')
@@ -204,5 +209,7 @@ mod tests {
             find_in_code(source, &deps),
             ["sinon", "a-b", "tool", "@a/b"]
         );
+        let source = "write(`\nimport a from 'word/a';\n${ b }\nrequire('tool')`)";
+        assert_eq!(find_in_code(source, &deps), ["word", "tool"]);
     }
 }
