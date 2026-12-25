@@ -1,0 +1,248 @@
+//! Knip's configuration, and the workspaces it applies to.
+
+use std::{collections::BTreeMap, fs, path::Path, sync::LazyLock};
+
+use serde_json::{Map, Value};
+
+use super::{
+    glob::{escape, is_glob, Glob, Globs},
+    path::{dirname, join, to_text},
+};
+use crate::{package::read_json, value};
+
+const LOCATIONS: &[&str] = &[
+    "knip.json",
+    "knip.jsonc",
+    ".knip.json",
+    ".knip.jsonc",
+    "knip.ts",
+    "knip.js",
+    "knip.config.ts",
+    "knip.config.js",
+];
+
+pub const EXTENSIONS: &[&str] = &[".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".mts", ".cts"];
+
+pub struct Config {
+    raw: Map<String, Value>,
+    /// The path of the file, unless it is `package.json`.
+    pub file: Option<String>,
+}
+
+pub struct Workspace {
+    /// Relative to the root, which is `.`.
+    pub name: String,
+    pub dir: String,
+    pub manifest: Value,
+    pub entry: Vec<String>,
+    pub project: Vec<String>,
+    pub paths: Map<String, Value>,
+    /// Whether to report files that only `exports` names.
+    pub reports_subpaths: bool,
+    /// Patterns for other workspaces in this one, which it leaves alone.
+    pub negated: Vec<String>,
+}
+
+impl Config {
+    pub fn read(root: &str, manifest: &Value) -> Result<Self, String> {
+        let files = LOCATIONS.iter().map(|name| join(root, name));
+        let Some(file) = files.into_iter().find(|file| Path::new(file).is_file()) else {
+            let raw = manifest.get("knip").and_then(Value::as_object);
+            return Ok(Self {
+                raw: raw.cloned().unwrap_or_default(),
+                file: None,
+            });
+        };
+        let source = fs::read_to_string(&file).map_err(|error| format!("{file}: {error}"))?;
+        let parsed = if file.ends_with("json") || file.ends_with("jsonc") {
+            let parsed = value::parse_json(&source);
+            Some(parsed.ok_or_else(|| format!("Error loading {file}: invalid JSON"))?)
+        } else {
+            value::parse_module(Path::new(&file), &source)
+        };
+        let raw = match parsed {
+            Some(Value::Object(raw)) => raw,
+            _ => Map::new(),
+        };
+        Ok(Self {
+            raw,
+            file: Some(file),
+        })
+    }
+
+    pub fn list(&self, key: &str) -> Vec<String> {
+        list(self.raw.get(key)).unwrap_or_default()
+    }
+
+    /// The files to leave out of the report, relative to the root.
+    pub fn ignored_files(&self, workspaces: &[Workspace]) -> Vec<String> {
+        let mut patterns = Vec::new();
+        for key in ["ignore", "ignoreFiles"] {
+            patterns.extend(self.list(key));
+            for Workspace { name, .. } in workspaces {
+                let ignored = list(self.for_workspace(name).get(key)).unwrap_or_default();
+                patterns.extend(ignored.iter().map(|pattern| in_dir(name, pattern)));
+            }
+        }
+        patterns
+    }
+
+    fn workspace_keys(&self) -> impl Iterator<Item = &String> {
+        let workspaces = self.raw.get("workspaces").and_then(Value::as_object);
+        workspaces.into_iter().flatten().map(|(key, _)| key)
+    }
+
+    fn for_workspace(&self, name: &str) -> &Map<String, Value> {
+        static NONE: LazyLock<Map<String, Value>> = LazyLock::new(Map::new);
+        let workspaces = self.raw.get("workspaces").and_then(Value::as_object);
+        let Some(workspaces) = workspaces else {
+            return if name == "." { &self.raw } else { &NONE };
+        };
+        let mut keys: Vec<&String> = workspaces.keys().rev().collect();
+        // The deepest one applies, and the last one of those.
+        keys.sort_by_key(|key| std::cmp::Reverse(key.split('/').count()));
+        let key = keys.into_iter().find(|key| match key.as_str() {
+            "." => name == ".",
+            key => Glob::new(key).matches(name),
+        });
+        match key {
+            Some(key) => workspaces[key].as_object().unwrap_or(&NONE),
+            None => &NONE,
+        }
+    }
+
+    pub fn workspaces(&self, root: &str, manifest: Value) -> Vec<Workspace> {
+        let listed = listed_workspaces(root, &manifest);
+        let (excluded, mut patterns): (Vec<_>, Vec<_>) = listed
+            .into_iter()
+            .map(|pattern| pattern.replacen("./", "", 1))
+            .partition(|pattern| pattern.starts_with('!'));
+        let mut ignored: Vec<String> = excluded.iter().map(|name| name[1..].to_string()).collect();
+        // A `!` at the end is only for production.
+        let configured = self.list("ignoreWorkspaces").into_iter();
+        ignored.extend(configured.filter(|pattern| !pattern.ends_with('!')));
+        patterns.extend(self.workspace_keys().filter(|key| *key != ".").cloned());
+
+        let mut found = BTreeMap::new();
+        for pattern in &patterns {
+            find_packages(root, pattern, &mut found);
+        }
+        let is_ignored = Globs::new(&ignored);
+        found.retain(|name, _| !is_ignored.matches(name));
+        found.insert(".".to_string(), manifest);
+
+        let names: Vec<String> = found.keys().cloned().collect();
+        let workspaces = found.into_iter().map(|(name, manifest)| {
+            let config = self.for_workspace(&name);
+            let is_below = |other: &str| {
+                other != name && (name == "." || other.starts_with(&format!("{name}/")))
+            };
+            let mut negated: Vec<String> = ignored
+                .iter()
+                .filter(|pattern| is_below(pattern) && !pattern.starts_with('!'))
+                .map(|pattern| format!("!{pattern}"))
+                .collect();
+            let below = names.iter().filter(|other| is_below(other));
+            negated.extend(below.map(|name| format!("!{}", escape(name))));
+
+            let extensions: Vec<&str> = EXTENSIONS.iter().map(|name| &name[1..]).collect();
+            let extensions = extensions.join(",");
+            let entry = list(config.get("entry"));
+            Workspace {
+                dir: join(root, &name),
+                manifest,
+                entry: entry.unwrap_or_else(|| {
+                    ["", "src/"]
+                        .map(|dir| format!("{dir}{{index,cli,main}}.{{{extensions}}}!"))
+                        .to_vec()
+                }),
+                project: list(config.get("project"))
+                    .unwrap_or_else(|| vec![format!("**/*.{{{extensions}}}!")]),
+                reports_subpaths: {
+                    let key = "includeSubpathExports";
+                    let value = config.get(key).or(self.raw.get(key));
+                    value.and_then(Value::as_bool).unwrap_or_default()
+                },
+                paths: match config.get("paths") {
+                    Some(Value::Object(paths)) => paths.clone(),
+                    _ => Map::new(),
+                },
+                negated,
+                name,
+            }
+        });
+        workspaces.collect()
+    }
+}
+
+impl Workspace {
+    /// Makes the patterns relative to the root of the project.
+    pub fn globs<S: AsRef<str>>(&self, patterns: impl IntoIterator<Item = S>) -> Globs {
+        let patterns = patterns.into_iter();
+        let patterns = patterns.map(|pattern| in_dir(&self.name, pattern.as_ref()));
+        Globs::new(patterns.chain(self.negated.iter().cloned()))
+    }
+}
+
+/// The pattern with the directory in front, after its `!`.
+fn in_dir(dir: &str, pattern: &str) -> String {
+    let (mark, pattern) = match pattern.strip_prefix('!') {
+        Some(pattern) if !pattern.starts_with('(') => ("!", pattern),
+        _ => ("", pattern),
+    };
+    format!("{mark}{}", join(&escape(dir), pattern))
+}
+
+/// The strings of a list, or a single one.
+fn list(value: Option<&Value>) -> Option<Vec<String>> {
+    match value? {
+        Value::String(item) => Some(vec![item.clone()]),
+        Value::Array(items) => {
+            let items = items.iter().filter_map(Value::as_str);
+            Some(items.map(String::from).collect())
+        }
+        _ => None,
+    }
+}
+
+fn listed_workspaces(root: &str, manifest: &Value) -> Vec<String> {
+    let source = fs::read_to_string(join(root, "pnpm-workspace.yaml")).ok();
+    let pnpm = source.and_then(|source| value::parse_yaml(&source));
+    let packages = pnpm.as_ref().and_then(|pnpm| list(pnpm.get("packages")));
+    let workspaces = manifest.get("workspaces");
+    packages
+        .or_else(|| list(workspaces))
+        .or_else(|| list(workspaces?.get("packages")))
+        .unwrap_or_default()
+}
+
+/// Finds the packages that a pattern such as `packages/*` stands for.
+fn find_packages(root: &str, pattern: &str, found: &mut BTreeMap<String, Value>) {
+    let mut add = |name: &str| {
+        let dir = join(root, name);
+        if let Ok(manifest) = read_json(&Path::new(&dir).join("package.json")) {
+            found.insert(name.to_string(), manifest);
+        }
+    };
+    let pattern = join("", pattern);
+    if !is_glob(&pattern) {
+        return add(&pattern);
+    }
+    let start = pattern.split('/').take_while(|part| !is_glob(part));
+    let start = start.collect::<Vec<_>>().join("/");
+    let glob = Glob::new(&pattern);
+    let walk = ignore::WalkBuilder::new(join(root, &start))
+        .standard_filters(false)
+        .max_depth((!pattern.contains("**")).then(|| pattern.split('/').count()))
+        .filter_entry(|entry| entry.file_name() != "node_modules")
+        .build();
+    for entry in walk.flatten() {
+        if entry.file_name() == "package.json" {
+            let path = to_text(entry.path());
+            let name = super::path::relative(root, dirname(&path)).unwrap_or_default();
+            if glob.matches(name) {
+                add(name);
+            }
+        }
+    }
+}
