@@ -7,6 +7,9 @@
 //! purpose with or without fee is hereby granted, provided that the above
 //! copyright notice and this permission notice appear in all copies.
 
+pub mod config;
 pub mod glob;
 pub mod imports;
 pub mod path;
+pub mod resolve;
+pub mod tsconfig;
