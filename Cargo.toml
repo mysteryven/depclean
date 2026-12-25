@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
+aho-corasick = "1"
 globset = "0.4"
 ignore = "0.4"
 json5 = "1"

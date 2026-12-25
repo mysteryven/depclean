@@ -2,10 +2,11 @@
 //! scripts, CI, styles and strings.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     path::Path,
 };
 
+use aho_corasick::AhoCorasick;
 use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator, ParallelIterator};
 use regex::bytes::Regex;
 use serde_json::Value;
@@ -105,14 +106,60 @@ impl Scope<'_> {
     }
 }
 
-/// Looks for the packages that nothing is known to use yet. The imports of the
-/// files in `done` count already.
+/// Finds the packages of the project that a text names. Reading a file for its
+/// imports is the time for that, as opening files takes the most time.
+pub struct Names {
+    names: Vec<String>,
+    finder: AhoCorasick,
+}
+
+impl Names {
+    pub fn new(workspaces: &[Workspace]) -> Result<Self, String> {
+        let kinds = [
+            "dependencies",
+            "devDependencies",
+            "peerDependencies",
+            "optionalDependencies",
+        ];
+        let manifests = workspaces.iter().map(|workspace| &workspace.manifest);
+        let names = manifests.flat_map(|manifest| kinds.map(|kind| keys(manifest, kind)));
+        let names: BTreeSet<String> = names.flatten().map(|name| to_text(&name)).collect();
+        let names: Vec<String> = names.into_iter().collect();
+        let finder = AhoCorasick::new(&names).map_err(|error| error.to_string())?;
+        Ok(Self { names, finder })
+    }
+
+    /// Gives the indices of the names.
+    pub fn find(&self, source: &[u8]) -> Vec<usize> {
+        let found = self.finder.find_overlapping_iter(source);
+        let mut found: Vec<usize> = found.map(|found| found.pattern().as_usize()).collect();
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
+}
+
+/// What to look for: `@types/a` is there for `a`.
+fn to_text(name: &str) -> String {
+    typed_by(name).unwrap_or_else(|| name.to_string())
+}
+
+/// What is known about files that were read before.
+pub struct Seen<'f> {
+    pub names: &'f Names,
+    /// Their imports count already.
+    pub done: HashSet<&'f str>,
+    /// The packages that they name.
+    pub named: HashMap<&'f str, Vec<usize>>,
+}
+
+/// Looks for the packages that nothing is known to use yet.
 pub fn find(
     root: &str,
     files: &[String],
     dirs: &Dirs,
     scope: &Scope,
-    done: &HashSet<&str>,
+    seen: &Seen,
     options: &Options,
     packages: &mut Packages,
 ) -> Result<(), String> {
@@ -122,13 +169,17 @@ pub fn find(
         return Ok(());
     }
     // Most code doesn't name any of them, so it doesn't have to be parsed.
-    let names = unused.iter().map(|name| {
-        let typed = typed_by(name);
-        regex::escape(typed.as_deref().unwrap_or(name))
-    });
-    let text = names.collect::<Vec<_>>().join("|");
-    let text = Regex::new(&text).map_err(|error| error.to_string())?;
-    let reads = Reads { text, done };
+    let texts: BTreeSet<String> = unused.iter().map(|name| to_text(name)).collect();
+    let text: Vec<String> = texts.iter().map(|text| regex::escape(text)).collect();
+    let text = Regex::new(&text.join("|")).map_err(|error| error.to_string())?;
+    let is_wanted = |index: &usize| texts.contains(&seen.names.names[*index]);
+    let skipped = seen.named.iter();
+    let skipped = skipped.filter(|(_, named)| !named.iter().any(is_wanted));
+    let reads = Reads {
+        text,
+        done: &seen.done,
+        skipped: skipped.map(|(file, _)| *file).collect(),
+    };
 
     let ignorer = build_ignorer(Path::new(root), options)?;
     let mut by_dir: HashMap<String, Vec<String>> = HashMap::new();
