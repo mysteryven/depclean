@@ -100,7 +100,10 @@ pub fn check(root: &Path, options: &Options) -> Result<Report, String> {
             },
         },
         // A list of detectors asks for these and no others, as in depcheck.
-        finds_mentions: options.specials.is_none(),
+        index: options
+            .specials
+            .is_none()
+            .then(|| mentions::Index::new(&all_deps, &packages, root)),
         imports: manifest.get("imports").cloned().unwrap_or_default(),
         packages: &packages,
     };
@@ -119,7 +122,7 @@ pub fn check(root: &Path, options: &Options) -> Result<Report, String> {
         }
     }
 
-    if checker.finds_mentions {
+    if checker.index.is_some() {
         if manifest.get("workspaces").is_some() || root.join("pnpm-workspace.yaml").exists() {
             checker.add_workspaces(nested, &ignorer, &mut report.using);
         }
@@ -159,7 +162,8 @@ struct Checker<'a> {
     deps: &'a [String],
     parsers: ParserMap,
     specials: Vec<Special>,
-    finds_mentions: bool,
+    /// For finding mentions, unless that is off.
+    index: Option<mentions::Index<'a>>,
     detectors: Detectors,
     imports: Value,
     packages: &'a Packages,
@@ -209,10 +213,11 @@ impl Checker<'_> {
             Err(message) => error = Some(message),
         }
 
-        if let Some(kind) = Kind::of(path, root).filter(|_| self.finds_mentions) {
+        let mentions = self.index.as_ref().zip(Kind::of(path, root));
+        if let Some((index, kind)) = mentions {
             let source = fs::read(path).unwrap_or_default();
             let source = String::from_utf8_lossy(&source);
-            let names = mentions::find(path, root, kind, &source, self.deps, self.packages);
+            let names = mentions::find(path, kind, &source, index);
             found.extend(names);
         }
 

@@ -1,6 +1,9 @@
 //! Matches text with the declared packages.
 
-use std::path::Path;
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
 
 use crate::package::{keys, package_name, Packages};
 
@@ -51,27 +54,79 @@ const COMMANDS: &[(&str, &[&str])] = &[
     ("wtr", &["@web/test-runner"]),
 ];
 
-pub struct Names<'a> {
+/// The declared packages, by what can name them. Built once, because there are
+/// far more words to look up than packages.
+pub struct Index<'a> {
     deps: &'a [String],
-    packages: &'a Packages,
-    root: &'a Path,
+    names: HashSet<&'a str>,
+    commands: HashMap<String, Vec<&'a str>>,
+}
+
+impl<'a> Index<'a> {
+    pub fn new(deps: &'a [String], packages: &Packages, root: &Path) -> Self {
+        let mut commands: HashMap<String, Vec<&str>> = HashMap::new();
+        for dep in deps {
+            let mut add = |command: &str| {
+                commands.entry(command.to_string()).or_default().push(dep);
+            };
+            add(dep);
+            for (command, names) in COMMANDS {
+                if names.contains(&dep.as_str()) {
+                    add(command);
+                }
+            }
+            if let Some(package) = packages.find(dep, root) {
+                match package.manifest.get("bin") {
+                    Some(bin) if bin.is_string() => add(command_name(dep)),
+                    _ => keys(&package.manifest, "bin")
+                        .iter()
+                        .for_each(|name| add(name)),
+                }
+            }
+        }
+        Self {
+            deps,
+            names: deps.iter().map(String::as_str).collect(),
+            commands,
+        }
+    }
+}
+
+pub struct Names<'a> {
+    index: &'a Index<'a>,
     /// The tool that is being configured.
-    pub tool: String,
+    tool: String,
+    /// The packages that are for the tool, by their name.
+    tool_deps: Vec<&'a str>,
     /// The names of the project's own scripts.
     pub scripts: Vec<String>,
     pub found: Vec<String>,
 }
 
 impl<'a> Names<'a> {
-    pub fn new(deps: &'a [String], packages: &'a Packages, root: &'a Path, tool: String) -> Self {
-        Self {
-            deps,
-            packages,
-            root,
-            tool,
+    pub fn new(index: &'a Index<'a>, tool: String) -> Self {
+        let mut names = Self {
+            index,
+            tool: String::new(),
+            tool_deps: Vec::new(),
             scripts: Vec::new(),
             found: Vec::new(),
+        };
+        names.set_tool(tool);
+        names
+    }
+
+    pub fn set_tool(&mut self, tool: String) {
+        if tool == self.tool {
+            return;
         }
+        self.tool_deps.clear();
+        if tool.len() >= 3 {
+            let deps = self.index.deps.iter().map(String::as_str);
+            self.tool_deps
+                .extend(deps.filter(|dep| dep.contains(&tool)));
+        }
+        self.tool = tool;
     }
 
     /// Adds the package of a specifier, if it is declared.
@@ -82,7 +137,9 @@ impl<'a> Names<'a> {
             .next()
             .unwrap_or(specifier);
         if let Some(name) = package_name(name) {
-            self.add_if(|dep| *dep == name);
+            if self.index.names.contains(name.as_str()) {
+                self.add(&name);
+            }
         }
     }
 
@@ -112,58 +169,48 @@ impl<'a> Names<'a> {
                 self.add_short(word);
                 if self.add_binary(word) {
                     // Its arguments can have short names.
-                    self.tool = command_name(word).to_string();
+                    self.set_tool(command_name(word).to_string());
                 }
             }
             previous = word;
         }
-        self.tool = configured;
+        self.set_tool(configured);
     }
 
     /// Returns whether the word is the command of a declared package.
     fn add_binary(&mut self, word: &str) -> bool {
-        let command = command_name(word);
-        let known = COMMANDS.iter().find(|(name, _)| *name == command);
-        let known = known.map_or(&[][..], |(_, packages)| packages);
-        let (packages, root) = (self.packages, self.root);
-        let is_command = |dep: &String| {
-            dep == command
-                || known.contains(&dep.as_str())
-                || packages.find(dep, root).is_some_and(|package| {
-                    match package.manifest.get("bin") {
-                        Some(bin) if bin.is_string() => dep.rsplit('/').next() == Some(command),
-                        _ => keys(&package.manifest, "bin")
-                            .iter()
-                            .any(|name| name == command),
-                    }
-                })
+        let index = self.index;
+        let Some(deps) = index.commands.get(command_name(word)) else {
+            return false;
         };
-        self.add_if(is_command);
-        self.deps.iter().any(is_command)
+        deps.iter().for_each(|dep| self.add(dep));
+        true
     }
 
     /// Adds packages by the short names that tools allow: in the configuration
     /// of `eslint`, `a` can be `eslint-plugin-a`, `@a` can be `@a/eslint-plugin`
     /// and `@a/b` can be `@a/eslint-plugin-b`.
     pub fn add_short(&mut self, text: &str) {
-        let tool = self.tool.clone();
-        if tool.len() < 3 {
+        if self.tool_deps.is_empty() {
             return;
         }
         for word in words(text) {
             let word = word.to_lowercase();
-            if word.len() < 2 || word == tool {
+            if word.len() < 2 || word == self.tool {
                 continue;
             }
-            self.add_if(|dep| is_short_for(&word, dep, &tool));
+            for index in 0..self.tool_deps.len() {
+                let dep = self.tool_deps[index];
+                if is_short_for(&word, dep, &self.tool) {
+                    self.add(dep);
+                }
+            }
         }
     }
 
-    fn add_if(&mut self, is_used: impl Fn(&String) -> bool) {
-        for dep in self.deps {
-            if !self.found.contains(dep) && is_used(dep) {
-                self.found.push(dep.clone());
-            }
+    fn add(&mut self, dep: &str) {
+        if !self.found.iter().any(|found| found == dep) {
+            self.found.push(dep.to_string());
         }
     }
 }

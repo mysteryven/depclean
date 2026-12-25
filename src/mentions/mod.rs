@@ -9,7 +9,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::{package::Packages, scan, value};
+use crate::{scan, value};
 
 mod companions;
 mod files;
@@ -18,6 +18,7 @@ mod names;
 
 pub use companions::add_companions;
 pub use files::Kind;
+pub use names::Index;
 use names::Names;
 
 /// The parts of `package.json` that describe the project itself.
@@ -64,16 +65,9 @@ const DESCRIPTIVE: &[&str] = &[
     "workspaces",
 ];
 
-/// Finds what the file mentions. `deps` are the declared packages.
-pub fn find(
-    path: &Path,
-    root: &Path,
-    kind: Kind,
-    source: &str,
-    deps: &[String],
-    packages: &Packages,
-) -> Vec<String> {
-    let mut names = Names::new(deps, packages, root, files::tool(path));
+/// Finds what the file mentions.
+pub fn find(path: &Path, kind: Kind, source: &str, index: &Index) -> Vec<String> {
+    let mut names = Names::new(index, files::tool(path));
     match kind {
         Kind::Manifest => {
             let manifest = value::parse_json(source).unwrap_or_default();
@@ -127,7 +121,7 @@ fn find_in_manifest(manifest: &Value, names: &mut Names) {
         if !DESCRIPTIVE.contains(&property.as_str()) {
             // `simple-git-hooks: {...}` is for the package of that name.
             names.add_package(property);
-            names.tool = property.to_lowercase();
+            names.set_tool(property.to_lowercase());
             add_strings(value, names);
         }
     }
