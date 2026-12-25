@@ -2,11 +2,13 @@
 
 use std::path::Path;
 
-use crate::project::{args::Options, config::EXTENSIONS, path::join, shell::Word};
+use crate::project::{
+    args::Options, config::EXTENSIONS, path::join, shell::Word, tools::arguments,
+};
 
 use super::{
-    after, extract_binary, is_internal, is_valid_binary, parse, raw, tools, without_version,
-    Context, Input, Kind,
+    after, extract_binary, is_internal, is_valid_binary, parse, raw, without_version, Context,
+    Input, Kind,
 };
 
 pub fn is_manager(binary: &str) -> bool {
@@ -415,7 +417,7 @@ fn bun(words: &[Word], context: &Context) -> Vec<Input> {
         "build" => {
             let pages = positionals.iter().filter(|page| page.ends_with(".html"));
             inputs.extend(pages.map(|page| {
-                let kind = match tools::is_glob(page) {
+                let kind = match arguments::is_glob(page) {
                     true => Kind::Glob,
                     false => Kind::File,
                 };
@@ -426,7 +428,7 @@ fn bun(words: &[Word], context: &Context) -> Vec<Input> {
         }
         "test" => {
             let start = args.positions[0];
-            let mut found = tools::BUN_TEST.resolve("bun", &words[start + 1..], context);
+            let mut found = arguments::BUN_TEST.resolve("bun", &words[start + 1..], context);
             found.remove(0);
             found.extend(preloads(start, &None));
             if dir.is_some() {
@@ -782,7 +784,7 @@ fn vp(words: &[Word], context: &Context) -> Vec<Input> {
         (None, "pack") => "tsdown",
         _ => "",
     };
-    if let Some(tool) = tools::find(tool) {
+    if let Some(tool) = arguments::find(tool) {
         let words = &words[usize::from(first == "pack")..];
         let found = tool.resolve("vp", words, context).into_iter().skip(1);
         inputs.extend(

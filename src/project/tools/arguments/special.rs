@@ -1,69 +1,25 @@
-//! Tools whose arguments mean more than a configuration file.
+//! Programs whose arguments mean more than a configuration file.
 
 use std::path::Path;
 
-use serde_json::Value;
-
 use crate::project::{
     args::Args,
+    commands::Context,
+    inputs::Input,
     path::join,
-    tools::{self, markdown, testing, vite},
+    tools::{self, file, is_internal, major, markdown, module_or_package, testing, vite},
 };
 
-use super::{
-    super::{is_internal, Context, Input, Kind},
-    with_config, Tool, CONFIGURED, NODE, NODE_STRINGS, TOOL,
-};
-
-fn package(name: impl Into<String>) -> Input {
-    Input::new(Kind::Package, name)
-}
-
-fn module(name: impl Into<String>) -> Input {
-    Input::new(Kind::Module, name)
-}
-
-fn module_or_package(name: String) -> Input {
-    match is_internal(&name) {
-        true => module(name),
-        false => package(name),
-    }
-}
-
-fn entry(pattern: impl Into<String>) -> Input {
-    Input::new(Kind::Glob, pattern)
-}
-
-fn file(path: impl Into<String>) -> Input {
-    Input::new(Kind::File, path)
-}
-
-fn config(tool: &'static str, path: impl Into<String>) -> Input {
-    Input::new(Kind::Config(tool), path)
-}
+use super::{with_config, Program, CONFIGURED, NODE, NODE_STRINGS, PROGRAM};
 
 pub fn is_dir(context: &Context, path: &str) -> bool {
     Path::new(&join(&context.dir, path)).is_dir()
 }
 
-fn is_listed(context: &Context, name: &str) -> bool {
-    tools::lists(context.manifest, name)
-}
-
-/// The first number of the version range.
-fn major(context: &Context, name: &str) -> Option<u32> {
-    let kinds = ["dependencies", "devDependencies"];
-    let mut kinds = kinds.iter().filter_map(|kind| context.manifest.get(kind));
-    let range = kinds.find_map(|packages| packages.get(name).and_then(Value::as_str))?;
-    let start = range.find(|char: char| char.is_ascii_digit())?;
-    let number = range[start..].split(|char: char| !char.is_ascii_digit());
-    number.into_iter().next()?.parse().ok()
-}
-
 /// The last `--config`, unless the tool looks for it in `--root`.
 fn config_without_root(tool: &'static str, args: &Args, context: &Context) -> Vec<Input> {
     let path = args.get("config").filter(|_| !args.is_given("root"));
-    let path = path.map(|path| config(tool, path).at(Some(context.dir.clone())));
+    let path = path.map(|path| Input::config(tool, path).at(Some(context.dir.clone())));
     path.into_iter().collect()
 }
 
@@ -101,10 +57,10 @@ fn babel_packages(args: &Args) -> Vec<Input> {
     for (option, kind) in [("presets", "preset"), ("plugins", "plugin")] {
         let names = args.all(option).flat_map(|names| names.split(','));
         let names = names.map(str::trim).filter(|name| !name.is_empty());
-        inputs.extend(names.map(|name| module(babel_name(name, kind))));
+        inputs.extend(names.map(|name| Input::module(babel_name(name, kind))));
     }
     if (inputs.iter()).any(|input| input.name == "@babel/plugin-transform-runtime") {
-        inputs.push(package("@babel/runtime").optional(true));
+        inputs.push(Input::package("@babel/runtime").optional(true));
     }
     inputs
 }
@@ -122,15 +78,17 @@ fn rollup_plugins(args: &Args, context: &Context) -> Vec<Input> {
             || name.starts_with("rollup-plugin-")
             || name.contains(['/', '@', '\\'])
         {
-            return module(name);
+            return Input::module(name);
         }
         let candidates = [
             format!("@rollup/plugin-{name}"),
             format!("rollup-plugin-{name}"),
             name.to_string(),
         ];
-        let listed = candidates.iter().find(|name| is_listed(context, name));
-        module(listed.unwrap_or(&candidates[0]))
+        let listed = candidates
+            .iter()
+            .find(|name| tools::lists(context.manifest, name));
+        Input::module(listed.unwrap_or(&candidates[0]))
     });
     names.collect()
 }
@@ -138,12 +96,12 @@ fn rollup_plugins(args: &Args, context: &Context) -> Vec<Input> {
 fn eslint_formatter(name: &str, context: &Context) -> Input {
     let name = name.replace('\\', "/");
     if !name.starts_with('@') && name.contains('/') {
-        return module(match is_internal(&name) {
+        return Input::module(match is_internal(&name) {
             true => name,
             false => format!("./{name}"),
         });
     }
-    let is_old = major(context, "eslint").is_some_and(|version| version < 9);
+    let is_old = major(context.manifest, "eslint").is_some_and(|version| version < 9);
     let is_built_in = match name.as_str() {
         "html" | "json-with-metadata" | "json" | "stylish" => true,
         "checkstyle" | "compact" | "jslint-xml" | "junit" | "tap" | "unix" | "visualstudio" => {
@@ -159,14 +117,14 @@ fn eslint_formatter(name: &str, context: &Context) -> Input {
         None if name.starts_with("eslint-formatter-") => name,
         None => format!("{PREFIX}-{name}"),
     };
-    package(full_name).optional(is_built_in)
+    Input::package(full_name).optional(is_built_in)
 }
 
 fn vitest(args: &Args, context: &Context) -> Vec<Input> {
     let root = join(&context.dir, args.get("root").unwrap_or("."));
     let mut inputs = Vec::new();
     if args.has("ui") {
-        inputs.push(package("@vitest/ui").optional(true));
+        inputs.push(Input::package("@vitest/ui").optional(true));
     }
     match args.get("coverage.provider") {
         Some(provider) => {
@@ -174,7 +132,7 @@ fn vitest(args: &Args, context: &Context) -> Vec<Input> {
             inputs.extend(vite::coverage_provider(provider, custom, &root));
         }
         None if args.has("coverage") || args.has_nested("coverage") => {
-            inputs.push(package("@vitest/coverage-v8").optional(true));
+            inputs.push(Input::package("@vitest/coverage-v8").optional(true));
         }
         None => {}
     }
@@ -193,7 +151,7 @@ fn mocha(args: &Args, context: &Context) -> Vec<Input> {
     let files = args.positionals.iter().chain(rest).map(String::as_str);
     let files = files.chain(args.all("spec")).chain(args.all("file"));
     let files = files.map(|path| {
-        entry(match is_dir(context, path) {
+        Input::entry(match is_dir(context, path) {
             true => {
                 let path = path.strip_suffix('/').unwrap_or(path);
                 let below = if args.has("recursive") { "**/" } else { "" };
@@ -202,7 +160,9 @@ fn mocha(args: &Args, context: &Context) -> Vec<Input> {
             false => path.to_string(),
         })
     });
-    let ignored = args.all("ignore").map(|path| entry(format!("!{path}")));
+    let ignored = args
+        .all("ignore")
+        .map(|path| Input::entry(format!("!{path}")));
     let reporter = args.get("reporter").and_then(testing::mocha_reporter);
     files.chain(ignored).chain(reporter).collect()
 }
@@ -227,8 +187,8 @@ fn postcss_uses(args: Vec<String>) -> Vec<String> {
     args.collect()
 }
 
-const TSDOWN: Tool = Tool {
-    plugin: "tsdown",
+const TSDOWN: Program = Program {
+    tool: "tsdown",
     booleans: &[
         "attw",
         "clean",
@@ -266,13 +226,18 @@ const TSDOWN: Tool = Tool {
     others: |args, _| {
         let entries = args.positionals.iter().map(String::as_str);
         let entries = entries.chain(args.all("entry")).chain(args.nested("entry"));
-        let mut inputs: Vec<Input> = entries.map(|path| entry(path).production()).collect();
+        let mut inputs: Vec<Input> = entries
+            .map(|path| Input::entry(path).production())
+            .collect();
         for option in ["deps.neverBundle", "deps.never-bundle", "external"] {
-            inputs.extend(args.all(option).map(|name| package(name).optional(true)));
+            inputs.extend(
+                args.all(option)
+                    .map(|name| Input::package(name).optional(true)),
+            );
         }
         for (option, name) in [("publint", "publint"), ("attw", "@arethetypeswrong/core")] {
             if args.has(option) {
-                inputs.push(package(name).optional(true));
+                inputs.push(Input::package(name).optional(true));
             }
         }
         inputs
@@ -280,8 +245,8 @@ const TSDOWN: Tool = Tool {
     ..CONFIGURED
 };
 
-const PLAYWRIGHT: Tool = Tool {
-    plugin: "playwright",
+const PLAYWRIGHT: Program = Program {
+    tool: "playwright",
     strings: &[&["config"]],
     aliases: &[("config", &["c"])],
     adjust: |args| {
@@ -299,7 +264,7 @@ const PLAYWRIGHT: Tool = Tool {
                 true => path.to_string(),
                 false => format!("./{}", join(path, "playwright.config")),
             };
-            config("playwright", path).at(context.known_dir())
+            Input::config("playwright", path).at(context.known_dir())
         });
         const REPORTERS: &[&str] = &[
             "dot", "line", "list", "junit", "html", "blob", "json", "github", "null", "failures",
@@ -308,14 +273,14 @@ const PLAYWRIGHT: Tool = Tool {
         let reporters = args.all("reporter").chain(args.all("add-reporter"));
         let reporters = reporters.flat_map(|names| names.split(','));
         let reporters = reporters.filter(|name| !REPORTERS.contains(name));
-        let reporters = reporters.map(|name| module(name).at(Some(context.dir.clone())));
+        let reporters = reporters.map(|name| Input::module(name).at(Some(context.dir.clone())));
         configs.chain(reporters).collect()
     },
-    ..TOOL
+    ..PROGRAM
 };
 
-const BABEL_NODE: Tool = Tool {
-    plugin: "babel-node",
+const BABEL_NODE: Program = Program {
+    tool: "babel-node",
     stops_early: false,
     strings: &[
         NODE_STRINGS,
@@ -349,14 +314,14 @@ const BABEL_NODE: Tool = Tool {
     },
     others: |args, context| {
         let path = args.get("config-file");
-        let path = path.map(|path| config("babel", path).at(Some(context.dir.clone())));
+        let path = path.map(|path| Input::config("babel", path).at(Some(context.dir.clone())));
         path.into_iter().chain(babel_packages(args)).collect()
     },
     ..NODE
 };
 
-const MOCHA: Tool = Tool {
-    plugin: "mocha",
+const MOCHA: Program = Program {
+    tool: "mocha",
     has_imports: true,
     booleans: &[
         "allow-uncaught",
@@ -400,8 +365,8 @@ const MOCHA: Tool = Tool {
     ..with_config(&["config"])
 };
 
-const TYPESCRIPT: Tool = Tool {
-    plugin: "typescript",
+const TYPESCRIPT: Program = Program {
+    tool: "typescript",
     strings: &[&["project"]],
     booleans: &["build", "clean", "dry", "force", "stopBuildOnErrors"],
     aliases: &[
@@ -414,45 +379,46 @@ const TYPESCRIPT: Tool = Tool {
     ],
     others: |args, context| {
         let projects = args.all("project").map(tsconfig);
-        let projects = projects.map(|path| config("typescript", path).at(context.known_dir()));
+        let projects =
+            projects.map(|path| Input::config("typescript", path).at(context.known_dir()));
         let built = args.positionals.iter().filter(|_| args.has("build"));
-        let built =
-            built.map(|path| config("typescript", tsconfig(path)).at(Some(context.dir.clone())));
+        let built = built
+            .map(|path| Input::config("typescript", tsconfig(path)).at(Some(context.dir.clone())));
         projects.chain(built).collect()
     },
-    ..TOOL
+    ..PROGRAM
 };
 
 /// A tool that only has `--config` when there is no `--root`.
-const fn in_root(others: fn(&Args, &Context) -> Vec<Input>) -> Tool {
-    Tool {
+const fn in_root(others: fn(&Args, &Context) -> Vec<Input>) -> Program {
+    Program {
         strings: &[&["config", "root"]],
         others,
-        ..TOOL
+        ..PROGRAM
     }
 }
 
-pub fn find(binary: &str) -> Option<Tool> {
+pub fn find(binary: &str) -> Option<Program> {
     Some(match binary {
         "tsc" | "tsgo" | "tsrs" => TYPESCRIPT,
         "tsdown" => TSDOWN,
         "playwright" => PLAYWRIGHT,
         "babel-node" => BABEL_NODE,
         "mocha" => MOCHA,
-        "babel" => Tool {
-            plugin: "babel",
+        "babel" => Program {
+            tool: "babel",
             strings: &[&["presets", "plugins"]],
             others: |args, _| babel_packages(args),
             ..with_config(&["config-file"])
         },
-        "vitest" => Tool {
-            plugin: "vitest",
+        "vitest" => Program {
+            tool: "vitest",
             aliases: &[("config", &["c"]), ("root", &["r"])],
             others: vitest,
             ..CONFIGURED
         },
-        "vite" => Tool {
-            plugin: "vite",
+        "vite" => Program {
+            tool: "vite",
             strings: &[&["mode"]],
             aliases: &[("config", &["c"]), ("mode", &["m"])],
             others: |args, context| {
@@ -464,30 +430,30 @@ pub fn find(binary: &str) -> Option<Tool> {
             },
             ..CONFIGURED
         },
-        "oxlint" => Tool {
-            plugin: "oxlint",
+        "oxlint" => Program {
+            tool: "oxlint",
             booleans: &["type-aware"],
             others: |args, _| match args.has("type-aware") {
-                true => vec![package("tsrs").optional(true)],
+                true => vec![Input::package("tsrs").optional(true)],
                 false => Vec::new(),
             },
             ..CONFIGURED
         },
-        "eslint" => Tool {
-            plugin: "eslint",
+        "eslint" => Program {
+            tool: "eslint",
             aliases: &[("config", &["c"]), ("format", &["f"])],
             others: |args, context| {
                 let inspector = args.has("inspect-config");
                 let inspector =
-                    inspector.then(|| package("@eslint/config-inspector").optional(true));
+                    inspector.then(|| Input::package("@eslint/config-inspector").optional(true));
                 let formatters = args.all("format");
                 let formatters = formatters.map(|name| eslint_formatter(name, context));
                 inspector.into_iter().chain(formatters).collect()
             },
             ..CONFIGURED
         },
-        "stylelint" => Tool {
-            plugin: "stylelint",
+        "stylelint" => Program {
+            tool: "stylelint",
             aliases: &[
                 ("config", &["c"]),
                 ("custom-formatter", &["customFormatter"]),
@@ -496,35 +462,35 @@ pub fn find(binary: &str) -> Option<Tool> {
             modules: &["custom-formatter", "custom-syntax"],
             ..CONFIGURED
         },
-        "prettier" => Tool {
-            plugin: "prettier",
+        "prettier" => Program {
+            tool: "prettier",
             modules: &["plugin"],
             ..with_config(&["config"])
         },
-        "prisma" => Tool {
-            plugin: "prisma",
+        "prisma" => Program {
+            tool: "prisma",
             others: |args, context| {
                 let schema = args.get("schema").map(|path| match is_dir(context, path) {
-                    true => entry(join(&join(&context.dir, path), "**/*.prisma")),
+                    true => Input::entry(join(&join(&context.dir, path), "**/*.prisma")),
                     false => file(path).at(Some(context.dir.clone())),
                 });
                 schema.into_iter().collect()
             },
             ..CONFIGURED
         },
-        "webpack" | "webpack-dev-server" => Tool {
-            plugin: "webpack",
+        "webpack" | "webpack-dev-server" => Program {
+            tool: "webpack",
             others: |args, _| {
-                let mut inputs = vec![package("webpack-cli")];
+                let mut inputs = vec![Input::package("webpack-cli")];
                 if super::is_command(args, &["serve"]) {
-                    inputs.push(package("webpack-dev-server"));
+                    inputs.push(Input::package("webpack-dev-server"));
                 }
                 inputs
             },
             ..CONFIGURED
         },
-        "rollup" => Tool {
-            plugin: "rollup",
+        "rollup" => Program {
+            tool: "rollup",
             strings: &[&["plugin", "configPlugin", "watch.onEnd"]],
             aliases: &[("config", &["c"]), ("plugin", &["p"])],
             starts: |args, _| {
@@ -533,8 +499,8 @@ pub fn find(binary: &str) -> Option<Tool> {
             others: rollup_plugins,
             ..CONFIGURED
         },
-        "remark" => Tool {
-            plugin: "remark",
+        "remark" => Program {
+            tool: "remark",
             strings: &[&["use"]],
             aliases: &[("use", &["u"])],
             others: |args, context| {
@@ -542,13 +508,13 @@ pub fn find(binary: &str) -> Option<Tool> {
                     .all("use")
                     .map(|name| name.split('=').next().unwrap_or(name));
                 names
-                    .map(|name| module_or_package(markdown::remark_plugin(name, context.manifest)))
+                    .map(|name| module_or_package(&markdown::remark_plugin(name, context.manifest)))
                     .collect()
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "textlint" => Tool {
-            plugin: "textlint",
+        "textlint" => Program {
+            tool: "textlint",
             strings: &[&["rule", "preset", "plugin"]],
             others: |args, context| {
                 let list = |option| {
@@ -570,15 +536,15 @@ pub fn find(binary: &str) -> Option<Tool> {
             },
             ..CONFIGURED
         },
-        "postcss" => Tool {
-            plugin: "postcss",
+        "postcss" => Program {
+            tool: "postcss",
             aliases: &[("use", &["u"])],
             modules: &["use", "parser", "syntax", "stringifier"],
             adjust: postcss_uses,
-            ..TOOL
+            ..PROGRAM
         },
-        "commitlint" => Tool {
-            plugin: "commitlint",
+        "commitlint" => Program {
+            tool: "commitlint",
             aliases: &[
                 ("config", &["g"]),
                 ("extends", &["x"]),
@@ -588,72 +554,76 @@ pub fn find(binary: &str) -> Option<Tool> {
             others: |args, _| {
                 let names = args.all("extends").filter(|name| !name.starts_with('$'));
                 let names = names.map(|name| match name {
-                    _ if is_internal(name) => config("commitlint", name),
-                    _ if name.starts_with("commitlint-config-") => package(name),
-                    _ if name.starts_with('@') && name.contains('/') => package(name),
-                    _ if name.starts_with('@') => package(format!("{name}/commitlint-config")),
-                    _ => package(format!("commitlint-config-{name}")),
+                    _ if is_internal(name) => Input::config("commitlint", name),
+                    _ if name.starts_with("commitlint-config-") => Input::package(name),
+                    _ if name.starts_with('@') && name.contains('/') => Input::package(name),
+                    _ if name.starts_with('@') => {
+                        Input::package(format!("{name}/commitlint-config"))
+                    }
+                    _ => Input::package(format!("commitlint-config-{name}")),
                 });
                 names.collect()
             },
             ..with_config(&["config"])
         },
-        "relay-compiler" => Tool {
-            plugin: "relay",
+        "relay-compiler" => Program {
+            tool: "relay",
             others: |args, _| {
                 let path = args.positionals.first();
-                path.map(|path| config("relay", path)).into_iter().collect()
+                path.map(|path| Input::config("relay", path))
+                    .into_iter()
+                    .collect()
             },
             ..CONFIGURED
         },
-        "remotion" => Tool {
-            plugin: "remotion",
+        "remotion" => Program {
+            tool: "remotion",
             others: |args, _| {
                 let words: Vec<&str> = args.positionals.iter().map(String::as_str).collect();
                 let entry = |path: &str| file(path).optional(true).production();
                 match words.as_slice() {
                     ["lambda", "sites", "create", path, ..] => {
-                        vec![package("@remotion/lambda"), entry(path)]
+                        vec![Input::package("@remotion/lambda"), entry(path)]
                     }
-                    ["lambda", ..] => vec![package("@remotion/lambda")],
-                    ["cloudrun", ..] => vec![package("@remotion/cloudrun")],
+                    ["lambda", ..] => vec![Input::package("@remotion/lambda")],
+                    ["cloudrun", ..] => vec![Input::package("@remotion/cloudrun")],
                     [_, path, ..] => vec![entry(path)],
                     _ => Vec::new(),
                 }
             },
             ..with_config(&["config"])
         },
-        "nest" => Tool {
-            plugin: "nest",
+        "nest" => Program {
+            tool: "nest",
             strings: &[&["config"]],
             aliases: &[("config", &["c"])],
             others: |args, context| {
                 if !super::is_command(args, &["start", "build"]) {
                     return Vec::new();
                 }
-                let path = args.get("config").map(|path| config("nest", path));
+                let path = args.get("config").map(|path| Input::config("nest", path));
                 let main = args.get("entryFile").into_iter().flat_map(|path| {
                     let source = join(&context.dir, "src");
                     [file(join(&source, path)), file(join(&context.dir, path))]
                 });
                 path.into_iter().chain(main).collect()
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "markdownlint" | "markdownlint-cli" | "markdownlint-cli2" => Tool {
-            plugin: "markdownlint",
+        "markdownlint" | "markdownlint-cli" | "markdownlint-cli2" => Program {
+            tool: "markdownlint",
             aliases: &[("config", &["c"]), ("rules", &["r"])],
             modules: &["rules"],
             ..CONFIGURED
         },
-        "graphql-codegen" => Tool {
-            plugin: "graphql-codegen",
+        "graphql-codegen" => Program {
+            tool: "graphql-codegen",
             aliases: &[("config", &["c"]), ("require", &["r"])],
             modules: &["require"],
             ..CONFIGURED
         },
-        "tsup" => Tool {
-            plugin: "tsup",
+        "tsup" => Program {
+            tool: "tsup",
             booleans: &["clean"],
             others: |args, context| {
                 if args.has_nested("entry") {
@@ -663,33 +633,33 @@ pub fn find(binary: &str) -> Option<Tool> {
                 }
                 args.positionals
                     .iter()
-                    .map(|path| entry(path).production())
+                    .map(|path| Input::entry(path).production())
                     .collect()
             },
             ..CONFIGURED
         },
-        "esbuild" => Tool {
-            plugin: "esbuild",
+        "esbuild" => Program {
+            tool: "esbuild",
             is_boolean_default: true,
             others: |args, _| {
                 args.positionals
                     .iter()
-                    .map(|path| entry(path).production())
+                    .map(|path| Input::entry(path).production())
                     .collect()
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "parcel" => Tool {
-            plugin: "parcel",
+        "parcel" => Program {
+            tool: "parcel",
             others: |args, _| {
                 let is_named = super::is_command(args, &["build", "serve", "watch"]);
                 let files = args.positionals[usize::from(is_named)..].iter();
-                files.map(|path| entry(path).production()).collect()
+                files.map(|path| Input::entry(path).production()).collect()
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "docusaurus" => Tool {
-            plugin: "docusaurus",
+        "docusaurus" => Program {
+            tool: "docusaurus",
             strings: &[&["config"]],
             others: |args, context| {
                 let index = match args.positionals.first().map(String::as_str) {
@@ -699,12 +669,12 @@ pub fn find(binary: &str) -> Option<Tool> {
                 };
                 let dir = args.positionals.get(index).map_or(".", String::as_str);
                 let path = args.get("config").unwrap_or("docusaurus.config");
-                vec![config("docusaurus", path).at(Some(join(&context.dir, dir)))]
+                vec![Input::config("docusaurus", path).at(Some(join(&context.dir, dir)))]
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "cucumber-js" => Tool {
-            plugin: "cucumber",
+        "cucumber-js" => Program {
+            tool: "cucumber",
             modules: &["require-module", "loader"],
             strings: &[&["import", "require"]],
             aliases: &[
@@ -716,8 +686,8 @@ pub fn find(binary: &str) -> Option<Tool> {
             others: |args, context| {
                 let find = |option: &str, extension: &str| -> Vec<Input> {
                     let paths = args.all(option).map(|path| match is_dir(context, path) {
-                        true => entry(format!("{path}/**/*{extension}")),
-                        false => entry(path),
+                        true => Input::entry(format!("{path}/**/*{extension}")),
+                        false => Input::entry(path),
                     });
                     paths.collect()
                 };
@@ -725,20 +695,20 @@ pub fn find(binary: &str) -> Option<Tool> {
             },
             ..CONFIGURED
         },
-        "typedoc" => Tool {
-            plugin: "typedoc",
+        "typedoc" => Program {
+            tool: "typedoc",
             strings: &[&["theme"]],
             modules: &["plugin"],
             others: |args, _| {
                 args.all("theme")
                     .filter(|name| *name != "default")
-                    .map(module)
+                    .map(Input::module)
                     .collect()
             },
             ..with_config(&["options"])
         },
-        "wdio" => Tool {
-            plugin: "webdriver-io",
+        "wdio" => Program {
+            tool: "webdriver-io",
             booleans: &["cpuProf", "headless", "heapProf"],
             aliases: &[("cpuProf", &["cpu-prof"]), ("heapProf", &["heap-prof"])],
             others: |args, _| {
@@ -747,14 +717,14 @@ pub fn find(binary: &str) -> Option<Tool> {
                     .get(usize::from(super::is_command(args, &["run"])));
                 let commands = ["config", "install", "repl", "session"];
                 let path = path.filter(|path| !commands.contains(&path.as_str()));
-                path.map(|path| config("webdriver-io", path))
+                path.map(|path| Input::config("webdriver-io", path))
                     .into_iter()
                     .collect()
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "borp" => Tool {
-            plugin: "borp",
+        "borp" => Program {
+            tool: "borp",
             booleans: &[
                 "coverage",
                 "watch",
@@ -777,14 +747,14 @@ pub fn find(binary: &str) -> Option<Tool> {
             ],
             others: |args, _| {
                 let files = args.positionals.iter().map(String::as_str);
-                let files = files.chain(args.all("pattern")).map(entry);
+                let files = files.chain(args.all("pattern")).map(Input::entry);
                 let reporters = args.all("reporter").filter_map(testing::borp_reporter);
                 files.chain(reporters).collect()
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "jasmine" => Tool {
-            plugin: "jasmine",
+        "jasmine" => Program {
+            tool: "jasmine",
             booleans: &["color", "fail-fast", "list-not-applicable", "no-color"],
             config: &["config"],
             modules: &["require", "reporter"],
@@ -793,20 +763,20 @@ pub fn find(binary: &str) -> Option<Tool> {
                 let files = args.positionals.iter().map(String::as_str);
                 // The rest are for environment variables.
                 let files = files.filter(|arg| !commands.contains(arg) && !arg.contains('='));
-                files.map(entry).collect()
+                files.map(Input::entry).collect()
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "rstest" => Tool {
-            plugin: "rstest",
+        "rstest" => Program {
+            tool: "rstest",
             others: |args, _| {
                 let environment = args.get("testEnvironment").filter(|name| *name != "node");
-                environment.map(package).into_iter().collect()
+                environment.map(Input::package).into_iter().collect()
             },
             ..CONFIGURED
         },
-        "web-test-runner" | "wtr" => Tool {
-            plugin: "web-test-runner",
+        "web-test-runner" | "wtr" => Program {
+            tool: "web-test-runner",
             strings: &[&["files"]],
             booleans: &[
                 "coverage",
@@ -829,21 +799,22 @@ pub fn find(binary: &str) -> Option<Tool> {
                 let files = files.map(|path| testing::in_dir(&context.dir, path));
                 let launcher = ["puppeteer", "playwright"].into_iter();
                 let launcher = launcher.filter(|name| args.has(name));
-                let launcher = launcher.map(|name| package(format!("@web/test-runner-{name}")));
+                let launcher =
+                    launcher.map(|name| Input::package(format!("@web/test-runner-{name}")));
                 files.chain(launcher).collect()
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "karma" => Tool {
-            plugin: "karma",
+        "karma" => Program {
+            tool: "karma",
             others: |args, _| match &args.positionals[..] {
-                [command, path, ..] if command == "start" => vec![config("karma", path)],
+                [command, path, ..] if command == "start" => vec![Input::config("karma", path)],
                 _ => Vec::new(),
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "stryker" => Tool {
-            plugin: "stryker",
+        "stryker" => Program {
+            tool: "stryker",
             booleans: &[
                 "allowEmpty",
                 "disableBail",
@@ -854,68 +825,68 @@ pub fn find(binary: &str) -> Option<Tool> {
                 "inPlace",
             ],
             others: |args, _| match &args.positionals[..] {
-                [command, path, ..] if command == "run" => vec![config("stryker", path)],
+                [command, path, ..] if command == "run" => vec![Input::config("stryker", path)],
                 _ => Vec::new(),
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "next" => Tool {
-            plugin: "next",
+        "next" => Program {
+            tool: "next",
             booleans: &["turbo", "turbopack"],
             others: |args, _| match &args.positionals[..] {
                 [command, dir, ..] if matches!(command.as_str(), "dev" | "build" | "start") => {
-                    vec![config("next", join(dir, "next.config"))]
+                    vec![Input::config("next", join(dir, "next.config"))]
                 }
                 _ => Vec::new(),
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "storybook" => Tool {
-            plugin: "storybook",
+        "storybook" => Program {
+            tool: "storybook",
             strings: &[&["config-dir"]],
             aliases: &[("config-dir", &["c"])],
             others: |args, context| {
                 let dir = args.get("config-dir").map(|dir| join(&context.dir, dir));
-                let path = dir.map(|dir| config("storybook", join(&dir, "main")));
+                let path = dir.map(|dir| Input::config("storybook", join(&dir, "main")));
                 path.into_iter().collect()
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "astro" => Tool {
-            plugin: "astro",
+        "astro" => Program {
+            tool: "astro",
             ..in_root(|args, context| config_without_root("astro", args, context))
         },
-        "rslib" => Tool {
-            plugin: "rslib",
+        "rslib" => Program {
+            tool: "rslib",
             aliases: &[("config", &["c"]), ("root", &["r"])],
             ..in_root(|args, context| config_without_root("rslib", args, context))
         },
-        "rsbuild" => Tool {
-            plugin: "rsbuild",
+        "rsbuild" => Program {
+            tool: "rsbuild",
             aliases: &[("config", &["c"]), ("root", &["r"])],
             ..in_root(|args, context| config_without_root("rsbuild", args, context))
         },
-        "knex" => Tool {
-            plugin: "knex",
+        "knex" => Program {
+            tool: "knex",
             strings: &[&["cwd", "knexfile"]],
             others: |args, context| {
                 let dir = args.get("cwd").map(|dir| join(&context.dir, dir));
                 let dir = dir.unwrap_or_else(|| context.dir.clone());
                 let path = args.get("knexfile");
-                path.map(|path| config("knex", path).at(Some(dir)))
+                path.map(|path| Input::config("knex", path).at(Some(dir)))
                     .into_iter()
                     .collect()
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "danger" => Tool {
-            plugin: "danger",
+        "danger" => Program {
+            tool: "danger",
             aliases: &[("dangerfile", &["d"])],
             others: |args, _| args.get("dangerfile").map(file).into_iter().collect(),
-            ..TOOL
+            ..PROGRAM
         },
-        "turbo" => Tool {
-            plugin: "turbo",
+        "turbo" => Program {
+            tool: "turbo",
             strings: &[&["config"]],
             others: |args, context| {
                 let is_generator = super::is_command(args, &["gen", "generate"]);
@@ -923,10 +894,10 @@ pub fn find(binary: &str) -> Option<Tool> {
                 let path = path.map(|path| file(path).at(Some(context.dir.clone())));
                 path.into_iter().collect()
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "svgr" => Tool {
-            plugin: "svgr",
+        "svgr" => Program {
+            tool: "svgr",
             strings: &[&["template", "index-template"]],
             others: |args, context| {
                 let paths = args.all("template").chain(args.all("index-template"));
@@ -934,10 +905,10 @@ pub fn find(binary: &str) -> Option<Tool> {
                     .map(|path| file(path).at(Some(context.dir.clone())))
                     .collect()
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "tailwindcss" => Tool {
-            plugin: "tailwind",
+        "tailwindcss" => Program {
+            tool: "tailwind",
             strings: &[&["input"]],
             aliases: &[("config", &["c"]), ("input", &["i"])],
             others: |args, context| {
@@ -947,19 +918,19 @@ pub fn find(binary: &str) -> Option<Tool> {
             },
             ..CONFIGURED
         },
-        "tsd" => Tool {
-            plugin: "tsd",
+        "tsd" => Program {
+            tool: "tsd",
             strings: &[&["files"]],
             aliases: &[("files", &["f"]), ("typings", &["t"])],
             others: |args, _| {
                 let dir = args.positionals.first();
-                let tests = dir.map(|dir| entry(format!("{dir}/**/*.test-d.{{ts,tsx}}")));
-                args.all("files").map(entry).chain(tests).collect()
+                let tests = dir.map(|dir| Input::entry(format!("{dir}/**/*.test-d.{{ts,tsx}}")));
+                args.all("files").map(Input::entry).chain(tests).collect()
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "semantic-release" => Tool {
-            plugin: "semantic-release",
+        "semantic-release" => Program {
+            tool: "semantic-release",
             aliases: &[("extends", &["e"])],
             others: |args, context| {
                 let names = args.all("extends").flat_map(|names| names.split(','));
@@ -967,20 +938,20 @@ pub fn find(binary: &str) -> Option<Tool> {
                     .map(str::trim)
                     .filter(|name| !matches!(*name, "" | "false"));
                 let names = names.map(|name| match is_internal(name) {
-                    true => config("semantic-release", name).at(Some(context.dir.clone())),
-                    false => package(name),
+                    true => Input::config("semantic-release", name).at(Some(context.dir.clone())),
+                    false => Input::package(name),
                 });
                 names.collect()
             },
-            ..TOOL
+            ..PROGRAM
         },
-        "railway" => Tool {
-            plugin: "railway",
+        "railway" => Program {
+            tool: "railway",
             modules: &["runner"],
             ..with_config(&["file"])
         },
-        "electron-builder" => Tool {
-            plugin: "electron-builder",
+        "electron-builder" => Program {
+            tool: "electron-builder",
             adjust: |args| {
                 let is_value = |arg: &String| {
                     let starts = ["-c.", "--c.", "-config.", "--config."];

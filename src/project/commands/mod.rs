@@ -3,7 +3,6 @@
 //! their options mean.
 
 mod managers;
-mod tools;
 
 use std::{borrow::Cow, cell::RefCell, collections::HashSet, rc::Rc};
 
@@ -14,6 +13,7 @@ use super::{
     inputs::{Input, Kind},
     path::{dirname, join},
     shell::{self, Command, Node, Word},
+    tools::arguments,
 };
 
 /// Where a script is, and what it can use.
@@ -75,16 +75,16 @@ impl<'c> Context<'c> {
     }
 
     /// The directory, if it isn't clear from the file.
-    fn known_dir(&self) -> Option<String> {
+    pub fn known_dir(&self) -> Option<String> {
         (dirname(self.file) != self.dir).then(|| self.dir.clone())
     }
 
-    fn binary(&self, name: &str) -> Input {
+    pub fn binary(&self, name: &str) -> Input {
         Input::new(Kind::Binary, name).optional(self.is_optional)
     }
 
     /// What a command in the arguments of another one uses.
-    fn run(&self, words: &[Word]) -> Vec<Input> {
+    pub fn run(&self, words: &[Word]) -> Vec<Input> {
         self.run_as(words, false)
     }
 
@@ -371,10 +371,10 @@ fn has_command(nodes: &[Node], is_wanted: &dyn Fn(&str, &[Word]) -> bool) -> boo
             let name = command.name.as_ref().map_or("", |name| &name.value);
             let binary = extract_binary(name);
             let words = &command.args;
-            let started = match tools::find(&binary) {
+            let started = match arguments::find(&binary) {
                 Some(tool) => vec![tool.command(words)],
                 None if is_cross_env(&binary) => {
-                    vec![tools::with_variables(words, binary.ends_with("-shell"))]
+                    vec![arguments::with_variables(words, binary.ends_with("-shell"))]
                 }
                 None => started_by(&binary, words),
             };
@@ -503,11 +503,11 @@ fn resolve(command: &Command, context: &Context) -> Vec<Input> {
 
     let mut inputs = match managers::resolve(&binary, words, context) {
         Some(inputs) => inputs,
-        None => match tools::find(&binary) {
+        None => match arguments::find(&binary) {
             Some(tool) => tool.resolve(&binary, words, context),
             None if is_cross_env(&binary) => {
                 let mut inputs = vec![context.binary(&binary)];
-                let command = tools::with_variables(words, binary.ends_with("-shell"));
+                let command = arguments::with_variables(words, binary.ends_with("-shell"));
                 inputs.extend(context.read_words(&command));
                 inputs
             }
@@ -631,7 +631,7 @@ fn parse(words: &[Word], options: args::Options) -> Args {
 }
 
 /// Text that is a script itself.
-fn raw(script: &str) -> Word {
+pub fn raw(script: &str) -> Word {
     Word {
         text: script.to_string(),
         value: script.to_string(),
