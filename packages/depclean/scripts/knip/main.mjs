@@ -2,7 +2,7 @@
 // the form of Knip's.
 import path from 'node:path';
 import { run, withDefaults } from './binary.mjs';
-import { checkOption } from './scope.mjs';
+import { checkFiles, checkOption } from './scope.mjs';
 
 const KINDS = [
   'files',
@@ -62,6 +62,7 @@ function toArgs({ createdFrom: options }) {
 
 export async function main(options) {
   const { cwd, includedIssueTypes: included } = options;
+  checkFiles(cwd);
   const read = (args) => {
     const { stdout, stderr } = run(args);
     if (!stdout) throw new Error(stderr);

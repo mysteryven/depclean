@@ -7,11 +7,11 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 413 | 860 | 225 | 578 | 32.4% |
+| [Knip](https://knip.dev) 6.58.0 | 405 | 797 | 296 | 578 | 33.6% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs one of its plugins that depclean doesn't have yet.
-- 🚫 out of scope: depclean does what Knip does with its default configuration, or with `--production`. The case fails, and needs another option of Knip, such as `--fix`, `--trace` or `--workspace`. The list is in `packages/depclean/scripts/knip/scope.mjs`. It doesn't count towards the pass rate.
+- 🚫 out of scope: depclean does what Knip does with its default configuration, or with `--production`. The case fails, and needs another option of Knip, such as `--fix`, `--trace` or `--workspace`, or its fixture has files in a language for components, such as Vue or Svelte. The lists are in `packages/depclean/scripts/knip/scope.mjs`. It doesn't count towards the pass rate.
 - ➖ not applicable: the case is skipped upstream, or passes without starting depclean because it only tests Knip's own functions. It doesn't count towards the pass rate.
 
 ## depcheck
@@ -943,7 +943,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Group | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | cli | 3 | 59 | 150 | 0 | 4.8% |
-| compilers | 9 | 9 | 0 | 28 | 50.0% |
+| compilers | 7 | 6 | 5 | 28 | 53.8% |
 | dependencies | 59 | 8 | 3 | 3 | 88.0% |
 | e2e | 0 | 2 | 0 | 0 | 0.0% |
 | entry | 35 | 15 | 1 | 0 | 70.0% |
@@ -952,20 +952,20 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | graph-explorer | 0 | 0 | 0 | 81 | – |
 | ignore | 7 | 13 | 0 | 0 | 35.0% |
 | ignore-exports-used-in-file | 16 | 0 | 0 | 0 | 100.0% |
-| imports | 20 | 7 | 0 | 5 | 74.0% |
+| imports | 20 | 6 | 1 | 5 | 76.9% |
 | infra | 20 | 7 | 9 | 0 | 74.0% |
-| language | 11 | 1 | 0 | 0 | 91.6% |
+| language | 9 | 1 | 2 | 0 | 90.0% |
 | namespaces | 13 | 2 | 0 | 0 | 86.6% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
-| plugin-config | 20 | 49 | 3 | 3 | 28.9% |
-| plugins | 58 | 639 | 1 | 41 | 8.3% |
+| plugin-config | 20 | 48 | 4 | 3 | 29.4% |
+| plugins | 54 | 585 | 59 | 41 | 8.4% |
 | re-exports | 27 | 1 | 0 | 18 | 96.4% |
-| resolution | 36 | 12 | 10 | 3 | 75.0% |
+| resolution | 36 | 11 | 11 | 3 | 76.5% |
 | session | 0 | 2 | 2 | 66 | 0.0% |
 | tags-hints | 5 | 15 | 0 | 0 | 25.0% |
 | types | 24 | 2 | 0 | 0 | 92.3% |
 | util | 0 | 0 | 0 | 318 | – |
-| workspaces | 27 | 17 | 28 | 4 | 61.3% |
+| workspaces | 27 | 14 | 31 | 4 | 65.8% |
 
 <details><summary>❌ test/cli/cli-compilers.test.ts: 0 of 5</summary>
 
@@ -1327,9 +1327,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ knip with preprocessorOptions in config
 
 </details>
-<details><summary>❌ test/compilers/basic.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/compilers/basic.test.ts: 0 of 0</summary>
 
-- ❌ Support compiler functions in config
+- 🚫 Support compiler functions in config
 
 </details>
 <details><summary>➖ test/compilers/ember.test.ts: 0 of 0</summary>
@@ -1373,19 +1373,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Built-in compiler for Less
 
 </details>
-<details><summary>✅ test/compilers/manual.test.ts: 1 of 1</summary>
+<details><summary>🚫 test/compilers/manual.test.ts: 0 of 0</summary>
 
-- ✅ Support manually enabled compiler
-
-</details>
-<details><summary>❌ test/compilers/marko-workspace-nested.test.ts: 0 of 1</summary>
-
-- ❌ Compile nested workspace files with their own compiler regardless of registration order
+- 🚫 Support manually enabled compiler
 
 </details>
-<details><summary>❌ test/compilers/marko-workspace.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/compilers/marko-workspace-nested.test.ts: 0 of 0</summary>
 
-- ❌ Compile files with the compiler registered by the owning workspace
+- 🚫 Compile nested workspace files with their own compiler regardless of registration order
+
+</details>
+<details><summary>🚫 test/compilers/marko-workspace.test.ts: 0 of 0</summary>
+
+- 🚫 Compile files with the compiler registered by the owning workspace
 
 </details>
 <details><summary>❌ test/compilers/on-demand.test.ts: 0 of 1</summary>
@@ -1468,9 +1468,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Built-in compiler for Tailwind CSS
 
 </details>
-<details><summary>✅ test/compilers/tsrx.test.ts: 1 of 1</summary>
+<details><summary>🚫 test/compilers/tsrx.test.ts: 0 of 0</summary>
 
-- ✅ Built-in compiler for tsrx
+- 🚫 Built-in compiler for tsrx
 
 </details>
 <details><summary>✅ test/dependencies/aliased-packages-ancestor.test.ts: 1 of 1</summary>
@@ -2278,9 +2278,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve import.meta.glob patterns with path aliases as entry files
 
 </details>
-<details><summary>❌ test/imports/import-meta-glob.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/imports/import-meta-glob.test.ts: 0 of 0</summary>
 
-- ❌ Resolve import.meta.glob patterns as entry files
+- 🚫 Resolve import.meta.glob patterns as entry files
 - ➖ import globs exclude Git-ignored directories during discovery
 
 </details>
@@ -2495,14 +2495,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Support JSX/TSX files
 
 </details>
-<details><summary>✅ test/language/svelte-script-jsdoc-import.test.ts: 1 of 1</summary>
+<details><summary>🚫 test/language/svelte-script-jsdoc-import.test.ts: 0 of 0</summary>
 
-- ✅ Svelte compiler extracts type and dynamic imports from scripts
+- 🚫 Svelte compiler extracts type and dynamic imports from scripts
 
 </details>
-<details><summary>✅ test/language/tagged-template-literal.test.ts: 1 of 1</summary>
+<details><summary>🚫 test/language/tagged-template-literal.test.ts: 0 of 0</summary>
 
-- ✅ Exclude imports from tagged template literals
+- 🚫 Exclude imports from tagged template literals
 
 </details>
 <details><summary>❌ test/namespaces/barrel-namespace-chain.test.ts: 0 of 1</summary>
@@ -2712,9 +2712,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Keep plugin entry patterns with the dir of an ignored workspace out of it
 
 </details>
-<details><summary>❌ test/plugin-config/plugin-negated-entry-globs.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugin-config/plugin-negated-entry-globs.test.ts: 0 of 0</summary>
 
-- ❌ Handles config file shared by multiple plugins
+- 🚫 Handles config file shared by multiple plugins
 
 </details>
 <details><summary>✅ test/plugin-config/plugin-overlap.test.ts: 1 of 1</summary>
@@ -2770,14 +2770,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the Angular plugin (project without architect)
 
 </details>
-<details><summary>❌ test/plugins/astro-db.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/astro-db.test.ts: 0 of 0</summary>
 
-- ❌ Find dependencies with the astro-db plugin
+- 🚫 Find dependencies with the astro-db plugin
 
 </details>
-<details><summary>❌ test/plugins/astro-markdoc.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/astro-markdoc.test.ts: 0 of 0</summary>
 
-- ❌ Find dependencies with the astro-markdoc plugin
+- 🚫 Find dependencies with the astro-markdoc plugin
 
 </details>
 <details><summary>❌ test/plugins/astro-og-canvas.test.ts: 0 of 2</summary>
@@ -2786,27 +2786,27 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the astro-og-canvas plugin (production)
 
 </details>
-<details><summary>❌ test/plugins/astro-self-closing-script.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/astro-self-closing-script.test.ts: 0 of 0</summary>
 
-- ❌ Handle \<script\> tags in .astro
-
-</details>
-<details><summary>❌ test/plugins/astro-sharp-image-service.test.ts: 0 of 1</summary>
-
-- ❌ Find unused sharp dependency when Astro passthroughImageService is configured
+- 🚫 Handle \<script\> tags in .astro
 
 </details>
-<details><summary>❌ test/plugins/astro.test.ts: 0 of 3</summary>
+<details><summary>🚫 test/plugins/astro-sharp-image-service.test.ts: 0 of 0</summary>
 
-- ❌ Detect imports from \<style lang="scss\|less\|stylus"\> in .astro components
-- ❌ Find dependencies with the Astro plugin
-- ❌ Find the Astro image services in production mode
+- 🚫 Find unused sharp dependency when Astro passthroughImageService is configured
 
 </details>
-<details><summary>❌ test/plugins/astro2.test.ts: 0 of 2</summary>
+<details><summary>🚫 test/plugins/astro.test.ts: 0 of 0</summary>
 
-- ❌ Astro plugin finds the live config in production mode
-- ❌ Astro plugin picks up vite.resolve.alias, a JavaScript content config and the live config
+- 🚫 Detect imports from \<style lang="scss\|less\|stylus"\> in .astro components
+- 🚫 Find dependencies with the Astro plugin
+- 🚫 Find the Astro image services in production mode
+
+</details>
+<details><summary>🚫 test/plugins/astro2.test.ts: 0 of 0</summary>
+
+- 🚫 Astro plugin finds the live config in production mode
+- 🚫 Astro plugin picks up vite.resolve.alias, a JavaScript content config and the live config
 
 </details>
 <details><summary>❌ test/plugins/ava.test.ts: 0 of 1</summary>
@@ -3099,10 +3099,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Ignore Docusaurus theme aliases without the classic theme
 
 </details>
-<details><summary>❌ test/plugins/docusaurus.test.ts: 0 of 2</summary>
+<details><summary>🚫 test/plugins/docusaurus.test.ts: 0 of 0</summary>
 
-- ❌ Find dependencies with the docusaurus plugin (production)
-- ❌ Find dependencies, literal script entries and client modules with the docusaurus plugin
+- 🚫 Find dependencies with the docusaurus plugin (production)
+- 🚫 Find dependencies, literal script entries and client modules with the docusaurus plugin
 - ➖ Resolve paths in a custom Docusaurus config from the workspace without a matching script
 
 </details>
@@ -3186,14 +3186,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the ember-template-lint plugin
 
 </details>
-<details><summary>❌ test/plugins/ember.test.ts: 1 of 7</summary>
+<details><summary>❌ test/plugins/ember.test.ts: 1 of 4</summary>
 
 - ❌ Credit Ember addons in devDependencies as development dependencies
-- ❌ Find Ember 7 app entries and implicit addons (isProduction: false)
-- ❌ Find Ember 7 app entries and implicit addons (isProduction: true)
+- 🚫 Find Ember 7 app entries and implicit addons (isProduction: false)
+- 🚫 Find Ember 7 app entries and implicit addons (isProduction: true)
 - ❌ Find Ember classic app entries, in-repo addons, app name imports and modules provided by addons
 - ❌ Find Ember v1 addon entries, dummy app and blueprints
-- ❌ Find Ember v2 addon entries, built sources and addon main with ember-source as a peer
+- 🚫 Find Ember v2 addon entries, built sources and addon main with ember-source as a peer
 - ✅ Honor Ember entry overrides when an environment config is present
 
 </details>
@@ -3327,12 +3327,12 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Credit FAST elements registered via @customElement or static define()
 
 </details>
-<details><summary>❌ test/plugins/filesystem-routing.test.ts: 0 of 4</summary>
+<details><summary>❌ test/plugins/filesystem-routing.test.ts: 0 of 2</summary>
 
 - ❌ Find default route entries from the Vite root with the filesystem-routing plugin
 - ❌ Find route entries from the Vite root with the filesystem-routing plugin
-- ❌ Find route entries with the filesystem-routing plugin (production: false)
-- ❌ Find route entries with the filesystem-routing plugin (production: true)
+- 🚫 Find route entries with the filesystem-routing plugin (production: false)
+- 🚫 Find route entries with the filesystem-routing plugin (production: true)
 
 </details>
 <details><summary>❌ test/plugins/flue-config.test.ts: 0 of 1</summary>
@@ -3350,9 +3350,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the \_\_PLUGIN\_NAME\_\_ plugin
 
 </details>
-<details><summary>❌ test/plugins/fumadocs.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/fumadocs.test.ts: 0 of 0</summary>
 
-- ❌ Find dependencies with the Fumadocs plugin
+- 🚫 Find dependencies with the Fumadocs plugin
 
 </details>
 <details><summary>❌ test/plugins/gatsby-config-mjs.test.ts: 0 of 1</summary>
@@ -3726,14 +3726,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Sanitize Marko while preserving module syntax for the parser
 
 </details>
-<details><summary>❌ test/plugins/marko-tag-only.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/marko-tag-only.test.ts: 0 of 0</summary>
 
-- ❌ Find tag files with the marko plugin when only marko-tag.json files exist
+- 🚫 Find tag files with the marko plugin when only marko-tag.json files exist
 
 </details>
-<details><summary>❌ test/plugins/marko.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/marko.test.ts: 0 of 0</summary>
 
-- ❌ Find dependencies with the marko plugin
+- 🚫 Find dependencies with the marko plugin
 
 </details>
 <details><summary>❌ test/plugins/mastra.test.ts: 0 of 1</summary>
@@ -3978,14 +3978,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the npm-package-json-lint plugin
 
 </details>
-<details><summary>❌ test/plugins/nuxt-auto-import-disabled.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/nuxt-auto-import-disabled.test.ts: 0 of 0</summary>
 
-- ❌ Find dependencies and entries with auto-imports disabled
+- 🚫 Find dependencies and entries with auto-imports disabled
 
 </details>
-<details><summary>❌ test/plugins/nuxt-auto-import.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/nuxt-auto-import.test.ts: 0 of 0</summary>
 
-- ❌ Find dependencies and entries through generated definitions in .nuxt dir
+- 🚫 Find dependencies and entries through generated definitions in .nuxt dir
 
 </details>
 <details><summary>❌ test/plugins/nuxt-config-extends.test.ts: 0 of 2</summary>
@@ -3994,22 +3994,22 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the nuxt plugin (extends layer sources, production)
 
 </details>
-<details><summary>❌ test/plugins/nuxt-config.test.ts: 0 of 2</summary>
+<details><summary>❌ test/plugins/nuxt-config.test.ts: 0 of 1</summary>
 
-- ❌ Find dependencies and literal module type imports with the nuxt plugin (config options)
+- 🚫 Find dependencies and literal module type imports with the nuxt plugin (config options)
 - ❌ Find dependencies with the nuxt plugin (string extends)
 
 </details>
-<details><summary>❌ test/plugins/nuxt-layers.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/nuxt-layers.test.ts: 0 of 0</summary>
 
-- ❌ Compile layer files with auto-import maps from the layer its own .nuxt dir
+- 🚫 Compile layer files with auto-import maps from the layer its own .nuxt dir
 
 </details>
-<details><summary>❌ test/plugins/nuxt-no-root-tsconfig.test.ts: 0 of 3</summary>
+<details><summary>🚫 test/plugins/nuxt-no-root-tsconfig.test.ts: 0 of 0</summary>
 
-- ❌ Classify package nuxt modules as production dependencies in strict mode
-- ❌ Resolve local nuxt modules in production mode
-- ❌ Resolve nuxt aliases without a root tsconfig.json
+- 🚫 Classify package nuxt modules as production dependencies in strict mode
+- 🚫 Resolve local nuxt modules in production mode
+- 🚫 Resolve nuxt aliases without a root tsconfig.json
 
 </details>
 <details><summary>❌ test/plugins/nuxt-shared.test.ts: 0 of 1</summary>
@@ -4017,9 +4017,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve Nuxt #shared imports and server entries with an absolute serverDir
 
 </details>
-<details><summary>❌ test/plugins/nuxt.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/nuxt.test.ts: 0 of 0</summary>
 
-- ❌ Find dependencies with the Nuxt plugin without a config file
+- 🚫 Find dependencies with the Nuxt plugin without a config file
 
 </details>
 <details><summary>❌ test/plugins/nuxtjs-i18n.test.ts: 0 of 1</summary>
@@ -4356,10 +4356,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve literal extensionless boot entries with the quasar plugin (production)
 
 </details>
-<details><summary>❌ test/plugins/qwik.test.ts: 0 of 2</summary>
+<details><summary>❌ test/plugins/qwik.test.ts: 0 of 1</summary>
 
 - ❌ Find dependencies with the Qwik plugin
-- ❌ Find dependencies with the Qwik plugin (custom srcDir and routesDir\[\] with empty string)
+- 🚫 Find dependencies with the Qwik plugin (custom srcDir and routesDir\[\] with empty string)
 
 </details>
 <details><summary>❌ test/plugins/railway.test.ts: 0 of 1</summary>
@@ -4372,9 +4372,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Treat Raycast commands and tools as entries from package.json
 
 </details>
-<details><summary>❌ test/plugins/react-cosmos.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/react-cosmos.test.ts: 0 of 0</summary>
 
-- ❌ Find dependencies with the react-cosmos plugin
+- 🚫 Find dependencies with the react-cosmos plugin
 
 </details>
 <details><summary>❌ test/plugins/react-email.test.ts: 0 of 3</summary>
@@ -4542,12 +4542,12 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the rspack plugin
 
 </details>
-<details><summary>❌ test/plugins/rspress.test.ts: 0 of 4</summary>
+<details><summary>🚫 test/plugins/rspress.test.ts: 0 of 0</summary>
 
-- ❌ Find default entries with the Rspress plugin
-- ❌ Find dependencies and entries with the Rspress plugin
-- ❌ Find dependencies and entries with the Rspress plugin (production)
-- ❌ Find entries from function config via --config with the Rspress plugin
+- 🚫 Find default entries with the Rspress plugin
+- 🚫 Find dependencies and entries with the Rspress plugin
+- 🚫 Find dependencies and entries with the Rspress plugin (production)
+- 🚫 Find entries from function config via --config with the Rspress plugin
 
 </details>
 <details><summary>❌ test/plugins/rstest-alias.test.ts: 0 of 1</summary>
@@ -4668,9 +4668,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the size-limit plugin
 
 </details>
-<details><summary>❌ test/plugins/solidjs-vite-plugin.test.ts: 0 of 8</summary>
+<details><summary>❌ test/plugins/solidjs-vite-plugin.test.ts: 0 of 7</summary>
 
-- ❌ Find entries with the @solidjs/vite-plugin plugin (custom root in client mode)
+- 🚫 Find entries with the @solidjs/vite-plugin plugin (custom root in client mode)
 - ❌ Find entries with the @solidjs/vite-plugin plugin (no start in production)
 - ❌ Find entries with the @solidjs/vite-plugin plugin (no start)
 - ❌ Find entries with the @solidjs/vite-plugin plugin (production with entry override)
@@ -4690,10 +4690,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the sst plugin (2)
 
 </details>
-<details><summary>❌ test/plugins/starlight.test.ts: 0 of 2</summary>
+<details><summary>🚫 test/plugins/starlight.test.ts: 0 of 0</summary>
 
-- ❌ Find Starlight components in a config object using satisfies
-- ❌ Find components, custom CSS and route middleware with the starlight plugin
+- 🚫 Find Starlight components in a config object using satisfies
+- 🚫 Find components, custom CSS and route middleware with the starlight plugin
 
 </details>
 <details><summary>❌ test/plugins/steiger.test.ts: 1 of 2</summary>
@@ -4732,9 +4732,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the Storybook plugin (vitest addon + coverage)
 
 </details>
-<details><summary>❌ test/plugins/storybook4.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/storybook4.test.ts: 0 of 0</summary>
 
-- ❌ Follow imports in Storybook MDX docs
+- 🚫 Follow imports in Storybook MDX docs
 
 </details>
 <details><summary>❌ test/plugins/storybook5.test.ts: 0 of 1</summary>
@@ -4772,10 +4772,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the Supabase plugin
 
 </details>
-<details><summary>✅ test/plugins/svelte.test.ts: 2 of 2</summary>
+<details><summary>🚫 test/plugins/svelte.test.ts: 0 of 0</summary>
 
-- ✅ Detect dynamic imports from Svelte template markup (built-in compiler)
-- ✅ Detect imports from \<style lang="scss\|less\|stylus"\> in .svelte components
+- 🚫 Detect dynamic imports from Svelte template markup (built-in compiler)
+- 🚫 Detect imports from \<style lang="scss\|less\|stylus"\> in .svelte components
 - ➖ Extract literal dynamic imports from Svelte template expressions
 - ➖ Keep template imports inside custom elements named style-\*
 
@@ -4793,15 +4793,15 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve SvelteKit ./$types in a monorepo despite an ancestor tsconfig (#1778)
 
 </details>
-<details><summary>❌ test/plugins/sveltekit.test.ts: 0 of 8</summary>
+<details><summary>❌ test/plugins/sveltekit.test.ts: 0 of 1</summary>
 
-- ❌ Find dependencies with the SvelteKit plugin (config in vite.config takes precedence over svelte.config.js)
-- ❌ Find dependencies with the SvelteKit plugin (config in vite.config)
-- ❌ Find dependencies with the SvelteKit plugin (config in withPwa from @vite-pwa/sveltekit)
-- ❌ Find dependencies with the SvelteKit plugin (custom lib path)
-- ❌ Find dependencies with the SvelteKit plugin (development)
-- ❌ Find dependencies with the SvelteKit plugin (production)
-- ❌ Find dependencies with the SvelteKit plugin (svelte.config.js next to SvelteKitPWA from @vite-pwa/sveltekit v1)
+- 🚫 Find dependencies with the SvelteKit plugin (config in vite.config takes precedence over svelte.config.js)
+- 🚫 Find dependencies with the SvelteKit plugin (config in vite.config)
+- 🚫 Find dependencies with the SvelteKit plugin (config in withPwa from @vite-pwa/sveltekit)
+- 🚫 Find dependencies with the SvelteKit plugin (custom lib path)
+- 🚫 Find dependencies with the SvelteKit plugin (development)
+- 🚫 Find dependencies with the SvelteKit plugin (production)
+- 🚫 Find dependencies with the SvelteKit plugin (svelte.config.js next to SvelteKitPWA from @vite-pwa/sveltekit v1)
 - ❌ Find dependencies with the SvelteKit plugin (tsconfig extends generated $app/tsconfig)
 
 </details>
@@ -5050,9 +5050,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the unocss plugin
 
 </details>
-<details><summary>❌ test/plugins/unplugin-auto-import.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/unplugin-auto-import.test.ts: 0 of 0</summary>
 
-- ❌ Resolve auto-imported composables with the unplugin-auto-import plugin
+- 🚫 Resolve auto-imported composables with the unplugin-auto-import plugin
 
 </details>
 <details><summary>❌ test/plugins/unplugin-icons.test.ts: 0 of 1</summary>
@@ -5060,14 +5060,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Handle virtual icons and iconify sets with the unplugin-icons plugin
 
 </details>
-<details><summary>❌ test/plugins/unplugin-vue-components-vue2.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/unplugin-vue-components-vue2.test.ts: 0 of 0</summary>
 
-- ❌ Resolve Vue 2 template auto-imports
+- 🚫 Resolve Vue 2 template auto-imports
 
 </details>
-<details><summary>❌ test/plugins/unplugin-vue-components.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/unplugin-vue-components.test.ts: 0 of 0</summary>
 
-- ❌ Resolve auto-imported components with the unplugin-vue-components plugin
+- 🚫 Resolve auto-imported components with the unplugin-vue-components plugin
 
 </details>
 <details><summary>✅ test/plugins/unplugin-vue-i18n.test.ts: 1 of 1</summary>
@@ -5075,14 +5075,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Handle the messages virtual module with the @intlify/unplugin-vue-i18n plugin
 
 </details>
-<details><summary>❌ test/plugins/unplugin-vue-markdown.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/unplugin-vue-markdown.test.ts: 0 of 0</summary>
 
-- ❌ Resolve component tags in Markdown with the unplugin-vue-markdown plugin
+- 🚫 Resolve component tags in Markdown with the unplugin-vue-markdown plugin
 
 </details>
-<details><summary>❌ test/plugins/unplugin-vue-router.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/unplugin-vue-router.test.ts: 0 of 0</summary>
 
-- ❌ Mark file-based routes as entries with the unplugin-vue-router plugin
+- 🚫 Mark file-based routes as entries with the unplugin-vue-router plugin
 
 </details>
 <details><summary>❌ test/plugins/varlock-load-path.test.ts: 0 of 1</summary>
@@ -5172,9 +5172,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Read the pages dir from the vite-plugin-pages options in vite.config
 
 </details>
-<details><summary>❌ test/plugins/vite-plugin-pages.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/vite-plugin-pages.test.ts: 0 of 0</summary>
 
-- ❌ Mark file-based routes as entries with the vite-plugin-pages plugin
+- 🚫 Mark file-based routes as entries with the vite-plugin-pages plugin
 
 </details>
 <details><summary>✅ test/plugins/vite-plugin-pwa-no-config.test.ts: 1 of 1</summary>
@@ -5192,14 +5192,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Mark the literal injectManifest service worker as an entry with the vite-plugin-pwa plugin
 
 </details>
-<details><summary>❌ test/plugins/vite-plugin-vue-layouts-custom-dir.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/vite-plugin-vue-layouts-custom-dir.test.ts: 0 of 0</summary>
 
-- ❌ Read the layouts dir from the vite-plugin-vue-layouts-next options in vite.config
+- 🚫 Read the layouts dir from the vite-plugin-vue-layouts-next options in vite.config
 
 </details>
-<details><summary>❌ test/plugins/vite-plugin-vue-layouts-next.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/vite-plugin-vue-layouts-next.test.ts: 0 of 0</summary>
 
-- ❌ Mark layouts as entries with the vite-plugin-vue-layouts-next plugin
+- 🚫 Mark layouts as entries with the vite-plugin-vue-layouts-next plugin
 
 </details>
 <details><summary>❌ test/plugins/vite-plus-vite-disabled.test.ts: 0 of 1</summary>
@@ -5415,17 +5415,17 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies in vitest configuration (projects with inline and external)
 
 </details>
-<details><summary>❌ test/plugins/vue-webpack.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/plugins/vue-webpack.test.ts: 0 of 0</summary>
 
-- ❌ Support compiler functions in config (vue + webpack)
+- 🚫 Support compiler functions in config (vue + webpack)
 
 </details>
-<details><summary>❌ test/plugins/vue.test.ts: 2 of 4</summary>
+<details><summary>❌ test/plugins/vue.test.ts: 0 of 1</summary>
 
-- ✅ Detect \<script src\> and \<style src\> in .vue SFCs
-- ✅ Detect imports from \<style lang="scss\|less\|stylus"\> in .vue SFCs
+- 🚫 Detect \<script src\> and \<style src\> in .vue SFCs
+- 🚫 Detect imports from \<style lang="scss\|less\|stylus"\> in .vue SFCs
 - ❌ Find vue.config.cjs (vue)
-- ❌ Support compiler functions in config (vue)
+- 🚫 Support compiler functions in config (vue)
 
 </details>
 <details><summary>❌ test/plugins/web-test-runner.test.ts: 0 of 1</summary>
@@ -5847,9 +5847,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Resolve modules using paths from nested tsconfig references
 
 </details>
-<details><summary>❌ test/resolution/tsconfig-paths-extends-svelte.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/resolution/tsconfig-paths-extends-svelte.test.ts: 0 of 0</summary>
 
-- ❌ Resolve custom tsconfig paths inherited from a subdirectory config for non-TS importers
+- 🚫 Resolve custom tsconfig paths inherited from a subdirectory config for non-TS importers
 
 </details>
 <details><summary>✅ test/resolution/tsconfig-paths-extends.test.ts: 1 of 1</summary>
@@ -6835,9 +6835,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find entries of plugins without config file across workspaces
 
 </details>
-<details><summary>❌ test/workspaces/paths-compilers.test.ts: 0 of 1</summary>
+<details><summary>🚫 test/workspaces/paths-compilers.test.ts: 0 of 0</summary>
 
-- ❌ Find unused dependencies, exports and files in workspaces (w/ paths + compilers)
+- 🚫 Find unused dependencies, exports and files in workspaces (w/ paths + compilers)
 
 </details>
 <details><summary>✅ test/workspaces/paths.test.ts: 1 of 1</summary>
@@ -6850,10 +6850,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Does not loop infinitely when configuration files have circular dependencies
 
 </details>
-<details><summary>❌ test/workspaces/plugin-config.test.ts: 0 of 2</summary>
+<details><summary>🚫 test/workspaces/plugin-config.test.ts: 0 of 0</summary>
 
-- ❌ Use root plugin config in workspaces
-- ❌ Use root plugin config in workspaces (strict production)
+- 🚫 Use root plugin config in workspaces
+- 🚫 Use root plugin config in workspaces (strict production)
 
 </details>
 <details><summary>✅ test/workspaces/plugin-overlap.test.ts: 1 of 1</summary>

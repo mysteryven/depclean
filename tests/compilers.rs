@@ -10,21 +10,25 @@ fn reads_files_that_are_not_javascript() {
             "package.json",
             r#"{
                 "workspaces": ["packages/*"],
-                "dependencies": { "vue": "*", "a": "*", "@b/c": "*", "unused": "*" },
+                "dependencies": { "a-b": "*", "@b/c": "*", "unused": "*" },
                 "devDependencies": { "sass": "*", "less": "*" }
             }"#,
         ),
-        ("index.ts", "import './App.vue'; import './main.scss'"),
+        (
+            "index.ts",
+            "import './App.vue'; import './main.scss'; import './used'",
+        ),
         (
             "App.vue",
-            "<script setup lang=\"ts\">import 'vue'; import 'a'; import './used'</script>
-<style lang=\"scss\">@use './vars';</style>",
+            // This isn't followed, but the packages it names are in use.
+            "<script>import 'a-b'; import './only-here'</script>",
         ),
         ("used.ts", ""),
+        ("only-here.ts", ""),
         ("_vars.scss", ""),
         (
             "main.scss",
-            "@use '@b/c/d'; a { b: url('./e.png') } /* @use './unused' */",
+            "@use '@b/c/d'; @use './vars'; a { b: url('./e.png') } /* @use './unused' */",
         ),
         ("unused.scss", ""),
         ("Unused.vue", ""),
@@ -55,7 +59,7 @@ fn reads_files_that_are_not_javascript() {
     let unused = issues["files"].as_object().unwrap();
     assert_eq!(
         unused.keys().collect::<Vec<_>>(),
-        ["Unused.vue", "unused.scss"]
+        ["only-here.ts", "unused.scss"]
     );
     let unused = issues["dependencies"]["package.json"].as_array().unwrap();
     let unused: Vec<&Value> = unused.iter().map(|issue| &issue["symbol"]).collect();
