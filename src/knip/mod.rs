@@ -21,6 +21,8 @@ use crate::package::read_json;
 #[cfg_attr(not(test), expect(dead_code, reason = "reading `scripts` comes next"))]
 mod args;
 mod catalog;
+#[allow(dead_code, reason = "reading `scripts` comes next")]
+mod commands;
 mod comments;
 mod config;
 mod cycles;
