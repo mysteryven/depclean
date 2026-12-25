@@ -9,7 +9,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::{scan, value};
+use crate::{package::package_name, scan, value};
 
 mod companions;
 mod files;
@@ -64,6 +64,19 @@ const DESCRIPTIVE: &[&str] = &[
     "version",
     "workspaces",
 ];
+
+/// Finds packages that strings in any code name. Names without a `-`, `/` or
+/// `.` don't count, because they may be ordinary words.
+pub fn find_in_code(source: &str, deps: &[String]) -> Vec<String> {
+    let is_distinctive = |name: &String| name.contains(['-', '/', '.']);
+    let mut found = Vec::new();
+    literals::visit(source, &mut |text| {
+        let name = Some(text).filter(|text| text.len() < 100);
+        let name = name.and_then(package_name);
+        found.extend(name.filter(|name| is_distinctive(name) && deps.contains(name)));
+    });
+    found
+}
 
 /// Finds what the file mentions.
 pub fn find(path: &Path, kind: Kind, source: &str, index: &Index) -> Vec<String> {

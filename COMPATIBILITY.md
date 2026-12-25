@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 406 | 867 | 225 | 578 | 31.8% |
+| [Knip](https://knip.dev) 6.58.0 | 413 | 860 | 225 | 578 | 32.4% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs one of its plugins that depclean doesn't have yet.
@@ -944,7 +944,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | --- | ---: | ---: | ---: | ---: | ---: |
 | cli | 3 | 59 | 150 | 0 | 4.8% |
 | compilers | 9 | 9 | 0 | 28 | 50.0% |
-| dependencies | 56 | 11 | 3 | 3 | 83.5% |
+| dependencies | 59 | 8 | 3 | 3 | 88.0% |
 | e2e | 0 | 2 | 0 | 0 | 0.0% |
 | entry | 35 | 15 | 1 | 0 | 70.0% |
 | exports | 10 | 0 | 0 | 0 | 100.0% |
@@ -956,14 +956,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | infra | 20 | 7 | 9 | 0 | 74.0% |
 | language | 11 | 1 | 0 | 0 | 91.6% |
 | namespaces | 13 | 2 | 0 | 0 | 86.6% |
-| other | 8 | 5 | 3 | 8 | 61.5% |
+| other | 13 | 0 | 3 | 8 | 100.0% |
 | plugin-config | 20 | 49 | 3 | 3 | 28.9% |
-| plugins | 60 | 637 | 1 | 41 | 8.6% |
+| plugins | 58 | 639 | 1 | 41 | 8.3% |
 | re-exports | 27 | 1 | 0 | 18 | 96.4% |
 | resolution | 36 | 12 | 10 | 3 | 75.0% |
 | session | 0 | 2 | 2 | 66 | 0.0% |
 | tags-hints | 5 | 15 | 0 | 0 | 25.0% |
-| types | 23 | 3 | 0 | 0 | 88.4% |
+| types | 24 | 2 | 0 | 0 | 92.3% |
 | util | 0 | 0 | 0 | 318 | – |
 | workspaces | 27 | 17 | 28 | 4 | 61.3% |
 
@@ -1489,9 +1489,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies and files re-exported in an ambient module declaration
 
 </details>
-<details><summary>❌ test/dependencies/basic.test.ts: 2 of 3</summary>
+<details><summary>✅ test/dependencies/basic.test.ts: 3 of 3</summary>
 
-- ❌ Find unused dependencies
+- ✅ Find unused dependencies
 - ✅ Find unused dependencies (production)
 - ✅ Find unused dependencies (strict)
 
@@ -1557,19 +1557,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Report the cloudflare package as unlisted, but not cloudflare: built-in modules
 
 </details>
-<details><summary>❌ test/dependencies/declaration-dependencies.test.ts: 1 of 5</summary>
+<details><summary>❌ test/dependencies/declaration-dependencies.test.ts: 2 of 5</summary>
 
 - ❌ Only analyze declarations selected by the published type surface
 - ➖ Read exact export targets together when collecting declaration dependencies
 - ❌ Resolve published declarations without author tsconfig paths
 - ✅ Skip published declaration analysis for publishConfig.directory
-- ❌ Treat imports in private declarations as type-only in strict mode
+- ✅ Treat imports in private declarations as type-only in strict mode
 - ❌ Use the published declaration graph for dependency placement
 
 </details>
-<details><summary>❌ test/dependencies/definitely-typed.test.ts: 0 of 2</summary>
+<details><summary>❌ test/dependencies/definitely-typed.test.ts: 1 of 2</summary>
 
-- ❌ Find type imports in production dependencies (strict)
+- ✅ Find type imports in production dependencies (strict)
 - ❌ Find unused DT @types
 
 </details>
@@ -4120,9 +4120,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve Oxlint runtime function
 
 </details>
-<details><summary>✅ test/plugins/oxlint-runtime-imports.test.ts: 1 of 1</summary>
+<details><summary>❌ test/plugins/oxlint-runtime-imports.test.ts: 0 of 1</summary>
 
-- ✅ Resolve Oxlint runtime imports
+- ❌ Resolve Oxlint runtime imports
 
 </details>
 <details><summary>❌ test/plugins/oxlint-runtime-preset.test.ts: 0 of 1</summary>
@@ -4135,9 +4135,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Use evaluated lint spreads and imported overrides
 
 </details>
-<details><summary>✅ test/plugins/oxlint-runtime-settings.test.ts: 1 of 1</summary>
+<details><summary>❌ test/plugins/oxlint-runtime-settings.test.ts: 0 of 1</summary>
 
-- ✅ Resolve Oxlint runtime settings
+- ❌ Resolve Oxlint runtime settings
 
 </details>
 <details><summary>❌ test/plugins/oxlint-runtime-vite-disabled.test.ts: 0 of 1</summary>
@@ -6060,19 +6060,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 Pruning in a workspace-scoped run leaves other workspaces untouched
 
 </details>
-<details><summary>❌ test/suppressions.test.ts: 6 of 11</summary>
+<details><summary>✅ test/suppressions.test.ts: 11 of 11</summary>
 
 - ✅ --suppress-all with --include merges with existing
 - 🚫 A consumer can rename its namespace alias without invalidating a suppression
-- ❌ Baseline: fixture produces expected issues without suppressions
+- ✅ Baseline: fixture produces expected issues without suppressions
 - ✅ Keep the declaring enum and namespace in member suppressions
 - ✅ Regular run auto-prunes stale suppressions
 - ✅ Regular run detects no change when suppressions match
 - ✅ Suppress type exports by their own names
-- ❌ applySuppressions filters matching issues
-- ❌ applySuppressions skips warn-level issue types
-- ❌ generateSuppressions creates correct structure
-- ❌ generateSuppressions skips warn-level issue types
+- ✅ applySuppressions filters matching issues
+- ✅ applySuppressions skips warn-level issue types
+- ✅ generateSuppressions creates correct structure
+- ✅ generateSuppressions skips warn-level issue types
 - ✅ generateSuppressions with --include only includes that type
 - ➖ mergeSuppressions combines two suppressions objects
 - ➖ mergeSuppressions preserves existing symbol metadata
@@ -6158,9 +6158,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Ambient module declaration in a script file does not count as dependency usage
 
 </details>
-<details><summary>❌ test/types/declare-module-augmentation-external.test.ts: 0 of 1</summary>
+<details><summary>✅ test/types/declare-module-augmentation-external.test.ts: 1 of 1</summary>
 
-- ❌ A declare module augmentation does not count as external dependency usage
+- ✅ A declare module augmentation does not count as external dependency usage
 
 </details>
 <details><summary>✅ test/types/declare-module-augmentation.test.ts: 1 of 1</summary>

@@ -30,7 +30,7 @@ const LISTS: &[&str] = &[
     "deno.lock",
     "dependabot.",
     "knip.",
-    ".knip.",
+    ".knip",
     "npm-shrinkwrap.",
     "package-lock.",
     "pnpm-lock.",

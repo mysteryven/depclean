@@ -1,6 +1,7 @@
 //! Walks a project and compares what it uses with what it declares.
 
 use std::{
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
 };
@@ -149,6 +150,14 @@ impl Ignored {
     }
 }
 
+/// Which code still has to be read.
+pub struct Reads<'a> {
+    /// Code without this text can't have any of the packages.
+    pub text: Regex,
+    /// The imports of these files are known already.
+    pub done: &'a HashSet<&'a str>,
+}
+
 pub struct Checker<'a> {
     deps: &'a [String],
     parsers: ParserMap,
@@ -158,8 +167,8 @@ pub struct Checker<'a> {
     detectors: Detectors,
     imports: Value,
     packages: &'a Packages,
-    /// Code without this text is left alone.
-    pub text: Option<&'a Regex>,
+    /// Which code to look for imports in.
+    pub reads: Option<&'a Reads<'a>>,
 }
 
 impl<'a> Checker<'a> {
@@ -196,7 +205,7 @@ impl<'a> Checker<'a> {
             index: is_complete.then(|| mentions::Index::new(deps, packages, root)),
             imports: manifest.get("imports").cloned().unwrap_or_default(),
             packages,
-            text: None,
+            reads: None,
         })
     }
 
@@ -234,7 +243,8 @@ impl<'a> Checker<'a> {
         let mut found = Vec::new();
         let mut error = None;
         for parser in self.parsers.get(path) {
-            if self.is_skipped(path, parser) {
+            if let Some(names) = self.check_known(path, parser) {
+                found.extend(names);
                 continue;
             }
             let parsed = parse_file(path, parser, &context);
@@ -277,11 +287,15 @@ impl<'a> Checker<'a> {
         (using, error)
     }
 
-    fn is_skipped(&self, path: &Path, parser: Parser) -> bool {
-        self.text.is_some_and(|text| {
-            let source = || fs::read(path).unwrap_or_default();
-            parser.is_code() && !text.is_match(&source())
-        })
+    /// What is left to find in code, if there is no need to parse all of it.
+    fn check_known(&self, path: &Path, parser: Parser) -> Option<Vec<String>> {
+        let reads = self.reads.filter(|_| parser.is_code())?;
+        let source = fs::read(path).unwrap_or_default();
+        if !reads.text.is_match(&source) {
+            return Some(Vec::new());
+        }
+        let is_done = path.to_str().is_some_and(|path| reads.done.contains(path));
+        is_done.then(|| mentions::find_in_code(&String::from_utf8_lossy(&source), self.deps))
     }
 
     fn check_special(&self, path: &Path, root: &Path) -> Result<Vec<String>, String> {

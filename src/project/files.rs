@@ -131,19 +131,21 @@ pub fn find_issues(
             packages: &mut packages,
             issues: Vec::new(),
         };
-        let mut used = HashSet::new();
+        let used: HashSet<&str> = modules.keys().map(String::as_str).collect();
+        // The other half makes more of code that is invalid.
+        let mut done = HashSet::new();
         for (path, followed) in &modules {
-            used.insert(path.as_str());
             if project.contains(path) || gitignore::is_ignored(path) {
                 finder.read(path, followed, &|_| true, true);
+                done.extend(followed.is_valid.then_some(path.as_str()));
             }
         }
         let dirs = Dirs::new(root, &files, workspaces);
         let is_production = config.mode.is_production();
-        if !is_production {
-            // Not every way to start a file is known, so all of them count.
-            // What is missing in files that nothing uses is only of interest if
-            // the report doesn't say that they are unused.
+        let reports_files = settings.has("files");
+        if !is_production && !reports_files {
+            // Not every way to start a file is known, so all of them count,
+            // unless the report says that they are unused.
             let others = project
                 .par_iter()
                 .filter(|file| !modules.contains_key(*file));
@@ -151,12 +153,16 @@ pub fn find_issues(
             for (path, followed) in others.collect::<BTreeMap<_, _>>() {
                 let nested = dirs.nested(path);
                 let is_counted = |name: &str| !nested.is_some_and(|own| declares(own, name));
-                let is_reported = nested.is_none() && !settings.has("files");
-                finder.read(path, &followed, &is_counted, is_reported);
+                finder.read(path, &followed, &is_counted, nested.is_none());
+                done.extend(followed.is_valid.then_some(path.as_str()));
             }
         }
-        let only = is_production.then_some(&used);
-        uses::find(root, &files, &dirs, only, options, finder.packages)?;
+        let scope = match (is_production, reports_files) {
+            (true, _) => uses::Scope::Production(&used),
+            (false, true) => uses::Scope::Used(&used),
+            (false, false) => uses::Scope::All,
+        };
+        uses::find(root, &files, &dirs, &scope, &done, options, finder.packages)?;
         let found = finder.finish(workspaces, options)?;
         let found = found.into_iter();
         issues.extend(found.filter(|issue| settings.has(issue.kind)));
@@ -501,6 +507,7 @@ struct UsedPackage {
 
 /// A module, and the file that each of its imports resolves to.
 struct Followed {
+    is_valid: bool,
     module: Module,
     targets: Vec<Option<String>>,
     /// The imports of files that don't exist.
@@ -609,6 +616,7 @@ type UsedSubpaths = HashSet<(String, String)>;
 fn read_file(file: &str, resolver: &Resolver, reader: &Reader) -> Followed {
     let source = fs::read(file).unwrap_or_default();
     let module = reader.read(file, &String::from_utf8_lossy(&source));
+    let is_valid = module.is_some();
     let module = module.unwrap_or_default();
     let mut missing = Vec::new();
     let mut packages = Vec::new();
@@ -644,6 +652,7 @@ fn read_file(file: &str, resolver: &Resolver, reader: &Reader) -> Followed {
     });
     let targets = targets.collect();
     Followed {
+        is_valid,
         module,
         targets,
         missing,

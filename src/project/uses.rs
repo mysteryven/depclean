@@ -11,12 +11,12 @@ use regex::bytes::Regex;
 use serde_json::Value;
 
 use super::{
-    config::Workspace,
+    config::{Workspace, EXTENSIONS},
     packages::{typed_by, Packages},
-    path::{dirname, join},
+    path::{dirname, extension, join},
 };
 use crate::{
-    check::{build_ignorer, Checker},
+    check::{build_ignorer, Checker, Reads},
     mentions::Kind,
     options::Options,
     package::{self, keys, read_json},
@@ -81,13 +81,38 @@ pub fn declares(manifest: &Value, name: &str) -> bool {
     listed.any(|listed| listed.get(name).is_some())
 }
 
-/// Looks for the packages that nothing is known to use yet. `only` are the files
-/// that code for production uses, if this is about production.
+/// Which files count. Those with modules have the ones that are in use.
+pub enum Scope<'s> {
+    All,
+    /// Configuration, and modules in use.
+    Used(&'s HashSet<&'s str>),
+    /// Modules in use, and what doesn't have to be one to be in use.
+    Production(&'s HashSet<&'s str>),
+}
+
+impl Scope<'_> {
+    fn has(&self, file: &str, dir: &Path) -> bool {
+        let kind = Kind::of(Path::new(file), dir);
+        match self {
+            Self::All => true,
+            Self::Used(used) => {
+                used.contains(file) || kind.is_some() || !EXTENSIONS.contains(&extension(file))
+            }
+            Self::Production(used) => {
+                used.contains(file) || matches!(kind, Some(Kind::Style | Kind::Markup))
+            }
+        }
+    }
+}
+
+/// Looks for the packages that nothing is known to use yet. The imports of the
+/// files in `done` count already.
 pub fn find(
     root: &str,
     files: &[String],
     dirs: &Dirs,
-    only: Option<&HashSet<&str>>,
+    scope: &Scope,
+    done: &HashSet<&str>,
     options: &Options,
     packages: &mut Packages,
 ) -> Result<(), String> {
@@ -103,6 +128,7 @@ pub fn find(
     });
     let text = names.collect::<Vec<_>>().join("|");
     let text = Regex::new(&text).map_err(|error| error.to_string())?;
+    let reads = Reads { text, done };
 
     let ignorer = build_ignorer(Path::new(root), options)?;
     let mut by_dir: HashMap<String, Vec<String>> = HashMap::new();
@@ -135,14 +161,8 @@ pub fn find(
         }
         let dir = Path::new(&dir);
         let mut checker = Checker::new(dir, manifest, &deps, &installed, options)?;
-        checker.text = Some(&text);
-        let is_wanted = |file: &str| {
-            only.is_none_or(|only| {
-                let kind = Kind::of(Path::new(file), dir);
-                only.contains(file) || matches!(kind, Some(Kind::Style | Kind::Markup))
-            })
-        };
-        let files = files.par_iter().filter(|file| is_wanted(file));
+        checker.reads = Some(&reads);
+        let files = files.par_iter().filter(|file| scope.has(file, dir));
         let names = files.flat_map_iter(|file| checker.check_file(Path::new(file), dir).0);
         let names: HashSet<String> = names.filter(|name| unused.contains(name)).collect();
         Ok(Some((owner, names)))

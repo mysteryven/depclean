@@ -117,3 +117,13 @@ fn workspaces_use_packages_of_the_root() {
     assert_eq!(report["dependencies"], json!(["b", "c"]));
     assert_eq!(report["missing"], json!({}));
 }
+
+#[test]
+fn strings_in_code_count_but_types_do_not() {
+    let code = "import type { a } from 'type-only';
+export * from 're-exported';
+load('by-name/plugin');
+export const text = 'word';";
+    let deps = ["by-name", "re-exported", "type-only", "un-used", "word"];
+    assert_eq!(unused("index.ts", code, &deps), ["un-used", "word"]);
+}
