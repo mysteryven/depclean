@@ -13,6 +13,7 @@ use rayon::iter::{
 use serde_json::Value;
 
 use super::{
+    catalog,
     config::{Config, Workspace, EXTENSIONS},
     cycles, gitignore,
     glob::{escape, Glob, Globs},
@@ -89,6 +90,10 @@ pub fn find_issues(
     }
     if settings.has("cycles") {
         issues.extend(find_cycles(root, config, &modules, &is_ignored));
+    }
+    if settings.has("catalog") || settings.has("catalogReferences") {
+        let found = catalog::find_issues(root, workspaces).into_iter();
+        issues.extend(found.filter(|issue| settings.has(issue.kind)));
     }
     if settings.needs_exports() {
         let paths: Vec<String> = modules.keys().cloned().collect();
