@@ -189,19 +189,50 @@ pub fn options_of(program: &Program, file: &ConfigFile, modules: &[&str]) -> Vec
     collect(program, file, Wanted::Call(&is_wanted))
 }
 
+/// The value of `export const name` or `exports.name`.
+pub fn exported(program: &Program, file: &ConfigFile, name: &str) -> Option<Value> {
+    program.body.iter().find_map(|statement| match statement {
+        Statement::ExportDeclaration(export) => {
+            let Declaration::VariableDeclaration(declaration) = &export.declaration else {
+                return None;
+            };
+            let mut declarators = declaration.declarations.iter();
+            let declarator = declarators.find(|declarator| {
+                let id = declarator.id.get_identifier_name();
+                id.is_some_and(|id| id == name)
+            })?;
+            file.evaluate(program, declarator.init.as_ref()?)
+        }
+        Statement::ExpressionStatement(statement) => {
+            let Expression::AssignmentExpression(assignment) = &statement.expression else {
+                return None;
+            };
+            let member = assignment.left.as_member_expression()?;
+            let is_exports = member.object().is_specific_id("exports")
+                || member
+                    .object()
+                    .as_member_expression()
+                    .is_some_and(|object| object.is_specific_member_access("module", "exports"));
+            let is_wanted = is_exports && member.static_property_name()? == name;
+            is_wanted.then(|| file.evaluate(program, &assignment.right))?
+        }
+        _ => None,
+    })
+}
+
 /// The values of all properties with this name.
 pub fn values_of(program: &Program, file: &ConfigFile, key: &str) -> Vec<Value> {
     collect(program, file, Wanted::Property(key))
 }
 
-/// The options in `new Class({ ... })` and `new a.Class({ ... })`.
-pub fn instance_options(program: &Program, file: &ConfigFile, class: &str) -> Vec<Value> {
-    collect(program, file, Wanted::Class(class))
+/// The options in `a.method({ ... })`.
+pub fn method_options(program: &Program, file: &ConfigFile, method: &str) -> Vec<Value> {
+    collect(program, file, Wanted::Method(method))
 }
 
 enum Wanted<'w> {
     Call(&'w dyn Fn(&str) -> bool),
-    Class(&'w str),
+    Method(&'w str),
     Property(&'w str),
 }
 
@@ -235,24 +266,15 @@ impl<'a> Visit<'a> for Collector<'_, 'a> {
     fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
         let is_wanted = match (&self.wanted, &call.callee) {
             (Wanted::Call(is_wanted), Expression::Identifier(name)) => is_wanted(&name.name),
+            (Wanted::Method(method), Expression::StaticMemberExpression(member)) => {
+                member.property.name == *method
+            }
             _ => false,
         };
         if is_wanted {
             self.add(call.arguments.first().and_then(Argument::as_expression));
         }
         walk::walk_call_expression(self, call);
-    }
-
-    fn visit_new_expression(&mut self, new: &NewExpression<'a>) {
-        let name = match &new.callee {
-            Expression::Identifier(name) => name.name.as_str(),
-            Expression::StaticMemberExpression(member) => member.property.name.as_str(),
-            _ => "",
-        };
-        if matches!(self.wanted, Wanted::Class(class) if class == name) {
-            self.add(new.arguments.first().and_then(Argument::as_expression));
-        }
-        walk::walk_new_expression(self, new);
     }
 
     fn visit_object_property(&mut self, property: &ObjectProperty<'a>) {

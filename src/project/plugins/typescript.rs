@@ -11,6 +11,8 @@ pub const PLUGIN: Plugin = Plugin {
         "typescript",
         "@typescript/native",
         "@typescript/native-preview",
+        // Reads the same configuration.
+        "tsrs",
     ],
     config: &["tsconfig.json"],
     resolve_config: Some(resolve),

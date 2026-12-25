@@ -41,6 +41,7 @@ mod package_managers;
 mod prettier;
 mod run;
 mod tasks;
+pub mod testing;
 mod typescript;
 pub mod vite;
 
@@ -51,6 +52,21 @@ const RESOLVING: &[&Plugin] = &[
     &angular::PLUGIN,
     &babel::PLUGIN,
     &bun::PLUGIN,
+    &bundlers::ESBUILD,
+    &bundlers::NITRO,
+    &bundlers::PARCEL,
+    &bundlers::PRECONSTRUCT,
+    &bundlers::ROLLDOWN,
+    &bundlers::ROLLUP,
+    &bundlers::RSBUILD,
+    &bundlers::RSLIB,
+    &bundlers::RSPACK,
+    &bundlers::RSPRESS,
+    &bundlers::SWC,
+    &bundlers::TSDOWN,
+    &bundlers::TSUP,
+    &bundlers::UNBUILD,
+    &bundlers::WEBPACK,
     &ci::GITHUB_ACTION,
     &ci::GITHUB_ACTIONS,
     &ci::TRAVIS,
@@ -59,6 +75,11 @@ const RESOLVING: &[&Plugin] = &[
     &commits::COMMITLINT,
     &commits::RELEASE_IT,
     &commits::SEMANTIC_RELEASE,
+    &css::ICONS,
+    &css::PANDA_CSS,
+    &css::POSTCSS,
+    &css::SVGR,
+    &css::UNOCSS,
     &deploy::AWS_CDK,
     &deploy::CLOUDFLARE,
     &deploy::NETLIFY,
@@ -103,32 +124,33 @@ const RESOLVING: &[&Plugin] = &[
     &tasks::TASKFILE,
     &tasks::TURBO,
     &tasks::WIREIT,
+    &testing::AVA,
+    &testing::BORP,
+    &testing::CUCUMBER,
+    &testing::CYPRESS,
+    &testing::EVALITE,
+    &testing::JASMINE,
+    &testing::KARMA,
+    &testing::LADLE,
+    &testing::MOCHA,
+    &testing::MSW,
+    &testing::NODEMON,
+    &testing::NYC,
+    &testing::PLAYWRIGHT,
+    &testing::PLAYWRIGHT_CT,
+    &testing::REACT_COSMOS,
+    &testing::RSTEST,
+    &testing::STORYBOOK,
+    &testing::STRYKER,
+    &testing::TSD,
+    &testing::TSX,
+    &testing::WEBDRIVER_IO,
+    &testing::WEB_TEST_RUNNER,
     &typescript::PLUGIN,
     &vite::ELECTRON,
     &vite::PWA_IN_NUXT,
     &vite::VITE,
     &vite::VITEST,
-    // Tools that build the code.
-    &bundlers::ESBUILD,
-    &bundlers::NITRO,
-    &bundlers::PARCEL,
-    &bundlers::PRECONSTRUCT,
-    &bundlers::ROLLDOWN,
-    &bundlers::ROLLUP,
-    &bundlers::RSBUILD,
-    &bundlers::RSLIB,
-    &bundlers::RSPACK,
-    &bundlers::RSPRESS,
-    &bundlers::SWC,
-    &bundlers::TSDOWN,
-    &bundlers::TSUP,
-    &bundlers::UNBUILD,
-    &bundlers::WEBPACK,
-    &css::ICONS,
-    &css::PANDA_CSS,
-    &css::POSTCSS,
-    &css::SVGR,
-    &css::UNOCSS,
 ];
 
 pub struct Plugin {
@@ -440,8 +462,19 @@ impl<'p> Project<'p> {
         scripts: impl IntoIterator<Item = S>,
         file: &str,
     ) -> Vec<Input> {
+        self.commands_in(self.dir, scripts, file)
+    }
+
+    /// Like `commands`, for ones that run in another directory.
+    fn commands_in<S: AsRef<str>>(
+        &self,
+        dir: &str,
+        scripts: impl IntoIterator<Item = S>,
+        file: &str,
+    ) -> Vec<Input> {
         let manifests = |dir: &str| self.manifest_for(dir);
-        let context = Context::new(self.root, self.dir, file, self.manifest, &manifests);
+        let manifest = self.manifest_for(dir).unwrap_or(self.manifest);
+        let context = Context::new(self.root, dir, file, manifest, &manifests);
         commands::find(scripts, &context)
     }
 
@@ -537,6 +570,13 @@ impl ConfigFile<'_> {
             input.dir.get_or_insert_with(|| dir.to_string());
         }
         inputs
+    }
+
+    /// The value of another file that this one names.
+    fn read(&self, path: &str) -> Option<Value> {
+        let source = std::fs::read_to_string(path).ok()?;
+        let values = value::parse_variants(Path::new(path), &source, self.project.dir);
+        values.into_iter().next()
     }
 
     /// The value of an expression in this file, if it's constant.

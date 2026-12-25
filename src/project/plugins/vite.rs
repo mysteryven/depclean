@@ -7,8 +7,8 @@ use oxc_ast::ast::Program;
 use serde_json::Value;
 
 use super::{
-    ast::options_of, babel, is_internal, names, texts, ConfigFile, FromProgram, Input, Plugin,
-    Project, PLUGIN,
+    ast::options_of, babel, bundlers::find_built, is_internal, names, texts, ConfigFile,
+    FromProgram, Input, Plugin, Project, PLUGIN,
 };
 use crate::{
     project::{
@@ -250,6 +250,9 @@ fn resolve(config: &Value, file: &ConfigFile, is_vitest: bool) -> Vec<Input> {
     };
     for config in configs {
         let root = resolve_one(config, file, is_vitest, None, &mut inputs);
+        if file.project.is_listed("vite-plus") {
+            inputs.extend(find_in_vite_plus(config, file));
+        }
         let projects = config.pointer("/test/projects").and_then(Value::as_array);
         for project in projects.into_iter().flatten() {
             if let Some(pattern) = project.as_str() {
@@ -261,6 +264,24 @@ fn resolve(config: &Value, file: &ConfigFile, is_vitest: bool) -> Vec<Input> {
         }
     }
     inputs.extend(find_projects(&patterns, file));
+    inputs
+}
+
+/// It has settings for tsdown, lint-staged and tasks too.
+fn find_in_vite_plus(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    let mut inputs = config.get("pack").map_or(Vec::new(), find_built);
+    let tasks = config.pointer("/run/tasks").and_then(Value::as_object);
+    let tasks = tasks.into_iter().flat_map(|tasks| tasks.values());
+    let tasks = tasks.map(|task| task.get("command").unwrap_or(task));
+    let staged = config.get("staged").and_then(Value::as_object);
+    let staged = staged.into_iter().flat_map(|commands| commands.values());
+    let commands = tasks
+        .chain(staged)
+        .flat_map(|commands| strings(Some(commands)));
+    inputs.extend(file.commands(commands).into_iter().map(|mut input| {
+        input.is_optional |= input.kind == Kind::Binary;
+        input
+    }));
     inputs
 }
 
