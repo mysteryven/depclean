@@ -14,20 +14,22 @@ fn main() -> ExitCode {
         .stack_size(256 * 1024 * 1024)
         .build();
     let args: Vec<String> = env::args().skip(1).collect();
-    let result = pool
-        .map_err(|error| error.to_string())
-        .and_then(|pool| pool.install(|| depclean::run(&args)));
+    let result = pool.map_err(|error| error.to_string()).and_then(|pool| {
+        pool.install(|| match args.split_first() {
+            Some((mode, args)) if mode == "--knip" => depclean::knip::run(args),
+            _ => {
+                let (output, has_issue) = depclean::run(&args)?;
+                Ok((output, if has_issue { FAILURE } else { 0 }))
+            }
+        })
+    });
     match result {
-        Ok((output, has_issue)) => {
+        Ok((output, code)) => {
             // Nothing is left to do if the reader is gone.
             if !output.is_empty() {
                 let _ = writeln!(io::stdout(), "{output}");
             }
-            if has_issue {
-                ExitCode::from(FAILURE)
-            } else {
-                ExitCode::SUCCESS
-            }
+            ExitCode::from(code)
         }
         Err(message) => {
             eprintln!("{message}");

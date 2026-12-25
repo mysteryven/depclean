@@ -22,18 +22,26 @@ depclean [DIRECTORY] [OPTIONS]
 
 It reads JavaScript, JSX, TypeScript, Vue, Svelte, CoffeeScript, Sass, GraphQL, `tsconfig.json` and Storybook files.
 
+### Unused files
+
+```sh
+depclean --knip [--directory DIR] [--reporter json]
+```
+
+This finds files that nothing uses, with the rules and the configuration of [Knip]. It is new: entry files that Knip gets from its plugins, scripts and compilers aren't known yet, so it can report files that are in use.
+
 ## Compatibility
 
 <!-- compat -->
 | Test cases of | passed | failed | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 13 | 1516 | 547 | 0.8% |
+| [Knip](https://knip.dev) 6.58.0 | 18 | 1511 | 547 | 1.1% |
 <!-- /compat -->
 
-[COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. Most of Knip's fail because depclean doesn't report unused files and exports yet.
+[COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. Most of Knip's fail because depclean doesn't report unused exports yet, and doesn't have Knip's plugins.
 
-For unused dependencies alone, depclean and Knip give the same result in 441 of Knip's 594 plugin fixtures. It reports 188 dependencies as unused that Knip doesn't, and Knip reports 70 that depclean doesn't.
+For unused dependencies alone, depclean and Knip give the same result in 447 of Knip's 602 plugin fixtures. It reports 191 dependencies as unused that Knip doesn't, and Knip reports 70 that depclean doesn't.
 
 ## Differences from depcheck
 

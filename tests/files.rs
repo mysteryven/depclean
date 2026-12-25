@@ -1,0 +1,49 @@
+use std::{env, fs, process};
+
+use serde_json::{json, Value};
+
+#[test]
+fn finds_unused_files() {
+    let dir = env::temp_dir().join(format!("depclean-{}-files", process::id()));
+    let files = [
+        (
+            "package.json",
+            r#"{ "main": "dist/index.js", "workspaces": ["packages/*"] }"#,
+        ),
+        (
+            "tsconfig.json",
+            r#"{ "compilerOptions": { "rootDir": "src", "outDir": "dist" } }"#,
+        ),
+        ("knip.json", r#"{ "ignore": ["src/ignored.ts"] }"#),
+        (".gitignore", "generated"),
+        ("src/index.ts", "import './used.js'; import 'x/feature'"),
+        ("src/used.ts", "new URL('./worker.ts', import.meta.url)"),
+        ("src/worker.ts", ""),
+        ("src/unused.ts", "import './unused-too'"),
+        ("src/unused-too.ts", ""),
+        ("src/ignored.ts", ""),
+        ("src/generated/a.ts", ""),
+        ("src/globals.d.ts", "declare const a: string"),
+        (
+            "packages/x/package.json",
+            r#"{ "name": "x", "exports": { "./*": "./lib/*.js" } }"#,
+        ),
+        ("packages/x/lib/feature.js", ""),
+        ("packages/x/other.js", ""),
+    ];
+    for (file, content) in files {
+        let path = dir.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    let args = ["--directory", &dir.to_string_lossy(), "--reporter=json"].map(String::from);
+    let result = depclean::knip::run(&args);
+    fs::remove_dir_all(&dir).unwrap();
+    let (output, code) = result.unwrap();
+    let report: Value = serde_json::from_str(&output).unwrap();
+    let unused = ["packages/x/other.js", "src/unused-too.ts", "src/unused.ts"];
+    assert_eq!(report["files"], json!(unused));
+    let counters = json!({ "files": 3, "processed": 8, "total": 9 });
+    assert_eq!(report["counters"], counters);
+    assert_eq!(code, 1);
+}

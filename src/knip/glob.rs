@@ -50,6 +50,8 @@ impl Globs {
 pub struct Glob {
     /// A name such as `[id].ts` matches itself.
     text: String,
+    /// The directory that everything it matches is in.
+    base: String,
     /// One for each combination of the braces, split at `/`.
     alternatives: Vec<Vec<Segment>>,
 }
@@ -70,9 +72,11 @@ impl Glob {
             let segments = segments.filter(|segment| !matches!(segment[..], [] | ['.']));
             segments.map(Segment::new).collect()
         });
+        let alternatives: Vec<Vec<Segment>> = alternatives.collect();
         Self {
             text,
-            alternatives: alternatives.collect(),
+            base: find_base(&alternatives),
+            alternatives,
         }
     }
 
@@ -80,10 +84,40 @@ impl Glob {
         if self.text == path {
             return true;
         }
+        // Most files aren't in it, so check that first.
+        let rest = path.strip_prefix(self.base.as_str());
+        if !rest
+            .is_some_and(|rest| self.base.is_empty() || rest.is_empty() || rest.starts_with('/'))
+        {
+            return false;
+        }
         let path: Vec<&str> = path.split('/').collect();
         let mut alternatives = self.alternatives.iter();
         alternatives.any(|segments| matches_segments(segments, &path))
     }
+}
+
+/// The literal segments that all alternatives start with.
+fn find_base(alternatives: &[Vec<Segment>]) -> String {
+    let literal = |segments: &[Segment], index: usize| match segments.get(index) {
+        Some(Segment::Literal(text)) => Some(text.clone()),
+        _ => None,
+    };
+    let mut base = Vec::new();
+    while let Some(text) = alternatives
+        .first()
+        .and_then(|first| literal(first, base.len()))
+    {
+        let index = base.len();
+        if !alternatives
+            .iter()
+            .all(|other| literal(other, index).as_ref() == Some(&text))
+        {
+            break;
+        }
+        base.push(text);
+    }
+    base.join("/")
 }
 
 impl Segment {

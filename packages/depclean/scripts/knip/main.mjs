@@ -5,7 +5,6 @@ import path from 'node:path';
 import { run } from './binary.mjs';
 
 const UNSUPPORTED = [
-  'files',
   'subpaths',
   'optionalPeerDependencies',
   'binaries',
@@ -46,16 +45,23 @@ function checkOptions({ createdFrom: options }) {
 export async function main(options) {
   checkOptions(options);
   const { cwd } = options;
-  const { stdout, stderr } = run([cwd, '--json']);
-  if (!stdout) throw new Error(stderr);
-  const report = JSON.parse(stdout);
-  const issues = { dependencies: {}, devDependencies: {}, unlisted: {} };
-  const counters = { dependencies: 0, devDependencies: 0, unlisted: 0 };
+  const read = (args) => {
+    const { stdout, stderr } = run(args);
+    if (!stdout) throw new Error(stderr);
+    return JSON.parse(stdout);
+  };
+  const report = read([cwd, '--json']);
+  const { files, counters: fileCounters } = read(['--knip', '--directory', cwd, '--reporter', 'json']);
+  const issues = { files: {}, dependencies: {}, devDependencies: {}, unlisted: {} };
+  const counters = { ...fileCounters, dependencies: 0, devDependencies: 0, unlisted: 0 };
   const add = (type, filePath, symbol) => {
     issues[type][filePath] ??= {};
     issues[type][filePath][symbol] = { type, filePath, symbol };
     counters[type] += 1;
   };
+  for (const file of files) {
+    issues.files[file] = { [file]: { type: 'files', filePath: path.join(cwd, file), symbol: file } };
+  }
   for (const type of ['dependencies', 'devDependencies']) {
     for (const name of report[type]) add(type, 'package.json', name);
   }
