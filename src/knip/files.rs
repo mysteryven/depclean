@@ -661,7 +661,7 @@ impl Follower<'_, '_> {
             Base::Import(name) => {
                 let mut dirs = self.resolver.expand(name, dir).into_iter();
                 match dirs.find(|dir| dir != name && Path::new(dir).exists()) {
-                    Some(dir) => dir,
+                    Some(dir) => dir.trim_end_matches('/').to_string(),
                     None => return Vec::new(),
                 }
             }

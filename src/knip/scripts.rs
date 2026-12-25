@@ -1,6 +1,6 @@
 //! Reads the `scripts` of `package.json`.
 
-use std::collections::HashSet;
+use std::{cell::OnceCell, collections::HashSet};
 
 use serde_json::Value;
 
@@ -134,14 +134,15 @@ pub struct CodeReader<'r> {
     workspaces: &'r [Workspace],
     files: &'r [String],
     resolver: &'r Resolver,
-    ignored: [Ignored; 3],
-    is_production: bool,
+    config: &'r Config,
+    /// Most projects don't need it.
+    ignored: OnceCell<[Ignored; 3]>,
 }
 
 impl<'r> CodeReader<'r> {
     pub fn new(
         root: &'r str,
-        config: &Config,
+        config: &'r Config,
         workspaces: &'r [Workspace],
         files: &'r [String],
         resolver: &'r Resolver,
@@ -151,8 +152,8 @@ impl<'r> CodeReader<'r> {
             workspaces,
             files,
             resolver,
-            ignored: ignored_names(config, workspaces),
-            is_production: config.mode.is_production(),
+            config,
+            ignored: OnceCell::new(),
         }
     }
 
@@ -161,6 +162,7 @@ impl<'r> CodeReader<'r> {
             return;
         };
         let workspace = &self.workspaces[index];
+        let is_production = self.config.mode.is_production();
         let dir = dirname(file);
         let owner = |dir: &str| packages.owner(dir);
         let manifests = |dir: &str| Some(&self.workspaces[owner(dir)?].manifest);
@@ -174,8 +176,10 @@ impl<'r> CodeReader<'r> {
             workspaces: self.workspaces,
             resolver: self.resolver,
             packages,
-            ignored: &self.ignored,
-            is_production: self.is_production,
+            ignored: self
+                .ignored
+                .get_or_init(|| ignored_names(self.config, self.workspaces)),
+            is_production,
             patterns: Vec::new(),
             development: Vec::new(),
             found,
@@ -195,7 +199,7 @@ impl<'r> CodeReader<'r> {
             let index = reader.packages.owner(&dir).unwrap_or(index);
             let input = Input {
                 dir: Some(dir),
-                is_production: input.is_production || self.is_production,
+                is_production: input.is_production || is_production,
                 ..input
             };
             match input.kind {
