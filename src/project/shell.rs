@@ -1,5 +1,5 @@
 //! Parses shell scripts, as far as needed to know which commands they run.
-//! Like the parser of Knip, it makes the best of what isn't valid.
+//! It makes the best of what isn't valid.
 
 /// Scripts nested deeper than this are left alone.
 const MAX_DEPTH: usize = 60;

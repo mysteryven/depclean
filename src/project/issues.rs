@@ -266,7 +266,7 @@ struct Finder<'g> {
     ignored_members: Vec<Regex>,
 }
 
-/// Knip takes text that looks like a pattern as one.
+/// Text that looks like a pattern is one.
 pub fn to_pattern(value: &Value) -> Option<Regex> {
     let text = match value {
         Value::String(text) if text.contains(['*', '+', '\\', '(', '|', '{', '^', '$']) => text,

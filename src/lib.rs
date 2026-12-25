@@ -4,11 +4,11 @@
 use std::path::Path;
 
 mod check;
-pub mod knip;
 mod mentions;
 mod options;
 mod package;
 mod parsers;
+pub mod project;
 mod scan;
 mod special;
 mod value;

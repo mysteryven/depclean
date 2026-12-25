@@ -41,7 +41,7 @@ fn reads_files_that_are_not_javascript() {
         fs::write(path, content).unwrap();
     }
     let args = ["--directory", &dir.to_string_lossy(), "--reporter=json"];
-    let result = depclean::knip::run(&args.map(String::from));
+    let result = depclean::project::run(&args.map(String::from));
     fs::remove_dir_all(&dir).unwrap();
 
     let report: Value = serde_json::from_str(&result.unwrap().0).unwrap();

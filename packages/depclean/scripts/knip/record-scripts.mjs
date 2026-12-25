@@ -74,7 +74,7 @@ if (process.env.RECORD) {
     if (status) throw new Error(stdout);
   }
   const lines = [...new Set(readFileSync(output, 'utf8').trim().split('\n'))];
-  writeFileSync(path.join(repository, 'src/knip/commands/cases.json'), `[\n${lines.join(',\n')}\n]\n`);
+  writeFileSync(path.join(repository, 'src/project/commands/cases.json'), `[\n${lines.join(',\n')}\n]\n`);
   rmSync(dir, { recursive: true });
   console.log(`${lines.length} cases`);
 }
