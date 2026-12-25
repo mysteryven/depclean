@@ -149,7 +149,7 @@ pub struct Project<'p> {
     pub is_production: bool,
     workspace: &'p Workspace,
     workspaces: &'p [Workspace],
-    /// All files that Git doesn't ignore, relative to the root.
+    /// All files that Git doesn't ignore, relative to the root and sorted.
     files: &'p [String],
     /// The enabled ones.
     plugins: Vec<&'static Plugin>,
@@ -264,7 +264,7 @@ impl<'p> Project<'p> {
             ))
         };
         let globs = Globs::new(patterns.iter().filter_map(to_relative));
-        let files = self.files.iter().filter(|file| globs.matches(file));
+        let files = globs.find(self.files).into_iter();
         files.map(|file| join(self.root, file)).collect()
     }
 

@@ -75,11 +75,10 @@ impl<'r> CodeReader<'r> {
                 Kind::Glob if is_glob(&input.name) => {
                     let pattern = join(&escape(&dir), &input.name);
                     let globs = Globs::new(relative(&escape(self.root), &pattern));
-                    let files = self.files.iter().filter(|file| globs.matches(file));
+                    let files = globs.find(self.files).into_iter();
                     entries.extend(files.map(|file| join(self.root, file)));
                     continue;
                 }
-                Kind::Glob => Kind::File,
                 Kind::Catalog(catalog) => {
                     found.catalogs.push((catalog, input.name));
                     continue;

@@ -5,7 +5,6 @@ use std::{
     path::Path,
 };
 
-use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use serde_json::{json, Value};
 
 use super::{
@@ -176,8 +175,7 @@ impl Project<'_> {
             let kind = format!("{kind}-{problem}");
             in_workspace(&kind, identifier.into(), &workspace.name, key)
         };
-        let files = self.files.par_iter().filter(|file| globs.matches(file));
-        let files: Vec<&String> = files.collect();
+        let files = globs.find(self.files);
         let is_missing = |pattern: &str| {
             let pattern = join(&escape(&workspace.name), without_mark(pattern));
             let glob = Glob::new(&pattern);

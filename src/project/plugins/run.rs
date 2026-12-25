@@ -351,19 +351,22 @@ impl Runner<'_, '_, '_> {
         }
         let is_development = groups.globs(project, |group| &group.development);
         let is_entry = groups.globs(project, |group| &group.production);
-        let matches = |globs: &[Globs], file: &str| globs.iter().any(|globs| globs.matches(file));
-        let files = project.files.par_iter().filter_map(|file| {
-            let is_entry = matches(&is_entry, file);
-            let is_development = (is_production || !is_entry) && matches(&is_development, file);
-            (is_entry || is_development).then(|| (join(project.root, file), is_entry))
-        });
-        for (path, is_entry) in files.collect::<Vec<_>>() {
-            if is_entry || !is_production {
-                self.found.entries.insert(path.clone());
+        let find = |globs: &[Globs]| -> HashSet<&String> {
+            globs
+                .iter()
+                .flat_map(|globs| globs.find(project.files))
+                .collect()
+        };
+        let to_path = |file: &&String| join(project.root, file);
+        let entries = find(&is_entry);
+        let development = find(&is_development);
+        self.found.entries.extend(entries.iter().map(to_path));
+        match is_production {
+            true => {
+                let development = development.difference(&entries).map(to_path);
+                self.found.development.extend(development);
             }
-            if is_production && !is_entry {
-                self.found.development.insert(path);
-            }
+            false => self.found.entries.extend(development.iter().map(to_path)),
         }
     }
 

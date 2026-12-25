@@ -26,7 +26,7 @@ Without options, it reports dependencies of the project and its workspaces that 
 
 It reads the configuration of Knip, such as `knip.json`, but not every tool that Knip has a plugin for is known yet, so it can report files and exports that are in use.
 
-It follows imports in JavaScript, TypeScript, Sass, Less, Stylus and Tailwind CSS. It also finds the packages that `tsconfig.json` uses, and those that the types a package publishes need. In languages for components, such as Vue and Svelte, it only looks for the packages they name.
+It follows imports in JavaScript, TypeScript, Sass, Less, Stylus and Tailwind CSS. It knows where tools such as ESLint, Babel, Jest, Prettier and lint-staged have their configuration, and what that uses. It also finds the packages that `tsconfig.json` uses, and those that the types a package publishes need. In languages for components, such as Vue and Svelte, it only looks for the packages they name.
 
 The options of depcheck, such as `--json` and `--ignores`, still work and give its report. So does a project with a configuration for depcheck, such as `.depcheckrc`, if there are no options.
 
@@ -36,10 +36,10 @@ The options of depcheck, such as `--json` and `--ignores`, still work and give i
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 541 | 661 | 296 | 578 | 45.0% |
+| [Knip](https://knip.dev) 6.58.0 | 543 | 659 | 296 | 578 | 45.1% |
 <!-- /compat -->
 
-[COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. The goal for Knip is what it does with its default configuration, or with `--production`; cases for its other options, such as `--fix`, and for languages such as Vue and Svelte are out of scope. Most of the ones that fail need Knip's plugins.
+[COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. The goal for Knip is what it does with its default configuration, or with `--production`; cases for its other options, such as `--fix`, and for languages such as Vue and Svelte are out of scope. Most of the ones that fail are about tools that depclean doesn't know well yet.
 
 For single checks, depclean and Knip give the same result in this many of Knip's 428 fixtures without plugins: 399 for unused dependencies, 387 for unused files, 424 for unresolved imports and 425 for unlisted packages. For unused dependencies, that is 459 of its 602 plugin fixtures.
 

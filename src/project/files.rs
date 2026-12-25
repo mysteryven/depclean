@@ -64,7 +64,8 @@ pub fn find_issues(
     settings: &Settings,
     options: &Options,
 ) -> Result<Report, String> {
-    let files = list_files(root, root, true);
+    let mut files = list_files(root, root, true);
+    files.sort_unstable();
     let mut entries: HashSet<String> = config.file.iter().cloned().collect();
     let mut project = HashSet::new();
     let mut scopes = Vec::new();
@@ -735,15 +736,13 @@ fn read_workspace(
     let project =
         workspace.project_globs(mode, &tools.project_patterns(), &tools.config_patterns());
 
-    let find = |is_wanted: &(dyn Fn(&String) -> bool + Sync)| -> Vec<String> {
-        let found = files.par_iter().filter(|file| is_wanted(file));
+    let to_paths = |found: Vec<&String>| -> Vec<String> {
+        let found = found.into_iter();
         found.map(|file| join(root, file)).collect()
     };
-    let is_entry = |file: &String| {
-        entry.matches(file)
-            || published.matches(file)
-            || is_declaration(file) && declared.matches(file)
-    };
+    let configured = to_paths(entry.find(files));
+    let mut declarations = declared.find(files);
+    declarations.retain(|file| is_declaration(file));
     // Shared declarations can be links to files of the project.
     let linked = tsconfig
         .files
@@ -751,7 +750,9 @@ fn read_workspace(
         .filter(|file| is_in_node_modules(file) && is_declaration(file));
     let linked = linked.filter_map(|file| Some(to_text(&fs::canonicalize(file).ok()?)));
     let linked = linked.filter(|file| !is_in_node_modules(file) && relative(root, file).is_some());
-    let mut entries = find(&is_entry);
+    let mut entries = configured.clone();
+    entries.extend(to_paths(published.find(files)));
+    entries.extend(to_paths(declarations));
     entries.extend(linked);
     if !workspace.has_default_entries() {
         entries.extend(find_ignored(root, &entry));
@@ -762,10 +763,10 @@ fn read_workspace(
     Found {
         entries,
         configured: match workspace.has_own_entries {
-            true => find(&|file| entry.matches(file)),
+            true => configured,
             false => Vec::new(),
         },
-        project: find(&|file| project.matches(file)),
+        project: to_paths(project.find(files)),
         scope: Scope {
             dir: workspace.dir.clone(),
             package: Some(workspace.package_name()),
@@ -962,7 +963,7 @@ impl Follower<'_, '_> {
             globs.map(move |glob| format!("{mark}{glob}"))
         });
         let globs = Globs::new(globs);
-        let files = self.files.iter().filter(|file| globs.matches(file));
+        let files = globs.find(self.files).into_iter();
         let files = files.map(|file| join(self.root, file));
         let files = files.filter(|file| match (&pattern.filter, relative(&base, file)) {
             (Some(filter), Some(path)) => filter.is_match(&format!("./{path}")),

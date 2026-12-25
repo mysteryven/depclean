@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 541 | 661 | 296 | 578 | 45.0% |
+| [Knip](https://knip.dev) 6.58.0 | 543 | 659 | 296 | 578 | 45.1% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs one of its plugins that depclean doesn't have yet.
@@ -957,7 +957,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | language | 10 | 0 | 2 | 0 | 100.0% |
 | namespaces | 15 | 0 | 0 | 0 | 100.0% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
-| plugin-config | 24 | 44 | 4 | 3 | 35.2% |
+| plugin-config | 26 | 42 | 4 | 3 | 38.2% |
 | plugins | 127 | 512 | 59 | 41 | 19.8% |
 | re-exports | 27 | 1 | 0 | 18 | 96.4% |
 | resolution | 40 | 7 | 11 | 3 | 85.1% |
@@ -2597,10 +2597,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 Refresh cached Vite config inputs when a package script changes mode
 
 </details>
-<details><summary>❌ test/plugin-config/child-process-exec.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugin-config/child-process-exec.test.ts: 2 of 2</summary>
 
-- ❌ Reference binaries and entry files in node:child\_process calls
-- ❌ Reference binaries and entry files in node:child\_process calls (production)
+- ✅ Reference binaries and entry files in node:child\_process calls
+- ✅ Reference binaries and entry files in node:child\_process calls (production)
 
 </details>
 <details><summary>✅ test/plugin-config/child-process-script-cwd.test.ts: 1 of 1</summary>

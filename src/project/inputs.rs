@@ -176,7 +176,9 @@ impl<'r, 'w> Handler<'r, 'w> {
             Kind::Module | Kind::Config(_) => self.package_or_file(used),
             Kind::File if is_in_node_modules(name) => self.package_or_file(used),
             Kind::File => self.file(used),
-            Kind::Glob | Kind::Catalog(_) | Kind::Alias(_) | Kind::Ignore(_) => None,
+            // A file that has to be there, as patterns aren't for this.
+            Kind::Glob => self.file(used),
+            Kind::Catalog(_) | Kind::Alias(_) | Kind::Ignore(_) => None,
         }
     }
 
