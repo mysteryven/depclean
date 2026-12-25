@@ -24,7 +24,7 @@ const KINDS = [
   'binaries',
 ];
 // These make no difference without the feature they are about.
-const HARMLESS = ['args', 'cwd', 'isShowProgress', 'noSuppressions'];
+const HARMLESS = ['args', 'cwd', 'gitignore', 'isShowProgress', 'noSuppressions'];
 
 const toList = (value) => [value].flat().map(String);
 const toInclude = (value) => ['--include', toList(value).join()];
@@ -49,6 +49,7 @@ const OPTIONS = {
 
 // Ignoring an option could make a test pass that isn't about what it says.
 function toArgs({ createdFrom: options }) {
+  if (options.gitignore === false) throw new Error('depclean always respects .gitignore');
   return Object.entries({ ...options, ...options.args }).flatMap(([name, value]) => {
     const isSet = value !== undefined && value !== false;
     if (!isSet || HARMLESS.includes(name)) return [];
@@ -80,5 +81,6 @@ export async function main(options) {
       issues[type][file] = Object.fromEntries(entries);
     }
   }
-  return { issues, counters };
+  const includedWorkspaceDirs = report.workspaces.map((dir) => path.join(cwd, dir));
+  return { issues, counters, includedWorkspaceDirs };
 }

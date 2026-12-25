@@ -65,6 +65,8 @@ pub struct Workspace {
     pub reports_subpaths: bool,
     /// Patterns for other workspaces in this one, which it leaves alone.
     pub negated: Vec<String>,
+    /// The root stays when it's ignored, because others need its `package.json`.
+    pub is_included: bool,
 }
 
 impl Config {
@@ -216,8 +218,8 @@ impl Config {
             find_packages(root, pattern, &mut found);
         }
         let is_ignored = Globs::new(&ignored);
-        found.retain(|name, _| !is_ignored.matches(name));
         found.insert(".".to_string(), manifest);
+        found.retain(|name, _| name == "." || !is_ignored.matches(name));
 
         let names: Vec<String> = found.keys().cloned().collect();
         let workspaces = found.into_iter().map(|(name, manifest)| {
@@ -257,6 +259,7 @@ impl Config {
                     _ => Map::new(),
                 },
                 negated,
+                is_included: !is_ignored.matches(&name),
                 name,
             }
         });
@@ -308,6 +311,20 @@ impl Workspace {
             !pattern.ends_with('!') && !self.entry.contains(&format!("{pattern}!"))
         });
         entries.map(|pattern| format!("!{}", pattern.trim_start_matches('!')))
+    }
+
+    /// The name of the package. Without one, it's called like its directory.
+    pub fn package_name(&self) -> String {
+        let name = self.manifest.get("name").and_then(Value::as_str);
+        if let Some(name) = name.filter(|name| !name.is_empty()) {
+            return name.to_string();
+        }
+        let mut parts = self.dir.rsplit('/');
+        let base = parts.next().unwrap_or_default();
+        match parts.next() {
+            Some(scope) if scope.starts_with('@') => format!("{scope}/{base}"),
+            _ => base.to_string(),
+        }
     }
 
     pub fn setting(&self, key: &str) -> Option<&Value> {

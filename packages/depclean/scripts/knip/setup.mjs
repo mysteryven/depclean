@@ -1,7 +1,7 @@
 // Loaded into each process that runs Knip's tests. The tests stay unmodified:
 // this only replaces what they start Knip with.
 import { appendFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
+import { createRequire, registerHooks } from 'node:module';
 import { afterEach, beforeEach } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
@@ -20,7 +20,10 @@ registerHooks({
     } catch (error) {
       // Knip's sources come without `node_modules`. The knip on npm has the same ones.
       if (!context.parentURL?.startsWith(knip) || /^[./]/.test(specifier)) throw error;
-      result = next(specifier, { ...context, parentURL: installed });
+      // `require` doesn't look at `parentURL`.
+      result = context.conditions.includes('require')
+        ? { url: pathToFileURL(createRequire(installed).resolve(specifier)).href, shortCircuit: true }
+        : next(specifier, { ...context, parentURL: installed });
     }
     return replacements[result.url] ? { ...result, url: replacements[result.url], shortCircuit: true } : result;
   },

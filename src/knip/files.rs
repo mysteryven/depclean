@@ -50,6 +50,7 @@ pub fn find_issues(
     let mut project = HashSet::new();
     let mut scopes = Vec::new();
     let read = workspaces.par_iter();
+    let read = read.filter(|workspace| workspace.is_included);
     let read = read.map(|workspace| read_workspace(root, workspace, &files, config.mode));
     for found in read.collect::<Vec<_>>() {
         entries.extend(found.entries);
@@ -96,7 +97,10 @@ pub fn find_issues(
             symbols: Vec::new(),
         }));
     }
-    let mut deepest: Vec<&Workspace> = workspaces.iter().collect();
+    let mut deepest: Vec<&Workspace> = workspaces
+        .iter()
+        .filter(|workspace| workspace.is_included)
+        .collect();
     deepest.sort_by_key(|workspace| std::cmp::Reverse(workspace.dir.len()));
     if settings.has("unresolved") {
         issues.extend(find_unresolved(root, config, &deepest, &modules, settings));
@@ -235,7 +239,7 @@ fn find_packages(
 /// Finds subpaths of `imports` and `exports` that nothing uses.
 fn find_subpaths(root: &str, workspaces: &[Workspace], used: &UsedSubpaths) -> Vec<Issue> {
     let mut issues = Vec::new();
-    for workspace in workspaces {
+    for workspace in workspaces.iter().filter(|workspace| workspace.is_included) {
         let is_unused = |key: &str| !used.contains(&(workspace.dir.clone(), key.to_string()));
         let get = |section: &str| workspace.manifest.get(section);
         let imports = get("imports")
@@ -508,7 +512,7 @@ fn read_workspace(root: &str, workspace: &Workspace, files: &[String], mode: Mod
         project: find(&|file| project.matches(file)),
         scope: Scope {
             dir: workspace.dir.clone(),
-            package: get("name").and_then(Value::as_str).map(String::from),
+            package: Some(workspace.package_name()),
             aliases: aliases_of(&workspace.manifest),
             exports: get("exports").cloned().unwrap_or_default(),
             imports: get("imports").cloned().unwrap_or_default(),

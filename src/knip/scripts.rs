@@ -1,8 +1,10 @@
 //! Reads the `scripts` of `package.json`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
+
+use crate::value;
 
 use super::{
     commands::{self, Context, Input, Kind},
@@ -12,8 +14,9 @@ use super::{
     issues::Issue,
     lines::Position,
     packages::{Ignored, Packages, Reference},
-    path::{is_in_node_modules, join, relative},
+    path::{dirname, is_in_node_modules, join, relative},
     resolve::{installed_name, is_package, package_of, Resolver},
+    typescript,
 };
 
 /// The files that `node --test` runs.
@@ -65,6 +68,12 @@ pub fn read(
     let mut found = Found::default();
     let ignored = ["ignoreDependencies", "ignoreBinaries", "ignoreUnresolved"]
         .map(|key| Ignored::new(config, workspaces, key));
+    // The configurations of TypeScript that the root has for others.
+    let mut shared: HashMap<usize, Vec<String>> = HashMap::new();
+    let with_typescript: Vec<bool> = workspaces
+        .iter()
+        .map(|workspace| workspace.is_included && typescript::is_enabled(workspace) == Some(true))
+        .collect();
     for (index, workspace) in workspaces.iter().enumerate() {
         let is_production = config.mode.is_production();
         let patterns = vec!["server.js".to_string()];
@@ -86,8 +95,17 @@ pub fn read(
             ..input
         });
         let inputs: Vec<Input> = find(false).into_iter().chain(started).collect();
+        if !workspace.is_included {
+            let catalogs = inputs.into_iter().filter_map(|input| match input.kind {
+                Kind::Catalog(catalog) => Some((catalog, input.name)),
+                _ => None,
+            });
+            found.catalogs.extend(catalogs);
+            continue;
+        }
         let mut reader = Reader {
-            file: &file,
+            root,
+            file: file.clone(),
             workspace,
             index,
             workspaces,
@@ -99,10 +117,20 @@ pub fn read(
             development,
             found: &mut found,
             seen: HashSet::new(),
-            shown: relative(root, &file).unwrap_or(&file),
+            configs: Vec::new(),
         };
         for input in inputs {
             reader.handle(&input);
+        }
+        if typescript::is_enabled(workspace).is_some() {
+            let around = reader.packages.around(index);
+            if around.iter().any(|index| with_typescript[*index]) {
+                reader.configs.extend(typescript::configs(workspace));
+            }
+            reader
+                .configs
+                .extend(shared.remove(&index).unwrap_or_default());
+            reader.read_configs(&mut shared);
         }
         let Reader {
             mut patterns,
@@ -124,9 +152,9 @@ pub fn read(
 }
 
 struct Reader<'r, 'w> {
-    /// The `package.json`, and its name in the report.
-    file: &'r str,
-    shown: &'r str,
+    root: &'r str,
+    /// The file that uses something, such as `package.json`.
+    file: String,
     workspace: &'r Workspace,
     index: usize,
     workspaces: &'r [Workspace],
@@ -140,11 +168,45 @@ struct Reader<'r, 'w> {
     development: Vec<String>,
     found: &'r mut Found,
     seen: HashSet<(&'static str, String)>,
+    /// Configurations of TypeScript to read.
+    configs: Vec<String>,
 }
 
 impl Reader<'_, '_> {
+    /// Reads configurations of TypeScript, with the ones they lead to.
+    fn read_configs(&mut self, shared: &mut HashMap<usize, Vec<String>>) {
+        let mut seen = HashSet::new();
+        while let Some(path) = self.configs.pop() {
+            let Some(owner) = self.packages.owner(&path) else {
+                continue;
+            };
+            if self.workspace.name == "." && owner != self.index {
+                shared.entry(owner).or_default().push(path);
+                continue;
+            }
+            if !seen.insert(path.clone()) {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).unwrap_or_default();
+            let Some(config) = value::parse_json(&source) else {
+                continue;
+            };
+            let inputs = typescript::find(&config, &path, &self.workspace.dir);
+            self.file = path;
+            self.seen.clear();
+            for input in inputs {
+                self.handle(&input);
+            }
+        }
+    }
+
+    /// Where something is used.
+    fn dir_of<'d>(&'d self, input: &'d Input) -> &'d str {
+        input.dir.as_deref().unwrap_or(dirname(&self.file))
+    }
+
     fn handle(&mut self, input: &Input) {
-        let owner = input.dir.as_ref().and_then(|dir| self.packages.owner(dir));
+        let owner = self.packages.owner(self.dir_of(input));
         let index = owner.unwrap_or(self.index);
         let name = &input.name;
         match &input.kind {
@@ -203,7 +265,9 @@ impl Reader<'_, '_> {
         if !is_ignored && self.seen.insert((kind, name.to_string())) {
             self.found.issues.push(Issue {
                 kind,
-                file: self.shown.to_string(),
+                file: relative(self.root, &self.file)
+                    .unwrap_or(&self.file)
+                    .to_string(),
                 symbol: name.to_string(),
                 parent: None,
                 symbol_kind: "unknown",
@@ -218,6 +282,9 @@ impl Reader<'_, '_> {
     }
 
     fn add_entry(&mut self, input: &Input, path: String) {
+        if input.kind == Kind::Config("typescript") {
+            return self.configs.push(path);
+        }
         if input.is_production || !self.is_production {
             self.found.entries.push(path);
         } else if !input.is_optional {
@@ -228,12 +295,15 @@ impl Reader<'_, '_> {
     fn is_listed(&mut self, input: &Input, index: usize, name: &str) -> bool {
         let reference = Reference {
             name,
-            is_type_only: matches!(input.kind, Kind::Config(_)),
+            is_type_only: input.is_type_only || matches!(input.kind, Kind::Config(_)),
             is_installed: true,
             is_development: !input.is_production,
             is_caught: false,
         };
-        self.packages.credit(index, reference)
+        let is_listed = self.packages.credit(index, reference);
+        let owner = self.packages.owner(&self.file);
+        let owner = owner.filter(|owner| input.credits_owner && *owner != index);
+        owner.is_some_and(|owner| self.packages.credit(owner, reference)) || is_listed
     }
 
     fn credit(&mut self, input: &Input, index: usize, name: &str) {
@@ -243,7 +313,7 @@ impl Reader<'_, '_> {
     }
 
     fn package_or_file(&mut self, input: &Input, index: usize) {
-        let dir = input.dir.as_ref().unwrap_or(&self.workspace.dir);
+        let dir = self.dir_of(input);
         let is_file = || std::path::Path::new(&join(dir, &input.name)).is_file();
         let installed;
         let name = match is_in_node_modules(&input.name) {
@@ -261,7 +331,7 @@ impl Reader<'_, '_> {
         let is_installed = is_workspace || self.packages.is_installed(name, dir);
         if self.is_listed(input, index, name) {
             // A workspace can have a file that is only used like this.
-            let path = self.resolver.locate(&input.name, self.file);
+            let path = self.resolver.locate(&input.name, &self.file);
             let path = path.filter(|path| is_workspace && !is_in_node_modules(path));
             if let Some(path) = path {
                 self.add_entry(input, path);
@@ -275,7 +345,7 @@ impl Reader<'_, '_> {
 
     fn file(&mut self, input: &Input, index: usize) {
         let name = &input.name;
-        let dir = input.dir.as_ref().unwrap_or(&self.workspace.dir);
+        let dir = self.dir_of(input);
         let near = join(dir, "file.ts");
         let path = match name.starts_with(['#', '~', '@', '/']) {
             true => name.clone(),

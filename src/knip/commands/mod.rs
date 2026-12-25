@@ -40,16 +40,22 @@ pub struct Input {
     pub is_production: bool,
     /// Where it is used, unless that's where the script is.
     pub dir: Option<String>,
+    /// Only for types, which can come from any kind of dependency.
+    pub is_type_only: bool,
+    /// The workspace of the file that names it uses it too.
+    pub credits_owner: bool,
 }
 
 impl Input {
-    fn new(kind: Kind, name: impl Into<String>) -> Self {
+    pub fn new(kind: Kind, name: impl Into<String>) -> Self {
         Self {
             kind,
             name: name.into(),
             is_optional: false,
             is_production: false,
             dir: None,
+            is_type_only: false,
+            credits_owner: false,
         }
     }
 
