@@ -3,12 +3,16 @@ import debug from 'debug';
 import isCore from 'is-core-module';
 import lodash from 'lodash';
 import readdirp from 'readdirp';
-import minimatch from 'minimatch';
+import { Minimatch } from 'minimatch';
 import requirePackageName from 'require-package-name';
 import { loadModuleData, readJSON } from './utils';
 import getNodes from './utils/parser';
 import { getAtTypesName } from './utils/typescript';
 import { availableParsers } from './constants';
+
+const debugFile = debug('depcheck:checkFile');
+const debugUsing = debug('depcheck:checkFile:using');
+const debugFileError = debug('depcheck:checkFile:error');
 
 function isModule(dir) {
   try {
@@ -19,25 +23,32 @@ function isModule(dir) {
   }
 }
 
-function mergeBuckets(object1, object2) {
-  return lodash.mergeWith(object1, object2, (value1, value2) => {
-    const array1 = value1 || [];
-    const array2 = value2 || [];
-    return array1.concat(array2);
+function mergeUsing(target, source) {
+  Object.keys(source).forEach((filename) => {
+    target[filename] = (target[filename] || []).concat(source[filename]);
   });
 }
 
-function detect(detectors, node, deps) {
-  return lodash(detectors)
-    .map((detector) => {
+// Runs every detector on every node, in order. This is the hot loop: it sees
+// each AST node of the project, so it avoids allocating per node.
+function detect(detectors, nodes, deps) {
+  const found = [];
+  for (let i = 0; i < nodes.length; i += 1) {
+    for (let j = 0; j < detectors.length; j += 1) {
+      let result;
       try {
-        return detector(node, deps);
+        result = detectors[j](nodes[i], deps);
       } catch (error) {
-        return [];
+        result = [];
       }
-    })
-    .flatten()
-    .value();
+      if (!Array.isArray(result)) {
+        found.push(result);
+      } else if (result.length) {
+        found.push(...result);
+      }
+    }
+  }
+  return found;
 }
 
 // Apply imports map from package.json to a discovered dependency.  If the
@@ -130,9 +141,7 @@ async function getDependencies({
   const dependencies =
     lodash.isArray(result) && result.every(lodash.isString)
       ? result
-      : lodash(getNodes(result))
-          .map((node) => detect(detectors, node, deps))
-          .flatten()
+      : lodash(detect(detectors, getNodes(result), deps))
           .uniq()
           .flatMap(lodash.partial(applyImportsMap, importsMap))
           .map(requirePackageName)
@@ -153,6 +162,8 @@ async function getDependencies({
           )
           .value();
 
+  if (!dependencies.length) return [];
+
   const discover = lodash.partial(discoverPropertyDep, dir, deps);
   const discoverPeerDeps = lodash.partial(discover, 'peerDependencies');
   const discoverOptionalDeps = lodash.partial(discover, 'optionalDependencies');
@@ -172,14 +183,11 @@ async function getDependencies({
 }
 
 function checkFile({ deps, detectors, dir, filename, importsMap, parsers }) {
-  debug('depcheck:checkFile')(filename);
+  debugFile(filename);
 
-  const targets = lodash(parsers)
-    .keys()
-    .filter((glob) => minimatch(filename, glob, { dot: true }))
-    .map((key) => parsers[key])
-    .flatten()
-    .value();
+  const targets = parsers
+    .filter(({ matcher }) => matcher.match(filename))
+    .flatMap(({ parser }) => parser);
 
   return targets.map((parser) =>
     getDependencies({
@@ -192,7 +200,7 @@ function checkFile({ deps, detectors, dir, filename, importsMap, parsers }) {
     }).then(
       (using) => {
         if (using.length) {
-          debug('depcheck:checkFile:using')(filename, parser, using);
+          debugUsing(filename, parser, using);
         }
         return {
           using: {
@@ -201,7 +209,7 @@ function checkFile({ deps, detectors, dir, filename, importsMap, parsers }) {
         };
       },
       (error) => {
-        debug('depcheck:checkFile:error')(filename, parser, error);
+        debugFileError(filename, parser, error);
         return {
           invalidFiles: {
             [filename]: error,
@@ -223,6 +231,12 @@ function checkDirectory({
 }) {
   debug('depcheck:checkDirectory')(dir);
 
+  // Compile each glob once rather than once per file.
+  const matchers = Object.keys(parsers).map((glob) => ({
+    matcher: new Minimatch(glob, { dot: true }),
+    parser: parsers[glob],
+  }));
+
   return new Promise((resolve) => {
     const promises = [];
 
@@ -240,7 +254,7 @@ function checkDirectory({
           dir: rootDir,
           filename: entry.fullPath,
           importsMap,
-          parsers,
+          parsers: matchers,
         }),
       );
     });
@@ -259,23 +273,15 @@ function checkDirectory({
 
     finder.on('end', () => {
       resolve(
-        Promise.all(promises).then((results) =>
-          results.reduce(
-            (obj, current) => ({
-              using: mergeBuckets(obj.using, current.using || {}),
-              invalidFiles: Object.assign(
-                obj.invalidFiles,
-                current.invalidFiles,
-              ),
-              invalidDirs: Object.assign(obj.invalidDirs, current.invalidDirs),
-            }),
-            {
-              using: {},
-              invalidFiles: {},
-              invalidDirs: {},
-            },
-          ),
-        ),
+        Promise.all(promises).then((results) => {
+          const merged = { using: {}, invalidFiles: {}, invalidDirs: {} };
+          results.forEach((current) => {
+            mergeUsing(merged.using, current.using || {});
+            Object.assign(merged.invalidFiles, current.invalidFiles);
+            Object.assign(merged.invalidDirs, current.invalidDirs);
+          });
+          return merged;
+        }),
       );
     });
   });
