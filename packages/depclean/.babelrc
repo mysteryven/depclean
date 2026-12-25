@@ -1,0 +1,4 @@
+{
+  "plugins": ["add-module-exports", "@babel/transform-object-assign"],
+  "presets": [["@babel/env", { "targets": { "node": "20" } }]]
+}

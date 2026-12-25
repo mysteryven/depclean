@@ -40,6 +40,30 @@ jobs:
       - run: cargo test
       - run: git diff --exit-code # Must commit everything
 
+  depcheck-suite:
+    name: depcheck Suite
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, node: 20 }
+          - { os: ubuntu-latest, node: 22 }
+          - { os: ubuntu-latest, node: 24 }
+          - { os: macos-14, node: 24 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: packages/depclean
+    steps:
+      - uses: taiki-e/checkout-action@v1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci --ignore-scripts
+      - run: npm run upstream
+      - run: npm test
+      - run: git diff --exit-code
+
   typos:
     name: Spell Check
     runs-on: ubuntu-latest
