@@ -17,15 +17,16 @@ const cache = join(root, '.bench');
 const PROJECTS = [
   { name: 'express', repo: 'expressjs/express', commit: 'cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4', runs: 5 },
   { name: 'Chart.js', repo: 'chartjs/Chart.js', commit: 'b5ee134effb0d1b28d48bf8c0146eff13f2fa3e5', runs: 5 },
+  { name: 'element-plus docs', repo: 'element-plus/element-plus', commit: 'e15833238d36609eb9a2065103edc57bfb977969', subdir: 'docs', runs: 5 },
   { name: 'vscode', repo: 'microsoft/vscode', commit: 'f220831ea2d946c0dcb0f3eaa480eb435a2c1260', runs: 2 },
 ];
 
 const BASELINE = join(root, 'node_modules/depcheck/bin/depcheck.js');
 const SUBJECT = join(root, 'bin/depcheck.js');
 
-async function fetchProject({ name, repo, commit }) {
-  const dir = join(cache, `${name}-${commit.slice(0, 12)}`);
-  if (existsSync(dir)) return dir;
+async function fetchProject({ repo, commit, subdir = '' }) {
+  const dir = join(cache, `${repo.split('/')[1]}-${commit.slice(0, 12)}`);
+  if (existsSync(dir)) return join(dir, subdir);
   const partial = `${dir}.partial`;
   rmSync(partial, { recursive: true, force: true });
   mkdirSync(partial, { recursive: true });
@@ -34,7 +35,7 @@ async function fetchProject({ name, repo, commit }) {
   await git('fetch', '-q', '--depth=1', `https://github.com/${repo}.git`, commit);
   await git('checkout', '-q', 'FETCH_HEAD');
   renameSync(partial, dir);
-  return dir;
+  return join(dir, subdir);
 }
 
 function time(cli, dir) {

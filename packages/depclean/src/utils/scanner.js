@@ -28,6 +28,7 @@ export default function createScanner(deps, detectors) {
     if (parser === availableParsers.typescript) {
       return scanner.scan(filename, 'typescript');
     }
+    if (parser === availableParsers.vue) return scanner.scan(filename, 'vue');
     return null;
   };
 }

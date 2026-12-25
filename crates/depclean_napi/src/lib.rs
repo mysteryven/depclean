@@ -4,6 +4,7 @@ use napi::{bindgen_prelude::*, Env};
 use napi_derive::napi;
 
 mod scan;
+mod vue;
 
 use scan::{Detectors, Lang, ScanOptions};
 
@@ -46,6 +47,7 @@ impl Scanner {
         let lang = match lang.as_str() {
             "jsx" => Lang::Jsx,
             "typescript" => Lang::TypeScript,
+            "vue" => Lang::Vue,
             _ => return Err(Error::from_reason(format!("Unknown language: {lang}"))),
         };
         let (deferred, promise) = env.create_deferred()?;
