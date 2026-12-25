@@ -1,39 +1,27 @@
-import lodash from 'lodash';
-
-// fix for node.js <= 3, it throws TypeError when value type invalid in weak set
-function hasVisited(ast, visited) {
-  try {
-    return visited.has(ast);
-  } catch (e) {
-    return false;
-  }
-}
-
-function recursive(ast, visited) {
-  if (!ast || hasVisited(ast, visited)) {
-    return [];
-  }
+function collect(ast, visited, nodes) {
+  if (!ast) return;
   if (Array.isArray(ast)) {
-    return lodash(ast)
-      .map((node) => recursive(node, visited))
-      .flatten()
-      .value();
+    for (let i = 0; i < ast.length; i += 1) collect(ast[i], visited, nodes);
+    return;
   }
-  if (ast.type) {
-    visited.add(ast);
-    return lodash(ast)
-      .keys()
-      .filter((key) => key !== 'tokens' && key !== 'comments')
-      .map((key) => recursive(ast[key], visited))
-      .flatten()
-      .concat(ast)
-      .value();
-  }
+  if (typeof ast !== 'object' || !ast.type || visited.has(ast)) return;
 
-  return [];
+  visited.add(ast);
+  const keys = Object.keys(ast);
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i];
+    if (key !== 'tokens' && key !== 'comments') {
+      const value = ast[key];
+      // Most properties are primitives: skip them without a call.
+      if (typeof value === 'object') collect(value, visited, nodes);
+    }
+  }
+  nodes.push(ast);
 }
 
+// Lists every node of the AST, children before their parent.
 export default function getNodes(ast) {
-  const visited = new WeakSet();
-  return recursive(ast, visited);
+  const nodes = [];
+  collect(ast, new Set(), nodes);
+  return nodes;
 }
