@@ -159,7 +159,13 @@ impl Config {
         }
     }
 
-    pub fn workspaces(&self, root: &str, manifest: Value) -> Vec<Workspace> {
+    /// `reports_subpaths` is for workspaces that don't say so themselves.
+    pub fn workspaces(
+        &self,
+        root: &str,
+        manifest: Value,
+        reports_subpaths: bool,
+    ) -> Vec<Workspace> {
         let listed = listed_workspaces(root, &manifest);
         let (excluded, mut patterns): (Vec<_>, Vec<_>) = listed
             .into_iter()
@@ -210,7 +216,7 @@ impl Config {
                 reports_subpaths: {
                     let key = "includeSubpathExports";
                     let value = config.get(key).or(self.raw.get(key));
-                    value.and_then(Value::as_bool).unwrap_or_default()
+                    value.and_then(Value::as_bool).unwrap_or(reports_subpaths)
                 },
                 paths: match config.get("paths") {
                     Some(Value::Object(paths)) => paths.clone(),

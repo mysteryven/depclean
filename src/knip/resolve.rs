@@ -1,6 +1,6 @@
 //! Finds the file that a specifier means.
 
-use std::path::Path;
+use std::{borrow::Cow, collections::HashMap, path::Path};
 
 use oxc_resolver::{ResolveOptions, Resolver as OxcResolver, TsconfigDiscovery};
 use serde_json::Value;
@@ -10,16 +10,31 @@ use super::{
     path::{dirname, extension, is_declaration, is_in_node_modules, join, relative, to_text},
     tsconfig::SourceMap,
 };
-use crate::package::{is_core_module, package_name};
+use crate::package::is_core_module;
 
 /// What a workspace adds to the resolution of its files.
 pub struct Scope {
     pub dir: String,
     pub package: Option<String>,
+    /// Other names that this workspace has for packages: `"alias": "workspace:name@*"`.
+    pub aliases: HashMap<String, String>,
     pub exports: Value,
     pub imports: Value,
     pub paths: Vec<(String, Vec<String>)>,
     pub source_maps: Vec<SourceMap>,
+}
+
+impl Scope {
+    /// The file that a target such as `./lib/*.js` stands for.
+    fn path_of(&self, target: &str, rest: Option<&str>) -> Option<String> {
+        let is_valid = |path: &str| {
+            let mut parts = path.split(['/', '\\']);
+            !parts.any(|part| matches!(part, "." | ".." | "node_modules"))
+        };
+        let is_filled = !target.contains('*') || rest.is_some_and(is_valid);
+        (is_valid(target.strip_prefix("./")?) && is_filled)
+            .then(|| join(&self.dir, &target.replace('*', rest.unwrap_or_default())))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,6 +46,15 @@ pub enum Target {
     /// In a package, built in, or made by a tool.
     Elsewhere,
     Missing,
+}
+
+/// A subpath of `exports` or `imports` that a file uses.
+pub struct Subpath {
+    /// Where the package is.
+    pub dir: String,
+    pub key: String,
+    /// The files of all conditions.
+    pub files: Vec<String>,
 }
 
 pub struct Resolver {
@@ -139,6 +163,54 @@ impl Resolver {
         })
     }
 
+    fn find_subpath<'a>(
+        &'a self,
+        specifier: &'a str,
+        file: &str,
+    ) -> Option<(&'a Scope, Subpaths<'a>)> {
+        if specifier.starts_with('#') {
+            let scope = self.scope(file)?;
+            return Some((scope, find_export(&scope.imports, specifier.into())?));
+        }
+        let name = package_of(specifier)?;
+        let find = |name: &str| {
+            let mut scopes = self.scopes.iter();
+            scopes.find(|scope| scope.package.as_deref() == Some(name))
+        };
+        let scope = find(name).or_else(|| {
+            let scopes = self.scopes.iter();
+            let mut scopes = scopes.filter(|scope| relative(&scope.dir, file).is_some());
+            find(scopes.find_map(|scope| scope.aliases.get(name))?)
+        })?;
+        let key = format!(".{}", &specifier[name.len()..]);
+        Some((scope, find_export(&scope.exports, key.into())?))
+    }
+
+    /// Finds the subpath that an import of a workspace uses.
+    pub fn subpath(&self, specifier: &str, file: &str, imported: Option<&str>) -> Option<Subpath> {
+        let specifier = clean(specifier);
+        if specifier.starts_with(['.', '/']) {
+            return None;
+        }
+        let (scope, found) = self.find_subpath(specifier, file)?;
+        let mut targets = Vec::new();
+        all_targets(found.target, true, &mut targets);
+        let paths = targets.into_iter().filter_map(|target| {
+            let path = scope.path_of(target, found.rest.as_deref())?;
+            let source = self.source_of(&path);
+            source.or_else(|| Path::new(&path).is_file().then_some(path))
+        });
+        // What a pattern of `imports` leads to is just imported.
+        let skipped = imported.filter(|_| found.rest.is_some() && specifier.starts_with('#'));
+        Some(Subpath {
+            dir: scope.dir.clone(),
+            key: found.key.to_string(),
+            files: paths
+                .filter(|path| Some(path.as_str()) != skipped)
+                .collect(),
+        })
+    }
+
     /// Workspaces can import each other without being installed, and `imports`
     /// can name output that isn't there.
     fn find_in_workspace(
@@ -147,32 +219,20 @@ impl Resolver {
         file: &str,
         declaration: &mut Option<String>,
     ) -> Option<String> {
-        let (scope, map, key);
-        if specifier.starts_with('#') {
-            scope = self.scope(file)?;
-            (map, key) = (&scope.imports, specifier.to_string());
-        } else {
-            let name = package_name(specifier)?;
-            let mut scopes = self.scopes.iter();
-            scope = scopes.find(|scope| scope.package.as_ref() == Some(&name))?;
-            (map, key) = (&scope.exports, format!(".{}", &specifier[name.len()..]));
-        }
-        let (target, rest) = find_export(map, &key)?;
-        if rest.split('/').any(|part| part == "..") {
-            return None;
-        }
-        let to_path = |target: &str| join(&scope.dir, &target.replace('*', rest));
-        let source = first_target(target).and_then(|target| self.source_of(&to_path(target)));
+        let (scope, found) = self.find_subpath(specifier, file)?;
+        let target = found.target;
+        let to_path = |target: &str| scope.path_of(target, found.rest.as_deref());
+        let source = first_target(target).and_then(|target| self.source_of(&to_path(target)?));
         source.or_else(|| {
             let mut targets = Vec::new();
-            all_targets(target, &mut targets);
-            let mut paths = targets.into_iter().map(to_path);
+            all_targets(target, false, &mut targets);
+            let mut paths = targets.into_iter().filter_map(to_path);
             let found = paths.find(|path| {
                 let extension = extension(path);
                 let is_module = EXTENSIONS.contains(&extension) || extension.starts_with(".json");
                 is_module && !is_declaration(path) && Path::new(path).is_file()
             });
-            let first = first_target(target).map(to_path);
+            let first = first_target(target).and_then(to_path);
             let is_types = |path: &String| is_declaration(path) && Path::new(path).is_file();
             *declaration = first.filter(is_types);
             found
@@ -250,23 +310,42 @@ fn clean(specifier: &str) -> &str {
     &specifier[..end.map_or(specifier.len(), |(index, _)| index)]
 }
 
-/// Finds the target of `key` in `exports`, and what its `*` stands for.
-fn find_export<'a>(exports: &'a Value, key: &'a str) -> Option<(&'a Value, &'a str)> {
+struct Subpaths<'a> {
+    target: &'a Value,
+    /// The key in `exports` or `imports`.
+    key: &'a str,
+    /// What its `*` stands for.
+    rest: Option<String>,
+}
+
+fn find_export<'a>(exports: &'a Value, key: Cow<'a, str>) -> Option<Subpaths<'a>> {
     let map = exports.as_object();
     let Some(map) = map.filter(|map| map.keys().any(|key| key.starts_with(['.', '#']))) else {
-        return (key == "." && !exports.is_null()).then_some((exports, ""));
+        return (key == "." && !exports.is_null()).then_some(Subpaths {
+            target: exports,
+            key: ".",
+            rest: None,
+        });
     };
-    if let Some(target) = map.get(key) {
-        return Some((target, ""));
+    if let Some((key, target)) = map.get_key_value(&*key) {
+        return Some(Subpaths {
+            target,
+            key,
+            rest: None,
+        });
     }
     let matches = map.iter().filter_map(|(pattern, target)| {
         let (prefix, suffix) = pattern.split_once('*')?;
         let rest = key.strip_prefix(prefix)?.strip_suffix(suffix)?;
-        Some((prefix.len(), (target, rest)))
+        let found = Subpaths {
+            target,
+            key: pattern,
+            rest: Some(rest.to_string()),
+        };
+        Some(((prefix.len(), pattern.len()), found))
     });
-    matches
-        .max_by_key(|(length, _)| *length)
-        .map(|found| found.1)
+    let longest = matches.max_by_key(|(length, _)| *length);
+    longest.map(|(_, found)| found)
 }
 
 fn first_target(target: &Value) -> Option<&str> {
@@ -284,14 +363,18 @@ fn first_target(target: &Value) -> Option<&str> {
     }
 }
 
-/// The targets of all conditions, except for types.
-fn all_targets<'v>(target: &'v Value, found: &mut Vec<&'v str>) {
+/// The targets of all conditions.
+fn all_targets<'v>(target: &'v Value, has_types: bool, found: &mut Vec<&'v str>) {
     match target {
         Value::String(target) => found.push(target),
-        Value::Array(targets) => targets.iter().for_each(|target| all_targets(target, found)),
+        Value::Array(targets) => targets
+            .iter()
+            .for_each(|target| all_targets(target, has_types, found)),
         Value::Object(conditions) => {
-            let conditions = conditions.iter().filter(|(name, _)| *name != "types");
-            conditions.for_each(|(_, target)| all_targets(target, found));
+            let conditions = conditions
+                .iter()
+                .filter(|(name, _)| has_types || *name != "types");
+            conditions.for_each(|(_, target)| all_targets(target, has_types, found));
         }
         _ => {}
     }
@@ -324,17 +407,17 @@ mod tests {
     fn finds_exports() {
         let exports =
             json!({ ".": "./a.js", "./*": "./lib/*.js", "./x/*": { "import": "./x/*.js" } });
-        assert_eq!(
-            find_export(&exports, "./b"),
-            Some((&json!("./lib/*.js"), "b"))
-        );
-        let (target, rest) = find_export(&exports, "./x/b").unwrap();
-        assert_eq!((first_target(target), rest), (Some("./x/*.js"), "b"));
-        assert_eq!(
-            find_export(&json!("./a.js"), "."),
-            Some((&json!("./a.js"), ""))
-        );
-        assert_eq!(find_export(&json!("./a.js"), "./b"), None);
+        let find = |key: &'static str| {
+            let found = find_export(&exports, key.into())?;
+            Some((first_target(found.target)?, found.key, found.rest))
+        };
+        let rest = |rest: &str| Some(rest.to_string());
+        assert_eq!(find("./b"), Some(("./lib/*.js", "./*", rest("b"))));
+        assert_eq!(find("./x/b"), Some(("./x/*.js", "./x/*", rest("b"))));
+        assert_eq!(find("."), Some(("./a.js", ".", None)));
+        let exports = json!("./a.js");
+        assert!(find_export(&exports, ".".into()).is_some());
+        assert!(find_export(&exports, "./b".into()).is_none());
     }
 
     #[test]

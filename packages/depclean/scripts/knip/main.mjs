@@ -7,6 +7,7 @@ import { run } from './binary.mjs';
 const DEPENDENCIES = ['dependencies', 'devDependencies', 'unlisted'];
 const KINDS = [
   'files',
+  'subpaths',
   'exports',
   'types',
   'nsExports',
@@ -20,7 +21,7 @@ const KINDS = [
   'cycles',
   ...DEPENDENCIES,
 ];
-const UNSUPPORTED = ['subpaths', 'optionalPeerDependencies', 'binaries'];
+const UNSUPPORTED = ['optionalPeerDependencies', 'binaries'];
 
 const withUnsupported = (object, included, none) => {
   for (const type of UNSUPPORTED) {
@@ -60,6 +61,8 @@ const OPTIONS = {
   tags: (value) => toList(value).map((tag) => `--tags=${tag}`),
   isIncludeEntryExports: () => ['--include-entry-exports'],
   'include-entry-exports': () => ['--include-entry-exports'],
+  isIncludeSubpathExports: () => ['--include-subpath-exports'],
+  'include-subpath-exports': () => ['--include-subpath-exports'],
 };
 
 // Ignoring an option could make a test pass that isn't about what it says.

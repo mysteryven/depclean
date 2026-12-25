@@ -21,8 +21,9 @@ use super::{
     imports::{self, Import, Kind, Module},
     issues::{self, Ignored, Issue, Settings, Symbol},
     lines::Position,
-    path::{dirname, extension, is_declaration, join, relative, to_text},
-    resolve::{without_extension, Resolver, Scope, Target, ALIASES},
+    manifest,
+    path::{dirname, extension, is_declaration, is_in_node_modules, join, relative, to_text},
+    resolve::{package_of, without_extension, Resolver, Scope, Target, ALIASES},
     tsconfig::{self, SourceMap, TsConfig},
 };
 
@@ -57,7 +58,7 @@ pub fn find_issues(
     project.extend(entries.iter().cloned());
 
     let resolver = Resolver::new(scopes);
-    let modules = follow(&mut entries, &mut project, &resolver);
+    let (modules, subpaths) = follow(&mut entries, &mut project, &resolver);
     let used: HashMap<&String, usize> = modules.keys().zip(0..).collect();
     let unused: Vec<&String> = project
         .par_iter()
@@ -91,6 +92,9 @@ pub fn find_issues(
     if settings.has("cycles") {
         issues.extend(find_cycles(root, config, &modules, &is_ignored));
     }
+    if settings.has("subpaths") {
+        issues.extend(find_subpaths(root, workspaces, &subpaths));
+    }
     if settings.has("catalog") || settings.has("catalogReferences") {
         let found = catalog::find_issues(root, workspaces).into_iter();
         issues.extend(found.filter(|issue| settings.has(issue.kind)));
@@ -121,6 +125,63 @@ pub fn find_issues(
         analyzed,
         total,
     }
+}
+
+/// Finds subpaths of `imports` and `exports` that nothing uses.
+fn find_subpaths(root: &str, workspaces: &[Workspace], used: &UsedSubpaths) -> Vec<Issue> {
+    let mut issues = Vec::new();
+    for workspace in workspaces {
+        let is_unused = |key: &str| !used.contains(&(workspace.dir.clone(), key.to_string()));
+        let get = |section: &str| workspace.manifest.get(section);
+        let imports = get("imports")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten();
+        let imports = imports.filter(|(key, _)| key.starts_with('#'));
+        let mut unused: Vec<(&str, &str)> = imports
+            .filter(|(key, value)| !value.is_null() && is_unused(key))
+            .map(|(key, _)| ("imports", key.as_str()))
+            .collect();
+        if let (true, Some(exports)) = (workspace.reports_subpaths, get("exports")) {
+            let map = exports.as_object().into_iter().flatten();
+            let mut subpaths: Vec<(&str, &Value)> = map
+                .filter(|(key, _)| key.starts_with('.'))
+                .map(|(key, value)| (key.as_str(), value))
+                .collect();
+            if subpaths.is_empty() {
+                subpaths.push((".", exports));
+            }
+            let is_module = |value: &Value| {
+                let mut targets = Vec::new();
+                collect_texts(value, &mut targets);
+                targets.iter().any(|target| {
+                    let extension = extension(target);
+                    extension.is_empty() || EXTENSIONS.contains(&extension)
+                })
+            };
+            subpaths.retain(|(key, value)| is_unused(key) && is_module(value));
+            unused.extend(subpaths.into_iter().map(|(key, _)| ("exports", key)));
+        }
+        if unused.is_empty() {
+            continue;
+        }
+        let file = join(&workspace.dir, "package.json");
+        let source = fs::read_to_string(&file).unwrap_or_default();
+        for (section, key) in unused {
+            let position = manifest::locate(&source, &[section, key]);
+            let position = position.or_else(|| manifest::locate(&source, &[section]));
+            issues.push(Issue {
+                kind: "subpaths",
+                file: relative(root, &file).unwrap_or(&file).to_string(),
+                symbol: key.to_string(),
+                parent: None,
+                symbol_kind: "unknown",
+                position: position.unwrap_or_default(),
+                symbols: Vec::new(),
+            });
+        }
+    }
+    issues
 }
 
 /// Finds imports of files that don't exist.
@@ -333,6 +394,7 @@ fn read_workspace(root: &str, workspace: &Workspace, files: &[String]) -> Found 
         scope: Scope {
             dir: workspace.dir.clone(),
             package: get("name").and_then(Value::as_str).map(String::from),
+            aliases: aliases_of(&workspace.manifest),
             exports: get("exports").cloned().unwrap_or_default(),
             imports: get("imports").cloned().unwrap_or_default(),
             paths,
@@ -341,12 +403,37 @@ fn read_workspace(root: &str, workspace: &Workspace, files: &[String]) -> Found 
     }
 }
 
+/// Finds dependencies whose version names another package.
+fn aliases_of(manifest: &Value) -> HashMap<String, String> {
+    let kinds = [
+        "dependencies",
+        "devDependencies",
+        "peerDependencies",
+        "optionalDependencies",
+    ];
+    let versions = kinds
+        .iter()
+        .filter_map(|kind| manifest.get(kind)?.as_object());
+    let aliases = versions.flatten().filter_map(|(alias, version)| {
+        let version = version.as_str()?.strip_prefix("workspace:")?;
+        let name = package_of(version).filter(|name| name.len() < version.len())?;
+        (name != alias).then(|| (alias.clone(), name.to_string()))
+    });
+    aliases.collect()
+}
+
+/// The directory of a package, and a key in its `exports` or `imports`.
+type UsedSubpaths = HashSet<(String, String)>;
+
 /// Follows the imports, one level at a time.
 fn follow(
     entries: &mut HashSet<String>,
     project: &mut HashSet<String>,
     resolver: &Resolver,
-) -> BTreeMap<String, Followed> {
+) -> (BTreeMap<String, Followed>, UsedSubpaths) {
+    let mut subpaths = UsedSubpaths::new();
+    // The same import in the same directory is about the same subpath.
+    let mut seen_specifiers = HashSet::new();
     let mut seen = entries.clone();
     let mut modules = BTreeMap::new();
     let mut level: Vec<String> = entries.iter().cloned().collect();
@@ -383,6 +470,26 @@ fn follow(
         level = Vec::new();
         for (file, followed) in found.collect::<Vec<_>>() {
             for (import, target) in followed.module.imports.iter().zip(&followed.targets) {
+                let key = (dirname(&file).to_string(), import.specifier.clone());
+                let is_relative = import.specifier.starts_with('.');
+                if !is_relative && seen_specifiers.insert(key) {
+                    let found = resolver.subpath(&import.specifier, &file, target.as_deref());
+                    if let Some(subpath) = found {
+                        for file in subpath.files {
+                            let is_wanted = EXTENSIONS.contains(&extension(&file))
+                                && !is_in_node_modules(&file)
+                                && !entries.contains(&file);
+                            if is_wanted && !gitignore::is_ignored(&file) {
+                                project.insert(file.clone());
+                                entries.insert(file.clone());
+                                if seen.insert(file.clone()) {
+                                    level.push(file);
+                                }
+                            }
+                        }
+                        subpaths.insert((subpath.dir, subpath.key));
+                    }
+                }
                 let Some(target) = target else {
                     continue;
                 };
@@ -397,7 +504,7 @@ fn follow(
             modules.insert(file, followed);
         }
     }
-    modules
+    (modules, subpaths)
 }
 
 /// Declares globals, so nothing has to import it.

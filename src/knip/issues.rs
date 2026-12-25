@@ -66,8 +66,9 @@ impl Issue {
 }
 
 /// Every type of issue with what they are called in the report.
-pub const KINDS: [(&str, &str); 12] = [
+pub const KINDS: [(&str, &str); 13] = [
     ("files", "Unused files"),
+    ("subpaths", "Unused subpaths"),
     ("unresolved", "Unresolved imports"),
     ("exports", "Unused exports"),
     ("types", "Unused exported types"),
@@ -82,8 +83,7 @@ pub const KINDS: [(&str, &str); 12] = [
 ];
 
 /// Knip has these too.
-const UNSUPPORTED: [&str; 6] = [
-    "subpaths",
+const UNSUPPORTED: [&str; 5] = [
     "dependencies",
     "devDependencies",
     "optionalPeerDependencies",
