@@ -774,36 +774,8 @@ mod tests {
         }
     }
 
-    /// Options of these are to come.
-    const PENDING: &[&str] = &[
-        "./index.html",
-        "cucumber-js",
-        "prettier",
-        "tsc",
-        "typedoc",
-        "wdio",
-        "pack",
-        "--coverage",
-        "--ssr",
-        "oxlint",
-        "lint",
-        "prisma",
-        "webpack",
-        "rollup",
-        "remark",
-        "postcss",
-        "commitlint",
-        "nest",
-        "markdownlint-cli",
-        "tsup",
-        "playwright",
-        "babel-node",
-        "esbuild",
-        "docusaurus",
-        "mocha",
-        "graphql-codegen",
-        "eslint",
-    ];
+    /// Aliases are to come.
+    const PENDING: &[&str] = &["./index.html"];
 
     /// These come from Knip's own tests, see `record-scripts.mjs`.
     #[test]
