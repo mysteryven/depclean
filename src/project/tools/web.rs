@@ -109,6 +109,12 @@ pub fn resolve_next(config: &Value, file: &ConfigFile) -> Vec<Input> {
         let others = others.filter(|path| !path.starts_with("@vercel/turbopack-next/"));
         inputs.extend(others.map(|path| Input::module(path).production().within(dir)));
     }
+    // See https://nextjs.org/docs/app/api-reference/config/next-config-js/reactCompiler.
+    let mut compilers = ["/reactCompiler", "/experimental/reactCompiler"].iter();
+    let is_off = |value: &Value| matches!(value, Value::Bool(false) | Value::Null);
+    if compilers.any(|path| config.pointer(path).is_some_and(|value| !is_off(value))) {
+        inputs.push(Input::package("babel-plugin-react-compiler").optional(true));
+    }
     let loader = config
         .get("images")
         .and_then(|images| text(images, "loaderFile"));
