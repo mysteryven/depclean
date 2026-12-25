@@ -1,4 +1,18 @@
 {
-  "plugins": ["add-module-exports", "@babel/transform-object-assign"],
+  "plugins": [
+    "add-module-exports",
+    "@babel/transform-object-assign",
+    [
+      "@babel/transform-modules-commonjs",
+      {
+        "lazy": [
+          "@babel/parser",
+          "@babel/traverse",
+          "@vue/compiler-sfc",
+          "js-yaml"
+        ]
+      }
+    ]
+  ],
   "presets": [["@babel/env", { "targets": { "node": "20" } }]]
 }
