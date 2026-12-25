@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::{
     config::EXTENSIONS,
+    gitignore::GitIgnore,
     path::{dirname, extension, is_declaration, is_in_node_modules, join, relative, to_text},
     tsconfig::SourceMap,
 };
@@ -69,6 +70,7 @@ pub struct Resolver {
     scopes: Vec<Scope>,
     /// The extensions of files that have a compiler.
     compiled: Vec<String>,
+    pub git: GitIgnore,
 }
 
 impl Resolver {
@@ -94,6 +96,7 @@ impl Resolver {
             browser: OxcResolver::new(options("browser", None)),
             scopes,
             compiled: texts(compiled),
+            git: GitIgnore::default(),
         }
     }
 
@@ -101,7 +104,7 @@ impl Resolver {
         self.compiled.iter().any(|other| other == extension(path))
     }
 
-    fn scope(&self, path: &str) -> Option<&Scope> {
+    pub fn scope(&self, path: &str) -> Option<&Scope> {
         let mut scopes = self.scopes.iter();
         scopes.find(|scope| relative(&scope.dir, path).is_some())
     }
@@ -321,7 +324,7 @@ impl Resolver {
     }
 }
 
-fn has_protocol(specifier: &str) -> bool {
+pub fn has_protocol(specifier: &str) -> bool {
     let protocol = specifier.split_once(':').map(|(name, _)| name);
     protocol.is_some_and(|name| matches!(name, "node" | "virtual" | "cloudflare" | "uno"))
 }
@@ -406,7 +409,7 @@ pub fn without_extension(path: &str) -> &str {
 }
 
 /// Removes queries and loaders: `!a?b` is `a`.
-fn clean(specifier: &str) -> &str {
+pub fn clean(specifier: &str) -> &str {
     if specifier.starts_with(['/', ':']) {
         return specifier;
     }
@@ -417,15 +420,15 @@ fn clean(specifier: &str) -> &str {
     &specifier[..end.map_or(specifier.len(), |(index, _)| index)]
 }
 
-struct Subpaths<'a> {
-    target: &'a Value,
+pub struct Subpaths<'a> {
+    pub target: &'a Value,
     /// The key in `exports` or `imports`.
     key: &'a str,
     /// What its `*` stands for.
     rest: Option<String>,
 }
 
-fn find_export<'a>(exports: &'a Value, key: Cow<'a, str>) -> Option<Subpaths<'a>> {
+pub fn find_export<'a>(exports: &'a Value, key: Cow<'a, str>) -> Option<Subpaths<'a>> {
     let map = exports.as_object();
     let Some(map) = map.filter(|map| map.keys().any(|key| key.starts_with(['.', '#']))) else {
         return (key == "." && !exports.is_null()).then_some(Subpaths {

@@ -452,7 +452,12 @@ impl Finder<'_> {
         }
         let is_used_in_file = export.is_used_in_file && self.used_in_file.has(export.kind)
             || export.is_named_in_file && self.used_in_file.is_off();
-        if is_used_in_file || export.is_registered || self.is_needed(export, &mut HashSet::new()) {
+        let is_used = |file: &File| self.graph.find(*file, &export.name, true, false).is_used;
+        if is_used_in_file
+            || export.is_registered
+            || node.is_entry && node.declares.iter().any(is_used)
+            || self.is_needed(export, &mut HashSet::new())
+        {
             return Verdict::Ignored;
         }
         let (is_in_namespace, namespace) = self.graph.is_only_in_namespace(self.file, &export.name);

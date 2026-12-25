@@ -70,7 +70,7 @@ pub fn without_scope(name: &str) -> &str {
 }
 
 /// The DefinitelyTyped package for a package, unless it is one itself.
-fn types_for(name: &str) -> Option<String> {
+pub fn types_for(name: &str) -> Option<String> {
     let scoped = name.strip_prefix('@');
     match scoped.and_then(|name| name.split_once('/')) {
         Some(("types", _)) => None,
@@ -91,6 +91,7 @@ pub fn typed_by(name: &str) -> Option<String> {
 /// What a workspace lists, and which of it is in use.
 struct Listed<'w> {
     workspace: &'w Workspace,
+    name: String,
     /// This workspace and those around it, the closest first.
     around: Vec<usize>,
     dependencies: Vec<String>,
@@ -114,6 +115,8 @@ pub struct Reference<'r> {
     /// Types and tools can come from any kind of dependency.
     pub is_type_only: bool,
     pub is_installed: bool,
+    /// The package publishes types that need it, so it can't be for development.
+    pub is_published: bool,
     /// This use doesn't count for production.
     pub is_development: bool,
     /// The code handles that it is missing.
@@ -126,16 +129,17 @@ pub struct Packages<'w> {
     dirs: Vec<(&'w str, usize)>,
     cache: Cache,
     listed: Vec<Listed<'w>>,
-    names: HashSet<&'w str>,
+    names: HashSet<String>,
 }
 
 impl<'w> Packages<'w> {
     pub fn new(workspaces: &'w [Workspace], mode: Mode) -> Self {
         let cache = Cache::default();
-        let name = |workspace: &'w Workspace| workspace.manifest.get("name")?.as_str();
         let listed = workspaces.par_iter().map(|workspace| {
-            let is_around =
-                |index: &usize| relative(&workspaces[*index].dir, &workspace.dir).is_some();
+            let is_around = |index: &usize| {
+                let other = &workspaces[*index];
+                other.is_included && relative(&other.dir, &workspace.dir).is_some()
+            };
             let mut around: Vec<usize> = (0..workspaces.len()).filter(is_around).collect();
             around.sort_by_key(|index| std::cmp::Reverse(workspaces[*index].dir.len()));
             if mode.is_strict() {
@@ -154,20 +158,27 @@ impl<'w> Packages<'w> {
             dirs,
             cache,
             listed,
-            names: workspaces.iter().filter_map(name).collect(),
+            names: workspaces.iter().map(Workspace::package_name).collect(),
         }
     }
 
-    /// The workspace that a file or directory is in.
+    /// The workspace that a file or directory is in, unless it isn't included.
     pub fn owner(&self, path: &str) -> Option<usize> {
         let mut dirs = self.dirs.iter();
         let is_around = |dir: &str| dir == path || relative(dir, path).is_some();
         let found = dirs.find(|(dir, _)| is_around(dir));
-        found.map(|(_, index)| *index)
+        let found = found.map(|(_, index)| *index);
+        found.filter(|index| self.listed[*index].workspace.is_included)
+    }
+
+    /// The workspace and those around it, the closest first.
+    pub fn around(&self, workspace: usize) -> &[usize] {
+        &self.listed[workspace].around
     }
 
     pub fn is_workspace(&self, name: &str) -> bool {
-        self.names.contains(name)
+        let mut listed = self.listed.iter();
+        listed.any(|listed| listed.workspace.is_included && listed.name == name)
     }
 
     pub fn is_installed(&self, name: &str, dir: &str) -> bool {
@@ -226,8 +237,7 @@ impl<'w> Packages<'w> {
             }
         };
         let own = &self.listed[workspace];
-        let is_own = own.workspace.manifest.get("name").and_then(Value::as_str) == Some(name);
-        if matches!(name, "node" | "bun" | "deno") || is_own {
+        if matches!(name, "node" | "bun" | "deno") || own.name == name {
             return true;
         }
         let around = own.around.clone();
@@ -235,7 +245,7 @@ impl<'w> Packages<'w> {
             let mut around = around.iter().copied();
             around.find(|index| {
                 let listed = &self.listed[*index];
-                match mode.is_strict() && !reference.is_type_only {
+                match mode.is_strict() && (!reference.is_type_only || reference.is_published) {
                     true => {
                         listed.production.iter().any(|other| other == name)
                             || is_caught && listed.optional_peers.iter().any(|other| other == name)
@@ -347,7 +357,9 @@ impl<'w> Packages<'w> {
 
     /// Finds unused dependencies, and optional peer dependencies that are used.
     pub fn find_issues(&self, root: &str) -> Vec<Issue> {
-        let issues = self.listed.par_iter().flat_map_iter(|listed| {
+        let listed = self.listed.par_iter();
+        let listed = listed.filter(|listed| listed.workspace.is_included);
+        let issues = listed.flat_map_iter(|listed| {
             let mut unused = Vec::new();
             for name in &listed.production {
                 if !listed.is_used(name, &mut HashSet::new()) {
@@ -404,6 +416,7 @@ impl<'w> Listed<'w> {
         let optional = keys(manifest, "optionalDependencies");
         let mut listed = Self {
             workspace,
+            name: workspace.package_name(),
             around,
             hosts: HashMap::new(),
             binaries: HashMap::new(),

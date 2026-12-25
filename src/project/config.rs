@@ -82,6 +82,8 @@ pub struct Workspace {
     pub reports_subpaths: bool,
     /// Patterns for other workspaces in this one, which it leaves alone.
     pub negated: Vec<String>,
+    /// The root stays when it's ignored, because others need its `package.json`.
+    pub is_included: bool,
 }
 
 impl Config {
@@ -311,6 +313,7 @@ impl Config {
                     _ => Map::new(),
                 },
                 negated,
+                is_included: !is_ignored.matches(&name),
                 name,
             }
         });
@@ -324,6 +327,13 @@ impl Workspace {
             true => self.globs(self.production_entries()),
             false => self.globs(without_production_exclusions(&self.entry)),
         }
+    }
+
+    pub fn has_default_entries(&self) -> bool {
+        self.entry.iter().all(|pattern| {
+            let pattern = pattern.strip_prefix("src/").unwrap_or(pattern);
+            pattern.starts_with("{index,cli,main}.{js,mjs,cjs,jsx,ts,tsx,mts,cts")
+        })
     }
 
     pub fn project_globs(&self, mode: Mode) -> Globs {
@@ -362,6 +372,20 @@ impl Workspace {
             !pattern.ends_with('!') && !self.entry.contains(&format!("{pattern}!"))
         });
         entries.map(|pattern| format!("!{}", pattern.trim_start_matches('!')))
+    }
+
+    /// The name of the package. Without one, it's called like its directory.
+    pub fn package_name(&self) -> String {
+        let name = self.manifest.get("name").and_then(Value::as_str);
+        if let Some(name) = name.filter(|name| !name.is_empty()) {
+            return name.to_string();
+        }
+        let mut parts = self.dir.rsplit('/');
+        let base = parts.next().unwrap_or_default();
+        match parts.next() {
+            Some(scope) if scope.starts_with('@') => format!("{scope}/{base}"),
+            _ => base.to_string(),
+        }
     }
 
     pub fn setting(&self, key: &str) -> Option<&Value> {

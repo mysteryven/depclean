@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 460 | 742 | 296 | 578 | 38.2% |
+| [Knip](https://knip.dev) 6.58.0 | 471 | 731 | 296 | 578 | 39.1% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs one of its plugins that depclean doesn't have yet.
@@ -944,7 +944,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | --- | ---: | ---: | ---: | ---: | ---: |
 | cli | 3 | 59 | 150 | 0 | 4.8% |
 | compilers | 7 | 6 | 5 | 28 | 53.8% |
-| dependencies | 61 | 6 | 3 | 3 | 91.0% |
+| dependencies | 64 | 3 | 3 | 3 | 95.5% |
 | e2e | 0 | 2 | 0 | 0 | 0.0% |
 | entry | 42 | 8 | 1 | 0 | 84.0% |
 | exports | 10 | 0 | 0 | 0 | 100.0% |
@@ -953,19 +953,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | ignore | 17 | 3 | 0 | 0 | 85.0% |
 | ignore-exports-used-in-file | 16 | 0 | 0 | 0 | 100.0% |
 | imports | 24 | 2 | 1 | 5 | 92.3% |
-| infra | 21 | 6 | 9 | 0 | 77.7% |
+| infra | 23 | 4 | 9 | 0 | 85.1% |
 | language | 10 | 0 | 2 | 0 | 100.0% |
 | namespaces | 15 | 0 | 0 | 0 | 100.0% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
 | plugin-config | 26 | 42 | 4 | 3 | 38.2% |
-| plugins | 57 | 582 | 59 | 41 | 8.9% |
+| plugins | 58 | 581 | 59 | 41 | 9.0% |
 | re-exports | 27 | 1 | 0 | 18 | 96.4% |
-| resolution | 37 | 10 | 11 | 3 | 78.7% |
+| resolution | 40 | 7 | 11 | 3 | 85.1% |
 | session | 0 | 2 | 2 | 66 | 0.0% |
 | tags-hints | 15 | 5 | 0 | 0 | 75.0% |
 | types | 26 | 0 | 0 | 0 | 100.0% |
 | util | 0 | 0 | 0 | 318 | – |
-| workspaces | 33 | 8 | 31 | 4 | 80.4% |
+| workspaces | 35 | 6 | 31 | 4 | 85.3% |
 
 <details><summary>❌ test/cli/cli-compilers.test.ts: 0 of 5</summary>
 
@@ -1557,14 +1557,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Report the cloudflare package as unlisted, but not cloudflare: built-in modules
 
 </details>
-<details><summary>❌ test/dependencies/declaration-dependencies.test.ts: 2 of 5</summary>
+<details><summary>✅ test/dependencies/declaration-dependencies.test.ts: 5 of 5</summary>
 
-- ❌ Only analyze declarations selected by the published type surface
+- ✅ Only analyze declarations selected by the published type surface
 - ➖ Read exact export targets together when collecting declaration dependencies
-- ❌ Resolve published declarations without author tsconfig paths
+- ✅ Resolve published declarations without author tsconfig paths
 - ✅ Skip published declaration analysis for publishConfig.directory
 - ✅ Treat imports in private declarations as type-only in strict mode
-- ❌ Use the published declaration graph for dependency placement
+- ✅ Use the published declaration graph for dependency placement
 
 </details>
 <details><summary>❌ test/dependencies/definitely-typed.test.ts: 1 of 2</summary>
@@ -2404,10 +2404,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ A dir/\* gitignore ignores nested files despite an unrelated negation
 
 </details>
-<details><summary>❌ test/infra/gitignore-static-entry.test.ts: 0 of 3</summary>
+<details><summary>❌ test/infra/gitignore-static-entry.test.ts: 2 of 3</summary>
 
-- ❌ Include gitignored files in configured entry patterns (\*.js)
-- ❌ Include gitignored files in configured entry patterns (main.js)
+- ✅ Include gitignored files in configured entry patterns (\*.js)
+- ✅ Include gitignored files in configured entry patterns (main.js)
 - ❌ Keep gitignored files out of static and default entry paths
 
 </details>
@@ -5022,10 +5022,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the TypeScript Content Mapper plugin (production)
 
 </details>
-<details><summary>❌ test/plugins/typescript.test.ts: 0 of 2</summary>
+<details><summary>❌ test/plugins/typescript.test.ts: 1 of 2</summary>
 
 - ❌ Find dependencies with the TypeScript plugin
-- ❌ Find dependencies with the TypeScript plugin (production)
+- ✅ Find dependencies with the TypeScript plugin (production)
 
 </details>
 <details><summary>✅ test/plugins/typescript2.test.ts: 1 of 1</summary>
@@ -5750,9 +5750,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Resolve local modules without a relative path
 
 </details>
-<details><summary>❌ test/resolution/subpath-exports-unused.test.ts: 2 of 3</summary>
+<details><summary>✅ test/resolution/subpath-exports-unused.test.ts: 3 of 3</summary>
 
-- ❌ Count imports of a workspace subpath against its separate declaration target
+- ✅ Count imports of a workspace subpath against its separate declaration target
 - 🚫 Include the workspace a package alias refers to when filtering workspaces
 - ✅ Report unused subpath exports of all workspaces with --include-subpath-exports
 - ✅ Report unused subpath exports of workspaces with includeSubpathExports
@@ -5857,9 +5857,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Resolve modules properly using tsconfig paths from extended config
 
 </details>
-<details><summary>❌ test/resolution/tsconfig-plugins-extends.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/tsconfig-plugins-extends.test.ts: 1 of 1</summary>
 
-- ❌ Attribute extended tsconfig.json compilerOptions.plugins, importHelpers and jsxImportSource to the workspace
+- ✅ Attribute extended tsconfig.json compilerOptions.plugins, importHelpers and jsxImportSource to the workspace
 
 </details>
 <details><summary>✅ test/resolution/tsconfig-preset-strict.test.ts: 1 of 1</summary>
@@ -5887,9 +5887,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Treat tsconfig.json compilerOptions.types entries as type-only
 
 </details>
-<details><summary>❌ test/resolution/tsconfig-types-extends.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/tsconfig-types-extends.test.ts: 1 of 1</summary>
 
-- ❌ Treat extended tsconfig.json compilerOptions.types entries as type-only in the workspace
+- ✅ Treat extended tsconfig.json compilerOptions.types entries as type-only in the workspace
 
 </details>
 <details><summary>✅ test/resolution/tsconfig-types-references.test.ts: 1 of 1</summary>
@@ -6731,10 +6731,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Sort workspaces by path depth (reversed)
 
 </details>
-<details><summary>❌ test/workspaces/basic.test.ts: 1 of 2</summary>
+<details><summary>✅ test/workspaces/basic.test.ts: 2 of 2</summary>
 
 - 🚫 Analyze ancestor, dependency and dependent workspaces
-- ❌ Find unused dependencies, exports and files in workspaces (default)
+- ✅ Find unused dependencies, exports and files in workspaces (default)
 - ✅ Find unused dependencies, exports and files in workspaces (production)
 
 </details>
@@ -6816,9 +6816,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Resolve modules properly across multiple workspaces
 
 </details>
-<details><summary>❌ test/workspaces/negated-reinclude.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/negated-reinclude.test.ts: 1 of 1</summary>
 
-- ❌ Discover a workspace re-included after a negated pattern
+- ✅ Discover a workspace re-included after a negated pattern
 
 </details>
 <details><summary>✅ test/workspaces/nested.test.ts: 3 of 3</summary>

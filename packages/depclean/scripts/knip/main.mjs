@@ -1,6 +1,10 @@
 // Stands in for Knip's `main(options)`: asks the binary, and puts its report in
 // the form of Knip's.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { run, withDefaults } from './binary.mjs';
 import { checkFiles, checkOption } from './scope.mjs';
 
@@ -60,6 +64,25 @@ function toArgs({ createdFrom: options }) {
   });
 }
 
+const { createOptions } = await import(`${pathToFileURL(process.env.KNIP_DIR)}/src/util/create-options.ts`);
+
+/** Some tests change the configuration after Knip read it. */
+async function withConfig({ createdFrom, parsedConfig }, run) {
+  const { parsedConfig: original } = await createOptions(createdFrom);
+  if (isDeepStrictEqual(parsedConfig, original)) return run([]);
+  if (!isDeepStrictEqual(parsedConfig, JSON.parse(JSON.stringify(parsedConfig)))) {
+    throw new Error("The changed configuration can't be written as JSON");
+  }
+  const dir = mkdtempSync(path.join(tmpdir(), 'depclean-config-'));
+  try {
+    const file = path.join(dir, 'knip.json');
+    writeFileSync(file, JSON.stringify(parsedConfig));
+    return run(['--config', file]);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+}
+
 // JSON has no patterns and no undefined, and the binary has no absolute paths.
 function toHint(hint, cwd) {
   const { identifier, filePath } = hint;
@@ -79,7 +102,8 @@ export async function main(options) {
     if (!stdout) throw new Error(stderr);
     return JSON.parse(stdout);
   };
-  const report = read(['--directory', cwd, '--reporter', 'json', ...withDefaults(toArgs(options))]);
+  const args = ['--directory', cwd, '--reporter', 'json', ...withDefaults(toArgs(options))];
+  const report = await withConfig(options, (config) => read([...args, ...config]));
   const issues = Object.fromEntries(KINDS.map((type) => [type, {}]));
   const counters = { ...Object.fromEntries(KINDS.map((type) => [type, 0])), ...report.counters };
   for (const [type, files] of Object.entries(report.issues)) {
@@ -95,7 +119,8 @@ export async function main(options) {
       issues[type][file] = Object.fromEntries(entries);
     }
   }
+  const includedWorkspaceDirs = report.workspaces.map((dir) => path.join(cwd, dir));
   const configurationHints = report.configurationHints.map((hint) => toHint(hint, cwd));
   const tagHints = new Set(report.tagHints.map((hint) => toHint(hint, cwd)));
-  return { issues, counters, configurationHints, tagHints };
+  return { issues, counters, configurationHints, tagHints, includedWorkspaceDirs };
 }

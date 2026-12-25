@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 use super::{
     config::{Config, IgnoredFiles, Workspace, EXTENSIONS},
-    gitignore,
+    gitignore::GitIgnore,
     glob::{escape, is_glob, Glob, Globs},
     ignores::Ignores,
     issues::{Ignored, Settings},
@@ -113,7 +113,8 @@ pub struct Project<'p> {
 impl Project<'_> {
     pub fn find_hints(&self, files: &Ignored, names: &Ignores, cycles: Vec<Hint>) -> Vec<Hint> {
         let mut hints = Vec::new();
-        let order = order(self.workspaces);
+        let mut order = order(self.workspaces);
+        order.retain(|workspace| workspace.is_included);
         for (at, workspace) in order.iter().enumerate() {
             let missing = &self.published_by(workspace).missing;
             let file = join(&workspace.name, "package.json");
@@ -310,6 +311,7 @@ impl Project<'_> {
                 }
             }
         }
+        let git = GitIgnore::default();
         let mut hints = Vec::new();
         for (pattern, same) in found {
             let glob = Glob::new(&pattern);
@@ -321,7 +323,7 @@ impl Project<'_> {
                 let given = Glob::new(&ignored.given);
                 let dir = join(self.root, ignored.workspace.as_deref().unwrap_or("."));
                 let is_hidden =
-                    || !given.base().is_empty() && gitignore::is_ignored(&join(&dir, given.base()));
+                    || !given.base().is_empty() && git.is_ignored(&join(&dir, given.base()));
                 let reason = match has_file {
                     true => "no-issues",
                     false if is_hidden() => "gitignored",

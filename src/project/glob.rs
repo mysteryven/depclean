@@ -36,6 +36,11 @@ impl Globs {
         self
     }
 
+    /// The directories, or files, that everything it matches is in.
+    pub fn bases(&self) -> impl Iterator<Item = &str> {
+        self.included.iter().map(|glob| glob.base.as_str())
+    }
+
     /// Whether a file matches. Excluding a directory excludes what is in it.
     pub fn matches(&self, path: &str) -> bool {
         let is_excluded = || {

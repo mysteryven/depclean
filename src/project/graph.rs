@@ -67,6 +67,8 @@ impl Links {
 pub struct Node {
     pub module: Module,
     pub is_entry: bool,
+    /// The files that this declaration file is for.
+    pub declares: Vec<File>,
     /// Something outside of the code uses everything it exports.
     pub is_opaque: bool,
     pub links: Option<Links>,

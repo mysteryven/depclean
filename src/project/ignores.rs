@@ -92,7 +92,9 @@ impl<'c> Ignores<'c> {
             workspaces.position(|workspace| workspace.name == wanted.name)
         };
         let ordered = order.iter().filter_map(|wanted| position(wanted));
-        let without = (self.root == workspaces.len()).then_some(self.root);
+        // The root can be ignored itself, but its names are for all.
+        let has_root = order.iter().any(|workspace| workspace.name == ".");
+        let without = (!has_root).then_some(self.root);
         let mut hints = Vec::new();
         for index in ordered.chain(without) {
             let workspace = workspaces.get(index).map_or(".", |other| &other.name);

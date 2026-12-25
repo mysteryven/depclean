@@ -13,7 +13,7 @@ use std::{collections::BTreeMap, fs, path::Path};
 use serde_json::{json, Value};
 
 use self::{
-    config::Mode,
+    config::{Mode, Workspace},
     files::Report,
     issues::{Issue, Settings, DEPENDENCIES, EXPORTS, KINDS},
 };
@@ -41,10 +41,12 @@ mod lines;
 mod manifest;
 mod packages;
 mod path;
+mod published;
 mod resolve;
 mod scripts;
 mod shell;
 mod tsconfig;
+mod typescript;
 mod uses;
 
 /// Whether this is an option of `run`, with or without its value.
@@ -150,13 +152,13 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
     let mut kinds = report.issues.iter().map(|issue| issue.kind);
     let has_issue = kinds.any(|kind| settings.severity(kind) == "error") && options.has_exit_code;
     let output = match options.is_json {
-        true => to_json(&report, &settings),
+        true => to_json(&report, &settings, &workspaces),
         false => to_text(&report),
     };
     Ok((output, has_issue.into()))
 }
 
-fn to_json(report: &Report, settings: &Settings) -> String {
+fn to_json(report: &Report, settings: &Settings, workspaces: &[Workspace]) -> String {
     let mut issues: BTreeMap<&str, BTreeMap<&str, Vec<Value>>> = BTreeMap::new();
     let mut counters = BTreeMap::new();
     for issue in &report.issues {
@@ -169,11 +171,14 @@ fn to_json(report: &Report, settings: &Settings) -> String {
     let files = counters.get("files").unwrap_or(&0);
     counters.insert("processed", report.analyzed + files);
     counters.insert("total", report.total);
+    let included = workspaces.iter().filter(|workspace| workspace.is_included);
+    let included: Vec<&str> = included.map(|workspace| workspace.name.as_str()).collect();
     let report = json!({
         "issues": issues,
         "counters": counters,
         "configurationHints": report.config_hints,
         "tagHints": report.tag_hints,
+        "workspaces": included,
     });
     report.to_string()
 }
