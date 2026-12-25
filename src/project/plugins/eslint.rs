@@ -48,8 +48,24 @@ fn is_flat(file: &ConfigFile) -> bool {
     file.name().contains("eslint.config")
 }
 
+/// Finds what settings such as `import/resolver` name.
+pub fn find_resolvers(settings: Option<&Value>) -> Vec<Input> {
+    let settings = settings.and_then(Value::as_object).into_iter().flatten();
+    let settings = settings.filter_map(|(key, setting)| {
+        let kind = ImportSetting::new(key)?;
+        Some((kind, resolvers(setting)))
+    });
+    let inputs = settings.flat_map(|(kind, names)| {
+        let inputs = names
+            .into_iter()
+            .filter_map(move |name| kind.resolve(&name));
+        inputs.collect::<Vec<_>>()
+    });
+    inputs.collect()
+}
+
 /// Finds what a configuration in the format up to ESLint 8 uses.
-fn find_dependencies(config: &Value) -> Vec<Input> {
+pub fn find_dependencies(config: &Value) -> Vec<Input> {
     let mut inputs = Vec::new();
     let mut packages = Vec::new();
     for name in strings(config.get("extends")) {
@@ -89,16 +105,7 @@ fn find_dependencies(config: &Value) -> Vec<Input> {
     if let Some(options) = options.and_then(|options| options.get("babelOptions")) {
         inputs.extend(babel::find_dependencies(options, false));
     }
-    let settings = config.get("settings").and_then(Value::as_object);
-    for (key, setting) in settings.into_iter().flatten() {
-        if let Some(kind) = ImportSetting::new(key) {
-            inputs.extend(
-                resolvers(setting)
-                    .iter()
-                    .filter_map(|name| kind.resolve(name)),
-            );
-        }
-    }
+    inputs.extend(find_resolvers(config.get("settings")));
     match config.get("overrides") {
         Some(Value::Array(overrides)) => {
             inputs.extend(overrides.iter().flat_map(find_dependencies));
@@ -192,23 +199,26 @@ fn resolvers(setting: &Value) -> Vec<String> {
 
 /// A flat configuration imports what it uses, except for a few settings.
 fn resolve_program(program: &Program, file: &ConfigFile) -> FromProgram {
-    let is_flat = is_flat(file) || exports_flat(program);
-    let mut inputs = Vec::new();
-    if is_flat {
-        let mut finder = Finder {
-            program,
-            file,
-            compats: HashSet::new(),
+    match is_flat(file) || exports_flat(program) {
+        true => FromProgram::complete(find_in_flat(program, file)),
+        false => FromProgram {
             inputs: Vec::new(),
-        };
-        finder.visit_program(program);
-        inputs = finder.inputs;
-        inputs.push(Input::package("eslint-import-resolver-typescript").optional(true));
+            is_complete: false,
+        },
     }
-    FromProgram {
-        inputs,
-        is_complete: is_flat,
-    }
+}
+
+pub fn find_in_flat(program: &Program, file: &ConfigFile) -> Vec<Input> {
+    let mut finder = Finder {
+        program,
+        file,
+        compats: HashSet::new(),
+        inputs: Vec::new(),
+    };
+    finder.visit_program(program);
+    let mut inputs = finder.inputs;
+    inputs.push(Input::package("eslint-import-resolver-typescript").optional(true));
+    inputs
 }
 
 /// Whether the default export is a list or a call, which isn't possible in the

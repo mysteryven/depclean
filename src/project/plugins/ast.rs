@@ -1,6 +1,7 @@
 //! Reads the code of configuration files, for what their value doesn't show.
 
 use oxc_ast::ast::*;
+use oxc_ast_visit::{walk, Visit};
 
 pub fn string_value<'e>(expression: &'e Expression) -> Option<&'e str> {
     match expression {
@@ -47,6 +48,48 @@ pub fn find_object<'e, 'a>(
         Expression::ObjectExpression(object) => Some(object),
         _ => None,
     }
+}
+
+/// The strings that a property has: one, those of a list, or those of an object.
+pub fn property_values(object: &ObjectExpression, name: &str) -> Vec<String> {
+    let named = properties(object).filter(|property| key_of(property).as_deref() == Some(name));
+    let values = named.flat_map(|property| match &property.value {
+        Expression::ArrayExpression(array) => {
+            let items = array.elements.iter();
+            let items = items.filter_map(ArrayExpressionElement::as_expression);
+            items.filter_map(string_value).collect()
+        }
+        Expression::ObjectExpression(object) => {
+            let values = properties(object).map(|property| &property.value);
+            values.filter_map(string_value).collect()
+        }
+        value => string_value(value).into_iter().collect::<Vec<_>>(),
+    });
+    values.map(String::from).collect()
+}
+
+/// The strings that properties with this name have, in any object of the code.
+pub fn collect_values(program: &Program, name: &str) -> Vec<String> {
+    struct Collector<'n> {
+        name: &'n str,
+        values: Vec<String>,
+    }
+    impl<'a> Visit<'a> for Collector<'_> {
+        fn visit_object_expression(&mut self, object: &ObjectExpression<'a>) {
+            for value in property_values(object, self.name) {
+                if !self.values.contains(&value) {
+                    self.values.push(value);
+                }
+            }
+            walk::walk_object_expression(self, object);
+        }
+    }
+    let mut collector = Collector {
+        name,
+        values: Vec::new(),
+    };
+    collector.visit_program(program);
+    collector.values
 }
 
 /// The strings in a list, and those that start a list in it.
