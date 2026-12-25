@@ -1,9 +1,9 @@
 //! Calls the function that knows a tool.
 
 use super::{
-    angular, apps, babel, bun, bundlers, ci, codegen, commits, css, deploy, eslint, git_hooks,
-    jest, lint_staged, linters, markdown, node, package_managers, prettier, programs, tasks,
-    testing, typescript, vite, web, ConfigFile, Input, Project,
+    angular, apps, babel, bun, bundlers, ci, codegen, commits, css, deploy, ember, eslint,
+    git_hooks, jest, lint_staged, linters, markdown, node, package_managers, prettier, programs,
+    tasks, testing, typescript, vite, web, ConfigFile, Input, Project,
 };
 
 /// Finds what a configuration file uses, or `None` if nothing in it matters.
@@ -35,6 +35,7 @@ pub fn read(tool: &str, file: &ConfigFile) -> Option<Vec<Input>> {
         }
         "electron-vite" => file.read_value(vite::electron),
         "eleventy" => file.read_code(web::eleventy),
+        "ember" => file.read_value(ember::read),
         "ember-template-lint" => file.read_code(linters::ember_template_lint),
         "esbuild" => file.read_code(bundlers::esbuild),
         "eslint" => file.read_code_or_value(eslint::resolve_program, eslint::read),
@@ -58,6 +59,7 @@ pub fn read(tool: &str, file: &ConfigFile) -> Option<Vec<Input>> {
         "lint-staged" => file.read_value(lint_staged::resolve),
         "linthtml" => file.read_value(linters::linthtml),
         "lunaria" => file.read_value(web::lunaria),
+        "maestro" => testing::maestro(file),
         "markdownlint" => file.read_value(markdown::markdownlint),
         "mcp" => file.read_value(programs::mcp),
         "mdxlint" => file.read_value(markdown::mdxlint),
@@ -158,7 +160,7 @@ pub fn defaults(tool: &str, project: &Project) -> Vec<Input> {
         "astro" => web::astro_defaults(project),
         "astro-og-canvas" => web::astro_og_canvas_defaults(project),
         "bun" => bun::resolve(project),
-        "ember" => web::ember_defaults(project),
+        "ember" => ember::defaults(project),
         "expo" => apps::expo_defaults(project),
         "git-hooks" => git_hooks::git_hooks_defaults(project),
         "hardhat" => vec![Input::package("hardhat")],
@@ -191,10 +193,11 @@ pub fn defaults(tool: &str, project: &Project) -> Vec<Input> {
 pub fn is_used(tool: &str, project: &Project) -> bool {
     match tool {
         "bun" => bun::is_used(project),
-        "ember" => web::uses_ember(project),
+        "ember" => ember::is_used(project),
         "eslint" => eslint::is_used(project),
         "github-actions" => ci::uses_github_actions(project),
         "jest" => jest::is_used(project),
+        "maestro" => project.has(".maestro"),
         "mcp" => programs::uses_mcp(project),
         "mise" => tasks::uses_mise(project),
         "netlify" => deploy::uses_netlify(project),

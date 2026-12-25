@@ -9,6 +9,7 @@ use oxc_span::{GetSpan, Span};
 
 use super::{
     comments::{find_tags, Tags},
+    decorators,
     imports::{argument_text, key_name, member_name, Finder, Kind, Module, Use, STAR},
     lines::Position,
 };
@@ -717,9 +718,11 @@ impl<'a> Reader<'_, '_, 'a> {
         }
     }
 
-    /// The classes in `customElements.define("name", Class)`.
+    /// The classes in `customElements.define("name", Class)`, and in what libraries
+    /// have for that.
     fn registered(&self) -> HashSet<String> {
-        let mut found = HashSet::new();
+        let found = decorators::find_registered(self.finder.semantic).into_iter();
+        let mut found: HashSet<String> = found.collect();
         let nodes = self.finder.semantic.nodes();
         for node in nodes.iter() {
             let AstKind::CallExpression(call) = node.kind() else {

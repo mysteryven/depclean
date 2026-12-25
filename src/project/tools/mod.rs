@@ -28,7 +28,7 @@ use crate::{
 mod angular;
 mod apps;
 pub mod arguments;
-mod ast;
+pub mod ast;
 mod babel;
 mod bun;
 mod bundlers;
@@ -37,6 +37,7 @@ mod codegen;
 mod commits;
 mod css;
 mod deploy;
+pub mod ember;
 pub mod eslint;
 mod git_hooks;
 mod jest;
@@ -349,18 +350,19 @@ impl<'p> Project<'p> {
         commands::find(scripts, &context)
     }
 
+    /// Where a package is installed, and its manifest.
+    fn installed(&self, name: &str) -> Option<(PathBuf, Value)> {
+        find_installed(Path::new(self.dir), name)
+    }
+
     /// The dependencies that a tool finds by what their `package.json` has. Those
     /// that aren't installed only have their name to tell.
     fn installed_for(&self, tool: &str, is_wanted: impl Fn(&Value) -> bool) -> Vec<String> {
         let mut names = keys(self.manifest, "dependencies");
         names.extend(keys(self.manifest, "devDependencies"));
         names.retain(|name| {
-            let mut dirs = Path::new(self.dir).ancestors();
-            let manifest = dirs.find_map(|dir| {
-                let path = dir.join("node_modules").join(name).join("package.json");
-                read_json(&path).ok()
-            });
-            manifest.map_or(name.contains(tool), |manifest| is_wanted(&manifest))
+            let installed = self.installed(name);
+            installed.map_or(name.contains(tool), |(_, manifest)| is_wanted(&manifest))
         });
         names
     }
@@ -395,6 +397,16 @@ impl<'p> Project<'p> {
     pub fn has(&self, path: &str) -> bool {
         Path::new(&join(self.dir, path)).exists()
     }
+}
+
+/// Finds what code in `dir` gets when it imports a package.
+fn find_installed(dir: &Path, name: &str) -> Option<(PathBuf, Value)> {
+    dir.ancestors().find_map(|dir| {
+        let path = dir.join("node_modules").join(name);
+        let manifest = read_json(&path.join("package.json")).ok()?;
+        // pnpm has the dependencies of a package next to where its link leads.
+        Some((path.canonicalize().unwrap_or(path), manifest))
+    })
 }
 
 /// Whether the manifest has a dependency, of whatever kind.

@@ -10,6 +10,7 @@ use oxc_span::{GetSpan, SourceType};
 use super::{
     calls::Calls,
     comments::{self, Tags},
+    decorators,
     exports::{self, Export},
     lines::{Lines, Position},
     mocks,
@@ -400,6 +401,9 @@ impl<'s, 'a> Finder<'s, 'a> {
             let uses = mock.is_loaded.then(Use::opaque).into_iter().collect();
             self.add(Some(&mock.specifier), mock.offset, Kind::Import, uses);
         }
+        for (path, offset) in decorators::find_styles(self.semantic) {
+            self.add(Some(&path), offset, Kind::Import, Vec::new());
+        }
     }
 
     /// Problems with `const { a } = require("b")` are reported at the first name.
@@ -578,7 +582,7 @@ impl<'s, 'a> Finder<'s, 'a> {
             ("@rstest/core", "rs"),
             ("@rstest/core", "rstest"),
         ];
-        mocks::is_imported(self.semantic, name, &known)
+        is_imported(self.semantic, name, &known)
     }
 
     fn read_member_of(&mut self, import: usize, name: &str) {
@@ -691,6 +695,11 @@ impl<'s, 'a> Finder<'s, 'a> {
                 if call.arguments.len() == 1 {
                     self.read_require(id, specifier, start);
                 }
+            }
+            Expression::Identifier(name)
+                if is_imported(self.semantic, name, &[("@embroider/macros", "importSync")]) =>
+            {
+                self.add(specifier, start, Kind::Import, vec![Use::opaque()]);
             }
             Expression::StaticMemberExpression(member) if member.property.name == "resolve" => {
                 let is_resolver = match &member.object {
@@ -1164,6 +1173,55 @@ pub fn key_name(key: &PropertyKey) -> Option<String> {
 
 pub fn member_name<'b>(member: &'b MemberExpression) -> Option<&'b str> {
     member.static_property_name()?.as_str()
+}
+
+/// The module and the name in it that a local name, or a member of it, stands for.
+fn origin<'a>(
+    semantic: &Semantic<'a>,
+    name: &IdentifierReference,
+    member: Option<&'a str>,
+) -> Option<(&'a str, &'a str)> {
+    let scoping = semantic.scoping();
+    let symbol = scoping.get_reference(name.reference_id()).symbol_id()?;
+    let id = scoping.symbol_declaration(symbol);
+    let AstKind::ImportDeclaration(import) = semantic.nodes().parent_kind(id) else {
+        return None;
+    };
+    let imported = match (semantic.nodes().kind(id), member) {
+        (AstKind::ImportSpecifier(specifier), None) => match &specifier.imported {
+            ModuleExportName::IdentifierName(name) => name.name.as_str(),
+            _ => return None,
+        },
+        (AstKind::ImportNamespaceSpecifier(_), Some(member)) => member,
+        _ => return None,
+    };
+    Some((import.source.value.as_str()?, imported))
+}
+
+/// Whether a name is an import of one of these, given as module and name.
+pub fn is_imported(
+    semantic: &Semantic,
+    name: &IdentifierReference,
+    wanted: &[(&str, &str)],
+) -> bool {
+    origin(semantic, name, None).is_some_and(|found| wanted.contains(&found))
+}
+
+/// What `a` or `a.b` stands for, as module and name.
+pub fn origin_of<'a>(
+    semantic: &Semantic<'a>,
+    value: &Expression<'a>,
+) -> Option<(&'a str, &'a str)> {
+    match value {
+        Expression::Identifier(name) => origin(semantic, name, None),
+        Expression::StaticMemberExpression(member) => match &member.object {
+            Expression::Identifier(name) => {
+                origin(semantic, name, Some(member.property.name.as_str()))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 pub fn argument_text<'b>(argument: &'b Argument) -> Option<&'b str> {

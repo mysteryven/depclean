@@ -299,6 +299,8 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         name: "ember",
         packages: &["ember-cli", "ember-source"],
+        key: Some("ember-addon"),
+        config: &["package.json"],
         entry: &["{ember-cli-build,testem}.{js,cjs,mjs}", "config/*.js", "blueprints/*/index.js", "server/index.js", "server/{mocks,proxies}/**/*.js", "tests/test-helper.{js,ts}", "tests/**/*{-,.}test.{js,ts,gjs,gts}", "tests/dummy/config/*.js", "tests/dummy/app/styles/app.{css,scss,sass,less,styl}", "tests/dummy/app/{app,router,resolver}.{js,ts}", "tests/dummy/app/{adapters,components,controllers,helpers,initializers,instance-initializers,locations,models,modifiers,routes,serializers,services,templates,transforms}/**/*.{js,ts,gjs,gts}", "addon-test-support/**/*.{js,ts,gjs,gts}"],
         production: &["app/styles/app.{css,scss,sass,less,styl}", "app/{app,router,resolver}.{js,ts}", "app/{adapters,components,controllers,helpers,initializers,instance-initializers,locations,models,modifiers,routes,serializers,services,templates,transforms}/**/*.{js,ts,gjs,gts}", "addon/**/*.{js,ts,gjs,gts}"],
         project: &["!blueprints/*/files/**"],
@@ -569,6 +571,11 @@ pub const TOOLS: &[Tool] = &[
         name: "lunaria",
         packages: &["@lunariajs/core", "@lunariajs/starlight"],
         config: &["lunaria.config.json"],
+        ..TOOL
+    },
+    Tool {
+        name: "maestro",
+        config: &[".maestro/**/*.{yaml,yml}"],
         ..TOOL
     },
     Tool {
