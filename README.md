@@ -28,7 +28,7 @@ It reads JavaScript, JSX, TypeScript, Vue, Svelte, CoffeeScript, Sass, GraphQL, 
 depclean --knip [--directory DIR] [--include files,exports,types] [--reporter json]
 ```
 
-This finds dependencies, files, exports, types, enum members and namespace members that nothing uses, duplicate exports, imports of missing files, programs in `package.json` scripts that no package provides, unused entries of catalogs and of `imports` in `package.json`, and with `--cycles` files that import each other. It has the rules and the configuration of [Knip]. It is new: what Knip gets from its plugins and compilers isn't known yet, so it can report files, exports and dependencies that are in use. For unused dependencies, `depclean` without `--knip` knows more tools.
+This finds dependencies, files, exports, types, enum members and namespace members that nothing uses, duplicate exports, imports of missing files, programs in `package.json` scripts that no package provides, unused entries of catalogs and of `imports` in `package.json`, and with `--cycles` files that import each other. It has the rules and the configuration of [Knip]. `--production` leaves out tests and tools, and with `--strict` workspaces also have to list what they use themselves. It is new: what Knip gets from its plugins and compilers isn't known yet, so it can report files, exports and dependencies that are in use. For unused dependencies, `depclean` without `--knip` knows more tools.
 
 ## Compatibility
 
@@ -36,7 +36,7 @@ This finds dependencies, files, exports, types, enum members and namespace membe
 | Test cases of | passed | failed | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 310 | 1219 | 547 | 20.2% |
+| [Knip](https://knip.dev) 6.58.0 | 370 | 1159 | 547 | 24.1% |
 <!-- /compat -->
 
 [COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. Most of Knip's that fail need its plugins or options that depclean doesn't have yet.

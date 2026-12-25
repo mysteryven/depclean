@@ -38,6 +38,8 @@ const OPTIONS = {
   dependencies: () => ['--dependencies'],
   exclude: (value) => ['--exclude', toList(value).join()],
   excludedIssueTypes: (value) => ['--exclude', toList(value).join()],
+  isProduction: () => ['--production'],
+  isStrict: () => ['--strict'],
   tags: (value) => toList(value).map((tag) => `--tags=${tag}`),
   isIncludeEntryExports: () => ['--include-entry-exports'],
   'include-entry-exports': () => ['--include-entry-exports'],

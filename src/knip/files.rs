@@ -16,7 +16,7 @@ use crate::package::keys;
 
 use super::{
     catalog,
-    config::{Config, Workspace, EXTENSIONS},
+    config::{Config, Mode, Workspace, EXTENSIONS},
     cycles, gitignore,
     glob::{escape, Glob, Globs},
     graph::{Graph, Node},
@@ -50,7 +50,7 @@ pub fn find_issues(
     let mut project = HashSet::new();
     let mut scopes = Vec::new();
     let read = workspaces.par_iter();
-    let read = read.map(|workspace| read_workspace(root, workspace, &files));
+    let read = read.map(|workspace| read_workspace(root, workspace, &files, config.mode));
     for found in read.collect::<Vec<_>>() {
         entries.extend(found.entries);
         project.extend(found.project);
@@ -62,8 +62,9 @@ pub fn find_issues(
     project.extend(entries.iter().cloned());
 
     let resolver = Resolver::new(scopes);
-    let mut packages = Packages::new(workspaces);
+    let mut packages = Packages::new(workspaces, config.mode);
     let scripts = scripts::read(root, config, workspaces, &files, &resolver, &mut packages);
+    entries.retain(|file| !scripts.development.contains(file));
     let started = scripts.entries.into_iter().filter(is_accepted);
     entries.extend(started.clone());
     project.extend(started);
@@ -71,7 +72,9 @@ pub fn find_issues(
     let used: HashMap<&String, usize> = modules.keys().zip(0..).collect();
     let unused: Vec<&String> = project
         .par_iter()
-        .filter(|file| !used.contains_key(file) && !is_ambient(file))
+        .filter(|file| {
+            !used.contains_key(file) && !is_ambient(file) && !scripts.development.contains(*file)
+        })
         .collect();
     let analyzed = project
         .iter()
@@ -183,23 +186,25 @@ fn find_packages(
         } in &followed.packages
         {
             let import = &imports[*import];
-            references.push((name.as_str(), *is_installed, import, import.position));
+            references.push((name.as_str(), true, *is_installed, import, import.position));
         }
         for index in &followed.files {
             let import = &imports[*index];
             let name = package_of(&import.specifier);
             if let Some(name) = name.filter(|name| packages.is_known(workspace, name)) {
-                references.push((name, true, import, import.first));
+                references.push((name, false, true, import, import.first));
             }
         }
         let mut seen = HashSet::new();
-        for (name, is_installed, import, position) in references {
+        for (name, is_external, is_installed, import, position) in references {
             let is_listed = packages.credit(
                 workspace,
                 Reference {
                     name,
                     is_type_only: import.is_type_only,
                     is_installed,
+                    is_development: is_external && import.is_type_only && config.mode.is_strict(),
+                    is_caught: import.is_caught,
                 },
             );
             let is_tagged = !import.tags.is_empty() && settings.is_ignored(&import.tags);
@@ -474,9 +479,9 @@ struct Found {
     scope: Scope,
 }
 
-fn read_workspace(root: &str, workspace: &Workspace, files: &[String]) -> Found {
+fn read_workspace(root: &str, workspace: &Workspace, files: &[String], mode: Mode) -> Found {
     let tsconfig = tsconfig::read(&workspace.dir).unwrap_or_default();
-    let entry = workspace.globs(without_production_exclusions(&workspace.entry));
+    let entry = workspace.entry_globs(mode);
     let published = Globs::new(manifest_entries(
         root,
         workspace,
@@ -484,7 +489,7 @@ fn read_workspace(root: &str, workspace: &Workspace, files: &[String]) -> Found 
         files,
     ));
     let declared = declarations(root, &tsconfig);
-    let project = workspace.globs(without_production_exclusions(&workspace.project));
+    let project = workspace.project_globs(mode);
 
     let find = |is_wanted: &(dyn Fn(&String) -> bool + Sync)| -> Vec<String> {
         let found = files.par_iter().filter(|file| is_wanted(file));
@@ -670,14 +675,6 @@ fn list_files(root: &str) -> Vec<String> {
         })
     });
     files.into_inner().unwrap()
-}
-
-/// Excluding a pattern with a `!` at the end is only for production.
-fn without_production_exclusions(patterns: &[String]) -> impl Iterator<Item = &String> {
-    let mut patterns = patterns.iter();
-    std::iter::from_fn(move || {
-        patterns.find(|pattern| !(pattern.starts_with('!') && pattern.ends_with('!')))
-    })
 }
 
 /// The declaration files that `tsconfig.json` includes.

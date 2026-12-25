@@ -23,7 +23,29 @@ const LOCATIONS: &[&str] = &[
 
 pub const EXTENSIONS: &[&str] = &[".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".mts", ".cts"];
 
+/// Which code to look at.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum Mode {
+    #[default]
+    All,
+    /// Without tests, tools and the like.
+    Production,
+    /// Like that, and workspaces have to list everything they use themselves.
+    Strict,
+}
+
+impl Mode {
+    pub fn is_production(self) -> bool {
+        self != Self::All
+    }
+
+    pub fn is_strict(self) -> bool {
+        self == Self::Strict
+    }
+}
+
 pub struct Config {
+    pub mode: Mode,
     raw: Map<String, Value>,
     /// The path of the file, unless it is `package.json`.
     pub file: Option<String>,
@@ -47,7 +69,12 @@ pub struct Workspace {
 
 impl Config {
     /// Reads `given`, or the first file that is in one of the usual places.
-    pub fn read(root: &str, manifest: &Value, given: Option<&str>) -> Result<Self, String> {
+    pub fn read(
+        root: &str,
+        manifest: &Value,
+        given: Option<&str>,
+        mode: Mode,
+    ) -> Result<Self, String> {
         let files = match given {
             Some(file) => vec![join(root, file)],
             None => LOCATIONS.iter().map(|name| join(root, name)).collect(),
@@ -59,6 +86,7 @@ impl Config {
         let Some(file) = found else {
             let raw = manifest.get("knip").and_then(Value::as_object);
             return Ok(Self {
+                mode,
                 raw: raw.cloned().unwrap_or_default(),
                 file: None,
             });
@@ -75,6 +103,7 @@ impl Config {
             _ => Map::new(),
         };
         Ok(Self {
+            mode,
             raw,
             file: Some(file),
         })
@@ -174,7 +203,12 @@ impl Config {
         let mut ignored: Vec<String> = excluded.iter().map(|name| name[1..].to_string()).collect();
         // A `!` at the end is only for production.
         let configured = self.list("ignoreWorkspaces").into_iter();
-        ignored.extend(configured.filter(|pattern| !pattern.ends_with('!')));
+        ignored.extend(
+            configured.filter_map(|pattern| match pattern.strip_suffix('!') {
+                Some(pattern) => self.mode.is_production().then(|| pattern.to_string()),
+                None => Some(pattern),
+            }),
+        );
         patterns.extend(self.workspace_keys().filter(|key| *key != ".").cloned());
 
         let mut found = BTreeMap::new();
@@ -231,6 +265,51 @@ impl Config {
 }
 
 impl Workspace {
+    pub fn entry_globs(&self, mode: Mode) -> Globs {
+        match mode.is_production() {
+            true => self.globs(self.production_entries()),
+            false => self.globs(without_production_exclusions(&self.entry)),
+        }
+    }
+
+    pub fn project_globs(&self, mode: Mode) -> Globs {
+        if !mode.is_production() {
+            return self.globs(without_production_exclusions(&self.project));
+        }
+        if self.project.is_empty() {
+            return self.globs(self.production_entries());
+        }
+        let patterns = self.project.iter().filter_map(|pattern| {
+            if pattern.starts_with('!') || pattern.ends_with('!') {
+                return Some(pattern.clone());
+            }
+            // What is also there with a `!` is for both.
+            let is_repeated = self.project.contains(&format!("{pattern}!"));
+            (!is_repeated).then(|| format!("!{pattern}"))
+        });
+        self.globs(patterns.chain(self.development_entries()))
+    }
+
+    fn production_entries(&self) -> Vec<String> {
+        let entries = self.entry.iter().filter(|pattern| pattern.ends_with('!'));
+        let entries: Vec<String> = entries.cloned().collect();
+        match entries.is_empty() {
+            true => entries,
+            false => entries
+                .into_iter()
+                .chain(self.development_entries())
+                .collect(),
+        }
+    }
+
+    /// Patterns that exclude the entry files that are only for development.
+    fn development_entries(&self) -> impl Iterator<Item = String> + '_ {
+        let entries = self.entry.iter().filter(|pattern| {
+            !pattern.ends_with('!') && !self.entry.contains(&format!("{pattern}!"))
+        });
+        entries.map(|pattern| format!("!{}", pattern.trim_start_matches('!')))
+    }
+
     pub fn setting(&self, key: &str) -> Option<&Value> {
         self.settings.get(key)
     }
@@ -241,6 +320,14 @@ impl Workspace {
         let patterns = patterns.map(|pattern| in_dir(&self.name, pattern.as_ref()));
         Globs::new(patterns.chain(self.negated.iter().cloned()))
     }
+}
+
+/// Excluding a pattern with a `!` at the end is only for production.
+fn without_production_exclusions(patterns: &[String]) -> impl Iterator<Item = &String> {
+    let mut patterns = patterns.iter();
+    std::iter::from_fn(move || {
+        patterns.find(|pattern| !(pattern.starts_with('!') && pattern.ends_with('!')))
+    })
 }
 
 /// The pattern with the directory in front, after its `!`.
