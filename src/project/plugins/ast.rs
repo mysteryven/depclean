@@ -194,6 +194,11 @@ pub fn values_of(program: &Program, file: &ConfigFile, key: &str) -> Vec<Value> 
     collect(program, file, Wanted::Property(key))
 }
 
+/// The options in `a.method({ ... })`.
+pub fn method_options(program: &Program, file: &ConfigFile, method: &str) -> Vec<Value> {
+    collect(program, file, Wanted::Method(method))
+}
+
 /// The options in `new Class({ ... })` and `new a.Class({ ... })`.
 pub fn instance_options(program: &Program, file: &ConfigFile, class: &str) -> Vec<Value> {
     collect(program, file, Wanted::Class(class))
@@ -201,6 +206,7 @@ pub fn instance_options(program: &Program, file: &ConfigFile, class: &str) -> Ve
 
 enum Wanted<'w> {
     Call(&'w dyn Fn(&str) -> bool),
+    Method(&'w str),
     Class(&'w str),
     Property(&'w str),
 }
@@ -235,6 +241,9 @@ impl<'a> Visit<'a> for Collector<'_, 'a> {
     fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
         let is_wanted = match (&self.wanted, &call.callee) {
             (Wanted::Call(is_wanted), Expression::Identifier(name)) => is_wanted(&name.name),
+            (Wanted::Method(method), Expression::StaticMemberExpression(member)) => {
+                member.property.name == *method
+            }
             _ => false,
         };
         if is_wanted {

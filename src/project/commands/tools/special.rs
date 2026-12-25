@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::project::{
     args::Args,
     path::join,
-    plugins::{self, markdown, vite},
+    plugins::{self, markdown, testing, vite},
 };
 
 use super::{
@@ -210,27 +210,7 @@ fn mocha(args: &Args, context: &Context) -> Vec<Input> {
         })
     });
     let ignored = args.all("ignore").map(|path| entry(format!("!{path}")));
-    let is_external = |name: &&str| {
-        let built_in = [
-            "base",
-            "dot",
-            "doc",
-            "tap",
-            "json",
-            "html",
-            "list",
-            "min",
-            "spec",
-            "nyan",
-            "xunit",
-            "markdown",
-            "progress",
-            "landing",
-            "json-stream",
-        ];
-        !built_in.contains(&name.to_lowercase().as_str())
-    };
-    let reporter = args.get("reporter").filter(is_external).map(module);
+    let reporter = args.get("reporter").and_then(testing::mocha_reporter);
     files.chain(ignored).chain(reporter).collect()
 }
 

@@ -41,6 +41,7 @@ mod package_managers;
 mod prettier;
 mod run;
 mod tasks;
+pub mod testing;
 mod typescript;
 pub mod vite;
 
@@ -129,6 +130,29 @@ const RESOLVING: &[&Plugin] = &[
     &css::POSTCSS,
     &css::SVGR,
     &css::UNOCSS,
+    // Tools that run it.
+    &testing::AVA,
+    &testing::BORP,
+    &testing::CUCUMBER,
+    &testing::CYPRESS,
+    &testing::EVALITE,
+    &testing::JASMINE,
+    &testing::KARMA,
+    &testing::LADLE,
+    &testing::MOCHA,
+    &testing::MSW,
+    &testing::NODEMON,
+    &testing::NYC,
+    &testing::PLAYWRIGHT,
+    &testing::PLAYWRIGHT_CT,
+    &testing::REACT_COSMOS,
+    &testing::RSTEST,
+    &testing::STORYBOOK,
+    &testing::STRYKER,
+    &testing::TSD,
+    &testing::TSX,
+    &testing::WEBDRIVER_IO,
+    &testing::WEB_TEST_RUNNER,
 ];
 
 pub struct Plugin {
@@ -537,6 +561,13 @@ impl ConfigFile<'_> {
             input.dir.get_or_insert_with(|| dir.to_string());
         }
         inputs
+    }
+
+    /// The value of another file that this one names.
+    fn read(&self, path: &str) -> Option<Value> {
+        let source = std::fs::read_to_string(path).ok()?;
+        let values = value::parse_variants(Path::new(path), &source, self.project.dir);
+        values.into_iter().next()
     }
 
     /// The value of an expression in this file, if it's constant.
