@@ -1,0 +1,367 @@
+//! Finds unused and unlisted dependencies.
+
+use std::{
+    collections::{BTreeSet, HashMap, HashSet},
+    fs,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+};
+
+use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
+use regex::Regex;
+use serde_json::Value;
+
+use super::{
+    config::{Config, Workspace},
+    issues::{to_pattern, Issue},
+    lines::Position,
+    manifest::locate,
+    path::{join, relative},
+    resolve::package_of,
+};
+use crate::package::{keys, read_json};
+
+/// What an installed package says about itself.
+struct Installed {
+    binaries: Vec<String>,
+    peers: Vec<String>,
+    has_types: bool,
+}
+
+type Cache = Mutex<HashMap<PathBuf, Option<Arc<Installed>>>>;
+
+fn find_installed(name: &str, dir: &str, cache: &Cache) -> Option<Arc<Installed>> {
+    Path::new(dir).ancestors().find_map(|dir| {
+        let file = dir.join("node_modules").join(name).join("package.json");
+        if let Some(found) = cache.lock().unwrap().get(&file) {
+            return found.clone();
+        }
+        let manifest = file.is_file().then(|| read_json(&file).ok()).flatten();
+        let found = manifest.map(|manifest| {
+            let has = |key: &str| manifest.get(key).is_some_and(Value::is_string);
+            Arc::new(Installed {
+                binaries: match has("bin") {
+                    true => vec![without_scope(name).to_string()],
+                    false => {
+                        let names = keys(&manifest, "bin");
+                        names
+                            .iter()
+                            .map(|name| without_scope(name).to_string())
+                            .collect()
+                    }
+                },
+                peers: keys(&manifest, "peerDependencies"),
+                has_types: has("types") || has("typings"),
+            })
+        });
+        cache.lock().unwrap().insert(file, found.clone());
+        found
+    })
+}
+
+pub fn without_scope(name: &str) -> &str {
+    let rest = name.strip_prefix('@').and_then(|name| name.split_once('/'));
+    rest.map_or(name, |(_, name)| name)
+}
+
+/// The DefinitelyTyped package for a package, unless it is one itself.
+fn types_for(name: &str) -> Option<String> {
+    let scoped = name.strip_prefix('@');
+    match scoped.and_then(|name| name.split_once('/')) {
+        Some(("types", _)) => None,
+        Some((scope, name)) => Some(format!("@types/{scope}__{name}")),
+        None => Some(format!("@types/{name}")),
+    }
+}
+
+/// The package that `@types/name` is for.
+fn typed_by(name: &str) -> Option<String> {
+    let name = name.strip_prefix("@types/")?;
+    Some(match name.split_once("__") {
+        Some((scope, name)) => format!("@{scope}/{name}"),
+        None => name.to_string(),
+    })
+}
+
+/// What a workspace lists, and which of it is in use.
+struct Listed<'w> {
+    workspace: &'w Workspace,
+    /// This workspace and those around it, the closest first.
+    around: Vec<usize>,
+    dependencies: Vec<String>,
+    dev: Vec<String>,
+    optional_peers: Vec<String>,
+    all: HashSet<String>,
+    /// Packages, and which others have them as a peer dependency.
+    hosts: HashMap<String, Vec<String>>,
+    binaries: HashMap<String, BTreeSet<String>>,
+    with_types: HashSet<String>,
+    not_installed: Vec<String>,
+    used: HashSet<String>,
+}
+
+/// A use of a package.
+#[derive(Clone, Copy)]
+pub struct Reference<'r> {
+    pub name: &'r str,
+    pub is_type_only: bool,
+    pub is_installed: bool,
+}
+
+pub struct Packages<'w> {
+    listed: Vec<Listed<'w>>,
+    names: HashSet<&'w str>,
+}
+
+impl<'w> Packages<'w> {
+    pub fn new(workspaces: &'w [Workspace]) -> Self {
+        let cache = Cache::default();
+        let name = |workspace: &'w Workspace| workspace.manifest.get("name")?.as_str();
+        let listed = workspaces.par_iter().map(|workspace| {
+            let is_around =
+                |index: &usize| relative(&workspaces[*index].dir, &workspace.dir).is_some();
+            let mut around: Vec<usize> = (0..workspaces.len()).filter(is_around).collect();
+            around.sort_by_key(|index| std::cmp::Reverse(workspaces[*index].dir.len()));
+            Listed::new(workspace, around, &cache)
+        });
+        Self {
+            listed: listed.collect(),
+            names: workspaces.iter().filter_map(name).collect(),
+        }
+    }
+
+    /// Whether imports of the package can lead to files of the project.
+    pub fn is_known(&self, workspace: usize, name: &str) -> bool {
+        let listed = &self.listed[workspace];
+        let names = &mut listed.dependencies.iter().chain(&listed.dev);
+        self.names.contains(name) || names.any(|other| other == name)
+    }
+
+    /// Records a use. Returns whether the package is listed where it should be.
+    pub fn credit(&mut self, workspace: usize, reference: Reference) -> bool {
+        let Reference { name, .. } = reference;
+        let own = &self.listed[workspace];
+        let is_own = own.workspace.manifest.get("name").and_then(Value::as_str) == Some(name);
+        if matches!(name, "node" | "bun" | "deno") || is_own {
+            return true;
+        }
+        let around = own.around.clone();
+        let find = |name: &str| {
+            let mut around = around.iter().copied();
+            around.find(|index| self.listed[*index].all.contains(name))
+        };
+        let listing = find(name);
+        let types = types_for(name);
+        let types = types.and_then(|types| Some((find(&types)?, types)));
+        let has_types = types.is_some();
+        if let Some((index, types)) = types {
+            if !self.listed[index].with_types.contains(name) {
+                self.listed[index].used.insert(types);
+            }
+        }
+        if let Some(index) = listing {
+            self.listed[index].used.insert(name.to_string());
+            return true;
+        }
+        let own = &mut self.listed[workspace];
+        let manifest = &own.workspace.manifest;
+        let is_engine = manifest
+            .get("engines")
+            .is_some_and(|engines| engines.get(name).is_some());
+        if has_types && reference.is_type_only || is_engine {
+            return true;
+        }
+        let is_private = manifest.get("private").and_then(Value::as_bool) == Some(true);
+        if is_private && self.names.contains(name) {
+            own.used.insert(name.to_string());
+            return true;
+        }
+        if reference.is_installed {
+            for index in around {
+                let listed = &mut self.listed[index];
+                let hosts = listed.hosts.get(name).into_iter().flatten();
+                if hosts.into_iter().any(|host| listed.all.contains(host)) {
+                    listed.used.insert(name.to_string());
+                    return true;
+                }
+            }
+        }
+        self.listed[workspace].used.insert(name.to_string());
+        false
+    }
+
+    /// Finds unused dependencies, and optional peer dependencies that are used.
+    pub fn find_issues(&self, root: &str) -> Vec<Issue> {
+        let issues = self.listed.par_iter().flat_map_iter(|listed| {
+            let mut unused = Vec::new();
+            for name in &listed.dependencies {
+                if !listed.is_used(name, &mut HashSet::new()) {
+                    unused.push(("dependencies", name));
+                }
+            }
+            for name in &listed.dev {
+                // It's not needed twice.
+                if listed.dependencies.contains(name) || !listed.is_used(name, &mut HashSet::new())
+                {
+                    unused.push(("devDependencies", name));
+                }
+            }
+            for name in &listed.optional_peers {
+                let is_listed = listed.dependencies.contains(name) || listed.dev.contains(name);
+                if listed.used.contains(name) && !is_listed {
+                    unused.push(("optionalPeerDependencies", name));
+                }
+            }
+            let file = join(&listed.workspace.dir, "package.json");
+            let source = match unused.is_empty() {
+                true => String::new(),
+                false => fs::read_to_string(&file).unwrap_or_default(),
+            };
+            let file = relative(root, &file).unwrap_or(&file).to_string();
+            unused.into_iter().map(move |(kind, name)| {
+                let section = match kind {
+                    "optionalPeerDependencies" => "peerDependencies",
+                    kind => kind,
+                };
+                Issue {
+                    kind,
+                    file: file.clone(),
+                    symbol: name.clone(),
+                    parent: None,
+                    symbol_kind: "unknown",
+                    position: locate(&source, &[section, name]).unwrap_or_default(),
+                    symbols: Vec::new(),
+                }
+            })
+        });
+        issues.collect()
+    }
+}
+
+impl<'w> Listed<'w> {
+    fn new(workspace: &'w Workspace, around: Vec<usize>, cache: &Cache) -> Self {
+        let manifest = &workspace.manifest;
+        let dependencies = keys(manifest, "dependencies");
+        let dev = keys(manifest, "devDependencies");
+        let peers = keys(manifest, "peerDependencies");
+        let optional = keys(manifest, "optionalDependencies");
+        let mut listed = Self {
+            workspace,
+            around,
+            hosts: HashMap::new(),
+            binaries: HashMap::new(),
+            with_types: HashSet::new(),
+            not_installed: Vec::new(),
+            used: HashSet::new(),
+            all: [&dependencies, &dev, &peers, &optional]
+                .into_iter()
+                .flatten()
+                .cloned()
+                .collect(),
+            optional_peers: Vec::new(),
+            dependencies,
+            dev,
+        };
+        if let Some(imports) = manifest.get("imports") {
+            listed.credit_imports(imports);
+        }
+        for name in listed.all.clone() {
+            let Some(installed) = find_installed(&name, &workspace.dir, cache) else {
+                if optional.contains(&name) {
+                    listed.not_installed.push(name);
+                }
+                continue;
+            };
+            for binary in &installed.binaries {
+                let packages = listed.binaries.entry(binary.clone()).or_default();
+                packages.insert(name.clone());
+            }
+            for peer in &installed.peers {
+                let hosts = listed.hosts.entry(peer.clone()).or_default();
+                hosts.push(name.clone());
+            }
+            if installed.has_types && !name.starts_with("@types/") {
+                listed.with_types.insert(name);
+            }
+        }
+        let meta = manifest.get("peerDependenciesMeta");
+        let is_optional = |name: &String| {
+            let meta = meta.and_then(|meta| meta.get(name)?.get("optional")?.as_bool());
+            meta == Some(true)
+        };
+        listed.optional_peers = peers.into_iter().filter(is_optional).collect();
+        listed
+    }
+
+    /// `imports` can lead to other packages.
+    fn credit_imports(&mut self, target: &Value) {
+        match target {
+            Value::String(target) => {
+                if let Some(name) = package_of(target) {
+                    self.used.insert(name.to_string());
+                }
+            }
+            Value::Array(targets) => targets
+                .iter()
+                .for_each(|target| self.credit_imports(target)),
+            Value::Object(targets) => {
+                targets
+                    .values()
+                    .for_each(|target| self.credit_imports(target));
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether the package or one that needs it is in use.
+    fn is_used(&self, name: &str, seen: &mut HashSet<String>) -> bool {
+        if self.used.contains(name) {
+            return true;
+        }
+        if !seen.insert(name.to_string()) {
+            return false;
+        }
+        let hosts = |name: &str| self.hosts.get(name).cloned().unwrap_or_default();
+        let hosts = match typed_by(name) {
+            Some(typed) if matches!(typed.as_str(), "node" | "bun" | "jest") => return true,
+            Some(typed) if self.with_types.contains(&typed) => return false,
+            Some(typed) => [hosts(name), hosts(&typed)].concat(),
+            None => hosts(name),
+        };
+        hosts.iter().any(|host| self.is_used(host, seen))
+    }
+}
+
+/// Packages to leave out, by workspace.
+pub struct Ignored(Vec<Vec<Regex>>);
+
+impl Ignored {
+    pub fn new(config: &Config, workspaces: &[Workspace], key: &str) -> Self {
+        let patterns = workspaces.iter().map(|workspace| {
+            let names = config.ignored_names(&workspace.name, key).into_iter();
+            // A `!` at the end is only for production.
+            let names = names.filter(|name| !name.as_str().is_some_and(|name| name.ends_with('!')));
+            names.filter_map(to_pattern).collect()
+        });
+        Self(patterns.collect())
+    }
+
+    pub fn has(&self, workspace: usize, name: &str) -> bool {
+        self.0[workspace]
+            .iter()
+            .any(|pattern| pattern.is_match(name))
+    }
+}
+
+/// The issue for a package that isn't listed.
+pub fn unlisted(file: &str, name: &str, position: Position) -> Issue {
+    Issue {
+        kind: "unlisted",
+        file: file.to_string(),
+        symbol: name.to_string(),
+        parent: None,
+        symbol_kind: "unknown",
+        position,
+        symbols: Vec::new(),
+    }
+}

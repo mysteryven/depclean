@@ -66,9 +66,16 @@ impl Issue {
 }
 
 /// Every type of issue with what they are called in the report.
-pub const KINDS: [(&str, &str); 13] = [
+pub const KINDS: [(&str, &str); 17] = [
     ("files", "Unused files"),
     ("subpaths", "Unused subpaths"),
+    ("dependencies", "Unused dependencies"),
+    ("devDependencies", "Unused devDependencies"),
+    (
+        "optionalPeerDependencies",
+        "Referenced optional peerDependencies",
+    ),
+    ("unlisted", "Unlisted dependencies"),
     ("unresolved", "Unresolved imports"),
     ("exports", "Unused exports"),
     ("types", "Unused exported types"),
@@ -83,12 +90,15 @@ pub const KINDS: [(&str, &str); 13] = [
 ];
 
 /// Knip has these too.
-const UNSUPPORTED: [&str; 5] = [
+const UNSUPPORTED: [&str; 1] = ["binaries"];
+
+/// What `--dependencies` is short for.
+pub const DEPENDENCIES: [&str; 5] = [
     "dependencies",
-    "devDependencies",
-    "optionalPeerDependencies",
     "unlisted",
-    "binaries",
+    "unresolved",
+    "catalog",
+    "catalogReferences",
 ];
 
 /// What `--exports` is short for.
@@ -145,6 +155,12 @@ impl Settings {
         included.retain(|name| !exclude.contains(name));
         included.extend(include);
 
+        for list in [&mut included, &mut excluded] {
+            if list.iter().any(|name| name == "dependencies") {
+                list.extend(["devDependencies", "optionalPeerDependencies"].map(String::from));
+            }
+        }
+
         let is_add_on = |name: &str| matches!(name, "nsExports" | "nsTypes");
         let is_default = included.iter().all(|name| is_add_on(name));
         let kinds = KINDS.iter().map(|(name, _)| *name).filter(|name| {
@@ -187,6 +203,11 @@ impl Settings {
 
     pub fn has(&self, kind: &str) -> bool {
         self.kinds.contains(kind)
+    }
+
+    pub fn needs_packages(&self) -> bool {
+        let kinds = ["dependencies", "unlisted"];
+        kinds.iter().any(|kind| self.has(kind))
     }
 
     pub fn needs_exports(&self) -> bool {

@@ -12,6 +12,8 @@ use rayon::iter::{
 };
 use serde_json::Value;
 
+use crate::package::keys;
+
 use super::{
     catalog,
     config::{Config, Workspace, EXTENSIONS},
@@ -22,6 +24,7 @@ use super::{
     issues::{self, Ignored, Issue, Settings, Symbol},
     lines::Position,
     manifest,
+    packages::{self, Packages, Reference},
     path::{dirname, extension, is_declaration, is_in_node_modules, join, relative, to_text},
     resolve::{package_of, without_extension, Resolver, Scope, Target, ALIASES},
     tsconfig::{self, SourceMap, TsConfig},
@@ -92,6 +95,11 @@ pub fn find_issues(
     if settings.has("cycles") {
         issues.extend(find_cycles(root, config, &modules, &is_ignored));
     }
+    if settings.needs_packages() {
+        let found = find_packages(root, config, workspaces, &modules, &project, settings);
+        let found = found.into_iter();
+        issues.extend(found.filter(|issue| settings.has(issue.kind)));
+    }
     if settings.has("subpaths") {
         issues.extend(find_subpaths(root, workspaces, &subpaths));
     }
@@ -113,18 +121,96 @@ pub fn find_issues(
         });
         issues.extend(found.collect::<Vec<_>>());
     }
-    // Imports can lead to files that Git ignores.
-    let listed: HashSet<&String> = match issues.is_empty() {
-        true => HashSet::new(),
-        false => files.iter().collect(),
-    };
-    issues.retain(|issue| listed.contains(&issue.file) && !is_ignored.has(issue.kind, &issue.file));
+    // Imports can lead to files that aren't part of the project.
+    issues.retain(|issue| {
+        let is_module = EXTENSIONS.contains(&extension(&issue.file));
+        (!is_module || project.contains(&join(root, &issue.file)))
+            && !is_ignored.has(issue.kind, &issue.file)
+    });
     issues.sort_by(|a, b| (&a.file, a.position).cmp(&(&b.file, b.position)));
     Report {
         issues,
         analyzed,
         total,
     }
+}
+
+/// Finds unused, unlisted and optional dependencies.
+fn find_packages(
+    root: &str,
+    config: &Config,
+    workspaces: &[Workspace],
+    modules: &BTreeMap<String, Followed>,
+    project: &HashSet<String>,
+    settings: &Settings,
+) -> Vec<Issue> {
+    let mut deepest: Vec<(usize, &Workspace)> = workspaces.iter().enumerate().collect();
+    deepest.sort_by_key(|(_, workspace)| std::cmp::Reverse(workspace.dir.len()));
+    let owner = |path: &str| {
+        let mut workspaces = deepest.iter();
+        let found = workspaces.find(|(_, workspace)| relative(&workspace.dir, path).is_some());
+        found.map(|(index, _)| *index)
+    };
+    let mut packages = Packages::new(workspaces);
+    let ignored = packages::Ignored::new(config, workspaces, "ignoreDependencies");
+    let is_ignored = |workspace, name: &str| {
+        matches!(name, "knip" | "typescript") || ignored.has(workspace, name)
+    };
+    let mut issues = Vec::new();
+    for (path, followed) in modules {
+        let Some((workspace, file)) = owner(path).zip(relative(root, path)) else {
+            continue;
+        };
+        if !project.contains(path) && !gitignore::is_ignored(path) {
+            continue;
+        }
+        let imports = &followed.module.imports;
+        let mut references = Vec::new();
+        for UsedPackage {
+            import,
+            name,
+            is_installed,
+        } in &followed.packages
+        {
+            let import = &imports[*import];
+            references.push((name.as_str(), *is_installed, import, import.position));
+        }
+        for index in &followed.files {
+            let import = &imports[*index];
+            let name = package_of(&import.specifier);
+            if let Some(name) = name.filter(|name| packages.is_known(workspace, name)) {
+                references.push((name, true, import, import.first));
+            }
+        }
+        let mut seen = HashSet::new();
+        for (name, is_installed, import, position) in references {
+            let is_listed = packages.credit(
+                workspace,
+                Reference {
+                    name,
+                    is_type_only: import.is_type_only,
+                    is_installed,
+                },
+            );
+            let is_tagged = !import.tags.is_empty() && settings.is_ignored(&import.tags);
+            if !is_listed && !is_tagged && !is_ignored(workspace, name) && seen.insert(name) {
+                issues.push(packages::unlisted(file, name, position));
+            }
+        }
+    }
+    issues.extend(packages.find_issues(root).into_iter().filter(|issue| {
+        let workspace = owner(&join(root, &issue.file));
+        !workspace.is_some_and(|workspace| {
+            // TypeScript isn't needed twice either.
+            let is_repeated = issue.kind == "devDependencies"
+                && keys(&workspaces[workspace].manifest, "dependencies").contains(&issue.symbol);
+            match is_repeated {
+                true => ignored.has(workspace, &issue.symbol),
+                false => is_ignored(workspace, &issue.symbol),
+            }
+        })
+    }));
+    issues
 }
 
 /// Finds subpaths of `imports` and `exports` that nothing uses.
@@ -323,12 +409,22 @@ fn find_cycles(
     found.collect()
 }
 
+struct UsedPackage {
+    import: usize,
+    name: String,
+    is_installed: bool,
+}
+
 /// A module, and the file that each of its imports resolves to.
 struct Followed {
     module: Module,
     targets: Vec<Option<String>>,
     /// The imports of files that don't exist.
     missing: Vec<usize>,
+    /// The imports of files of the project, also those that aren't modules.
+    files: Vec<usize>,
+    /// The imports of packages.
+    packages: Vec<UsedPackage>,
 }
 
 fn connect(modules: BTreeMap<String, Followed>, entries: &HashSet<String>) -> Graph {
@@ -443,17 +539,33 @@ fn follow(
             let module = imports::find(&file, &String::from_utf8_lossy(&source));
             let module = module.unwrap_or_default();
             let mut missing = Vec::new();
+            let mut packages = Vec::new();
+            let mut files = Vec::new();
             let imports = module.imports.iter().enumerate();
             let targets = imports.map(|(index, import)| {
                 match resolver.resolve(&import.specifier, &file) {
                     Target::File(path) => {
+                        files.push(index);
                         return EXTENSIONS.contains(&extension(&path)).then_some(path);
                     }
-                    Target::Declaration(path) if import.is_type_only => return Some(path),
+                    Target::Declaration(path) if import.is_type_only => {
+                        files.push(index);
+                        return Some(path);
+                    }
                     Target::Missing | Target::Declaration(_)
                         if !import.is_optional && import.kind != Kind::Augment =>
                     {
                         missing.push(index);
+                    }
+                    Target::Package { name, is_installed }
+                        if (is_installed || !import.is_optional)
+                            && import.kind != Kind::Augment =>
+                    {
+                        packages.push(UsedPackage {
+                            import: index,
+                            name,
+                            is_installed,
+                        });
                     }
                     _ => {}
                 }
@@ -464,6 +576,8 @@ fn follow(
                 module,
                 targets,
                 missing,
+                files,
+                packages,
             };
             (file, followed)
         });
