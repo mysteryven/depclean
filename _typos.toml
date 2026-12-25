@@ -1,6 +1,6 @@
 [files]
 # From depcheck and Knip.
-extend-exclude = ["packages/depclean/test/", "third_party/", "COMPATIBILITY.md", "src/knip/commands/cases.json"]
+extend-exclude = ["packages/depclean/test/", "third_party/", "COMPATIBILITY.md", "src/project/commands/cases.json"]
 
 [default.extend-words]
 # Short for pnpm.

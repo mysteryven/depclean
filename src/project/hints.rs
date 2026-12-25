@@ -18,79 +18,8 @@ use super::{
 };
 use crate::package::keys;
 
-/// In the structure that Knip has. Paths are relative to the root.
+/// Paths are relative to the root.
 pub type Hint = Value;
-
-/// Dependencies, and the extensions of files that Knip can read with them.
-const COMPILERS: &[(&[&str], &[&str])] = &[
-    (
-        &[
-            "@mdx-js/esbuild",
-            "@mdx-js/loader",
-            "@mdx-js/mdx",
-            "@mdx-js/node-loader",
-            "@mdx-js/preact",
-            "@mdx-js/react",
-            "@mdx-js/rollup",
-            "@mdx-js/vue",
-            "remark-mdx",
-            "fumadocs-mdx",
-            "@storybook/addon-docs",
-            "@storybook/addon-essentials",
-            "@builder.io/qwik-city",
-            "@rspress/core",
-            "rspress",
-            "@astrojs/mdx",
-            "@astrojs/starlight",
-        ],
-        &[".mdx"],
-    ),
-    (
-        &["sass", "sass-embedded", "node-sass", "@stencil/sass"],
-        &[".sass", ".scss"],
-    ),
-    (&["less"], &[".less"]),
-    (&["stylus"], &[".styl", ".stylus"]),
-    (
-        &[
-            "@tsrx/core",
-            "@tsrx/react",
-            "@tsrx/preact",
-            "@tsrx/vue",
-            "@tsrx/solid",
-            "@tsrx/ripple",
-        ],
-        &[".tsrx"],
-    ),
-    (&["astro"], &[".astro"]),
-    (&["ember-cli", "ember-source"], &[".gjs", ".gts"]),
-    (&["marko"], &[".marko"]),
-    (&["prisma"], &[".prisma"]),
-    (&["svelte"], &[".svelte"]),
-    (
-        &[
-            "tailwindcss",
-            "@tailwindcss/vite",
-            "@tailwindcss/webpack",
-            "@tailwindcss/postcss",
-            "@tailwindcss/cli",
-        ],
-        &[".css"],
-    ),
-    (
-        &[
-            "vue",
-            "nuxt",
-            "nuxt-nightly",
-            "unplugin-vue",
-            "@vitejs/plugin-vue",
-            "unplugin-auto-import",
-            "unplugin-vue-components",
-        ],
-        &[".vue"],
-    ),
-    (&["unplugin-vue-markdown"], &[".md"]),
-];
 
 /// A hint about a setting of a workspace.
 pub fn in_workspace(
@@ -303,25 +232,18 @@ impl Project<'_> {
         hints
     }
 
-    /// Extensions in the patterns that Knip can't read, and those that it can but the
-    /// patterns don't have.
+    /// Extensions in the patterns that can't be read, and those that can but aren't in
+    /// the patterns.
     fn check_extensions(&self, workspace: &Workspace, patterns: &[&str]) -> [Vec<String>; 2] {
-        let dependencies = ["dependencies", "devDependencies"];
-        let dependencies = dependencies.map(|kind| keys(&workspace.manifest, kind));
-        let dependencies: HashSet<String> = dependencies.into_iter().flatten().collect();
-        let known = COMPILERS
-            .iter()
-            .filter(|(names, _)| names.iter().any(|name| dependencies.contains(*name)));
-        let known = known
-            .flat_map(|(_, names)| *names)
-            .map(|name| name.to_string());
         let given = self.config.get("compilers").and_then(Value::as_object);
         let given = given
             .into_iter()
             .flatten()
             .filter(|(_, value)| **value != false);
         let given = given.map(|(name, _)| format!(".{}", name.trim_start_matches('.')));
-        let known: Vec<String> = given.chain(known).collect();
+        let known: Vec<String> = given
+            .chain(workspace.compilers.own_extensions().map(String::from))
+            .collect();
 
         let mut listed: Vec<String> = Vec::new();
         for name in patterns.iter().flat_map(|pattern| extensions_of(pattern)) {
@@ -437,7 +359,7 @@ impl Project<'_> {
     }
 }
 
-/// Whether Knip has the pattern without a configuration.
+/// Whether the pattern is there without a configuration.
 fn is_default(kind: &str, pattern: &str) -> bool {
     let extensions: Vec<&str> = EXTENSIONS.iter().map(|name| &name[1..]).collect();
     let end = format!("{{{}", extensions.join(","));

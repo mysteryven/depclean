@@ -1,6 +1,6 @@
-//! Finds what the commands of a script use: programs, packages and files. Like
-//! Knip, it knows how package managers and other tools start commands, and what
-//! some of their options mean.
+//! Finds what the commands of a script use: programs, packages and files. It
+//! knows how package managers and other tools start commands, and what some of
+//! their options mean.
 
 mod managers;
 mod tools;
@@ -768,40 +768,12 @@ mod tests {
         }
     }
 
-    /// Options of these are to come.
-    const PENDING: &[&str] = &[
-        "./index.html",
-        "cucumber-js",
-        "prettier",
-        "tsc",
-        "typedoc",
-        "wdio",
-        "pack",
-        "--coverage",
-        "--ssr",
-        "oxlint",
-        "lint",
-        "prisma",
-        "webpack",
-        "rollup",
-        "remark",
-        "postcss",
-        "commitlint",
-        "nest",
-        "markdownlint-cli",
-        "tsup",
-        "playwright",
-        "babel-node",
-        "esbuild",
-        "docusaurus",
-        "mocha",
-        "graphql-codegen",
-        "eslint",
-    ];
+    /// Aliases are to come.
+    const PENDING: &[&str] = &["./index.html"];
 
     /// These come from Knip's own tests, see `record-scripts.mjs`.
     #[test]
-    fn finds_what_knip_finds() {
+    fn finds_what_the_reference_finds() {
         let root = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/third_party/knip/packages/knip/fixtures/binaries"

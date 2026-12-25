@@ -1,11 +1,13 @@
 //! What the arguments of some tools mean.
 
-use crate::knip::{
+use crate::project::{
     args::{self, Args, Options},
     shell::Word,
 };
 
 use super::{extract_binary, raw, Context, Input, Kind};
+
+mod special;
 
 /// A command that a tool starts.
 enum Started {
@@ -17,7 +19,7 @@ enum Started {
 
 #[derive(Clone, Copy)]
 pub struct Tool {
-    /// The name of Knip's plugin for it.
+    /// What the configuration calls it.
     plugin: &'static str,
     strings: &'static [&'static [&'static str]],
     booleans: &'static [&'static str],
@@ -34,7 +36,7 @@ pub struct Tool {
     /// The files to run.
     files: fn(&Args) -> &[String],
     starts: fn(&Args, &[String]) -> Started,
-    others: fn(&Args) -> Vec<Input>,
+    others: fn(&Args, &Context) -> Vec<Input>,
 }
 
 const TOOL: Tool = Tool {
@@ -50,7 +52,7 @@ const TOOL: Tool = Tool {
     adjust: |args| args,
     files: |_| &[],
     starts: |_, _| Started::Nothing,
-    others: |_| Vec::new(),
+    others: |_, _| Vec::new(),
 };
 
 /// Has `--config`, and `-c`.
@@ -159,7 +161,7 @@ const NODE: Tool = Tool {
             _ => &files[..files.len().min(1)],
         }
     },
-    others: |args| {
+    others: |args, _| {
         let is_built_in = |name: &&str| matches!(*name, "spec" | "tap" | "dot" | "junit" | "lcov");
         let reporters = args.all("test-reporter").filter(|name| !is_built_in(name));
         reporters
@@ -258,7 +260,7 @@ pub const BUN_TEST: Tool = Tool {
     booleans: &["coverage"],
     strings: &[&["timeout", "rerun-each", "preload"]],
     aliases: &[("preload", &["r", "require", "import"])],
-    others: |args| {
+    others: |args, _| {
         let mut patterns: Vec<String> = args
             .positionals
             .iter()
@@ -322,7 +324,7 @@ pub fn find(binary: &str) -> Option<Tool> {
                     true => &[],
                     false => &args.positionals[..args.positionals.len().min(1)],
                 },
-                others: |_| Vec::new(),
+                others: |_, _| Vec::new(),
                 ..NODE
             }
         }
@@ -403,7 +405,7 @@ pub fn find(binary: &str) -> Option<Tool> {
                 let indices = (0..args.len()).filter(|index| !is_value(*index));
                 indices.map(|index| args[index].clone()).collect()
             },
-            others: |args| {
+            others: |args, _| {
                 let has_other = ["repl", "eval", "help", "version"];
                 let file = args.positionals.first();
                 let file = file.filter(|_| !has_other.iter().any(|name| args.has(name)));
@@ -628,24 +630,15 @@ pub fn find(binary: &str) -> Option<Tool> {
             },
             ..TOOL
         },
-        _ => return find_configured(binary),
+        _ => return special::find(binary).or_else(|| find_configured(binary)),
     })
 }
 
 /// Tools that this only knows the configuration of.
 fn find_configured(binary: &str) -> Option<Tool> {
     let (plugin, tool) = match binary {
-        "tsc" => (
-            "typescript",
-            Tool {
-                aliases: &[("project", &["p"])],
-                config: &["project"],
-                ..TOOL
-            },
-        ),
         "cspell"
         | "electron-vite"
-        | "graphql-codegen"
         | "jest"
         | "lint-staged"
         | "mikro-orm"
@@ -663,10 +656,7 @@ fn find_configured(binary: &str) -> Option<Tool> {
         | "tauri"
         | "unocss"
         | "wrangler"
-        | "wxt"
-        | "eslint"
-        | "vite"
-        | "vitest" => (binary, CONFIGURED),
+        | "wxt" => (binary, CONFIGURED),
         "depcruise" | "dependency-cruise" | "dependency-cruiser" | "depcruise-baseline" => {
             ("dependency-cruiser", CONFIGURED)
         }
@@ -714,8 +704,6 @@ const PLUGINS: &[&str] = &[
     "electron-vite",
     "eleventy",
     "ember-template-lint",
-    "eslint",
-    "graphql-codegen",
     "hardhat",
     "i18next-parser",
     "jest",
@@ -741,10 +729,7 @@ const PLUGINS: &[&str] = &[
     "svgo",
     "swc",
     "tauri",
-    "typescript",
     "unocss",
-    "vite",
-    "vitest",
     "wrangler",
     "wxt",
 ];
@@ -814,7 +799,7 @@ impl Tool {
         let config = self.config.iter().flat_map(|name| args.all(name));
         inputs
             .extend(config.map(|file| Input::new(Kind::Config(self.plugin), file).at(dir.clone())));
-        inputs.extend((self.others)(&args));
+        inputs.extend((self.others)(&args, context));
         inputs
     }
 }

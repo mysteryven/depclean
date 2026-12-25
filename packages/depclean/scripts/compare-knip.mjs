@@ -21,8 +21,9 @@ const [flags, names] = [true, false].map((isFlag) =>
   process.argv.slice(2).filter((arg) => arg.startsWith('--') === isFlag),
 );
 const EXPORTS = ['exports', 'types', 'nsExports', 'nsTypes', 'enumMembers', 'namespaceMembers', 'duplicates'];
-const kinds = flags.includes('--exports') ? EXPORTS : flags.map((flag) => flag.slice(2));
-const isKnip = flags.length > 0;
+const chosen = flags.includes('--exports') ? EXPORTS : flags.map((flag) => flag.slice(2));
+const isPlugins = !flags.length;
+const kinds = isPlugins ? ['dependencies', 'devDependencies'] : chosen;
 
 const run = (file, args, cwd) =>
   new Promise((done) => {
@@ -40,57 +41,47 @@ const run = (file, args, cwd) =>
 async function knip(dir) {
   const args = [
     KNIP,
-    `--include=${isKnip ? kinds.join() : 'dependencies'}`,
+    `--include=${kinds.join()}`,
     '--reporter=json',
     '--no-exit-code',
     '--no-progress',
   ];
   const result = await run(process.execPath, args, dir);
   if (result.error) return result;
-  if (isKnip) {
-    const unused = result.report.issues.flatMap((issue) =>
-      kinds.flatMap((kind) =>
-        issue[kind].map((found) => {
-          if (kind === 'files') return issue.file;
-          const names = [found].flat().map(({ name }) => name);
-          const { line, col } = [found].flat()[0];
-          return `${kind}:${issue.file}:${names.join('|')}:${line}:${col}`;
-        }),
-      ),
-    );
-    return { unused, time: result.time };
-  }
-  const own = result.report.issues.filter(({ file }) => file === 'package.json');
-  const unused = own.flatMap((issue) => [...(issue.dependencies ?? []), ...(issue.devDependencies ?? [])]);
-  return { unused: unused.map(({ name }) => name), time: result.time };
+  const unused = result.report.issues.flatMap((issue) =>
+    kinds.flatMap((kind) =>
+      issue[kind].map((found) => {
+        if (kind === 'files') return issue.file;
+        const names = [found].flat().map(({ name }) => name);
+        const { line, col } = [found].flat()[0];
+        return `${kind}:${issue.file}:${names.join('|')}:${line}:${col}`;
+      }),
+    ),
+  );
+  return { unused, time: result.time };
 }
 
 async function depclean(dir) {
-  if (isKnip) {
-    const result = await run(BINARY, ['--knip', '--reporter=json', `--include=${kinds}`], dir);
-    const found = Object.entries(result.report?.issues ?? {})
-      .filter(([kind]) => kinds.includes(kind))
-      .flatMap(([kind, files]) =>
-        Object.entries(files).flatMap(([file, issues]) =>
-          issues.map((issue) => {
-            if (kind === 'files') return file;
-            const { symbols = [issue] } = issue;
-            const names = symbols.map(({ symbol }) => symbol);
-            return `${kind}:${file}:${names.join('|')}:${symbols[0].line}:${symbols[0].col}`;
-          }),
-        ),
-      );
-    return { ...result, unused: found };
-  }
-  const result = await run(BINARY, [dir, '--json', '--skip-missing'], dir);
-  if (result.error) return result;
-  return { unused: [...result.report.dependencies, ...result.report.devDependencies], time: result.time };
+  const result = await run(BINARY, ['--reporter=json', `--include=${kinds}`], dir);
+  const found = Object.entries(result.report?.issues ?? {})
+    .filter(([kind]) => kinds.includes(kind))
+    .flatMap(([kind, files]) =>
+      Object.entries(files).flatMap(([file, issues]) =>
+        issues.map((issue) => {
+          if (kind === 'files') return file;
+          const { symbols = [issue] } = issue;
+          const names = symbols.map(({ symbol }) => symbol);
+          return `${kind}:${file}:${names.join('|')}:${symbols[0].line}:${symbols[0].col}`;
+        }),
+      ),
+    );
+  return { ...result, unused: found };
 }
 
 function findProjects(dir) {
   if (existsSync(join(dir, 'package.json'))) return [dir];
   const entries = readdirSync(dir, { withFileTypes: true });
-  const below = entries.filter((entry) => entry.isDirectory() && !(isKnip && entry.name === 'plugins'));
+  const below = entries.filter((entry) => entry.isDirectory() && (isPlugins || entry.name !== 'plugins'));
   return below.flatMap((entry) => findProjects(join(dir, entry.name)));
 }
 
@@ -103,7 +94,7 @@ if (!given.length)
     recursive: true,
     verbatimSymlinks: true,
   });
-const fixtures = join(copy, isKnip ? '' : 'plugins');
+const fixtures = join(copy, isPlugins ? 'plugins' : '');
 const dirs = given.length ? given : findProjects(fixtures);
 const totals = { projects: 0, equal: 0, false: 0, missed: 0, failed: 0 };
 const times = { knip: 0, depclean: 0 };

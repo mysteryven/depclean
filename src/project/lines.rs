@@ -1,6 +1,6 @@
 //! Where something is in a file.
 
-/// As Knip counts: in UTF-16, with lines and columns from 1.
+/// In UTF-16, with lines and columns from 1.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Position {
     pub offset: usize,

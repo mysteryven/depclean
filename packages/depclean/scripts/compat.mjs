@@ -136,7 +136,7 @@ ${summary}
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs one of its plugins that depclean doesn't have yet.
-- 🚫 out of scope: depclean does what Knip does with its default configuration, or with \`--production\`. The case fails, and needs another option of Knip, such as \`--fix\`, \`--trace\` or \`--workspace\`. The list is in \`packages/depclean/scripts/knip/scope.mjs\`. It doesn't count towards the pass rate.
+- 🚫 out of scope: depclean does what Knip does with its default configuration, or with \`--production\`. The case fails, and needs another option of Knip, such as \`--fix\`, \`--trace\` or \`--workspace\`, or its fixture has files in a language for components, such as Vue or Svelte. The lists are in \`packages/depclean/scripts/knip/scope.mjs\`. It doesn't count towards the pass rate.
 - ➖ not applicable: the case is skipped upstream, or passes without starting depclean because it only tests Knip's own functions. It doesn't count towards the pass rate.
 
 ## depcheck

@@ -33,6 +33,12 @@ const COMPANIONS: &[(&str, &[&str])] = &[
     ("webpack-dev-server", &["webpack"]),
 ];
 
+pub fn companions_of(package: &str) -> &'static [&'static str] {
+    let mut companions = COMPANIONS.iter();
+    let found = companions.find(|(name, _)| *name == package);
+    found.map_or(&[], |(_, companions)| companions)
+}
+
 /// Declared companions of used packages are used in the same files.
 pub fn add_companions(using: &mut Map<String, Value>, deps: &[String]) {
     for (package, companions) in COMPANIONS {

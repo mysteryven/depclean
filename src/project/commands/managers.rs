@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::knip::{args::Options, config::EXTENSIONS, path::join, shell::Word};
+use crate::project::{args::Options, config::EXTENSIONS, path::join, shell::Word};
 
 use super::{
     after, extract_binary, is_internal, is_valid_binary, parse, raw, tools, without_version,
