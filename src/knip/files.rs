@@ -27,6 +27,7 @@ use super::{
     packages::{self, Packages, Reference},
     path::{dirname, extension, is_declaration, is_in_node_modules, join, relative, to_text},
     resolve::{package_of, without_extension, Resolver, Scope, Target, ALIASES},
+    scripts,
     tsconfig::{self, SourceMap, TsConfig},
 };
 
@@ -61,6 +62,11 @@ pub fn find_issues(
     project.extend(entries.iter().cloned());
 
     let resolver = Resolver::new(scopes);
+    let mut packages = Packages::new(workspaces);
+    let scripts = scripts::read(root, config, workspaces, &files, &resolver, &mut packages);
+    let started = scripts.entries.into_iter().filter(is_accepted);
+    entries.extend(started.clone());
+    project.extend(started);
     let (modules, subpaths) = follow(&mut entries, &mut project, &resolver);
     let used: HashMap<&String, usize> = modules.keys().zip(0..).collect();
     let unused: Vec<&String> = project
@@ -95,8 +101,22 @@ pub fn find_issues(
     if settings.has("cycles") {
         issues.extend(find_cycles(root, config, &modules, &is_ignored));
     }
+    issues.extend(
+        scripts
+            .issues
+            .into_iter()
+            .filter(|issue| settings.has(issue.kind)),
+    );
     if settings.needs_packages() {
-        let found = find_packages(root, config, workspaces, &modules, &project, settings);
+        let found = find_packages(
+            root,
+            config,
+            workspaces,
+            &modules,
+            &project,
+            settings,
+            &mut packages,
+        );
         let found = found.into_iter();
         issues.extend(found.filter(|issue| settings.has(issue.kind)));
     }
@@ -104,7 +124,7 @@ pub fn find_issues(
         issues.extend(find_subpaths(root, workspaces, &subpaths));
     }
     if settings.has("catalog") || settings.has("catalogReferences") {
-        let found = catalog::find_issues(root, workspaces).into_iter();
+        let found = catalog::find_issues(root, workspaces, scripts.catalogs).into_iter();
         issues.extend(found.filter(|issue| settings.has(issue.kind)));
     }
     if settings.needs_exports() {
@@ -143,22 +163,12 @@ fn find_packages(
     modules: &BTreeMap<String, Followed>,
     project: &HashSet<String>,
     settings: &Settings,
+    packages: &mut Packages,
 ) -> Vec<Issue> {
-    let mut deepest: Vec<(usize, &Workspace)> = workspaces.iter().enumerate().collect();
-    deepest.sort_by_key(|(_, workspace)| std::cmp::Reverse(workspace.dir.len()));
-    let owner = |path: &str| {
-        let mut workspaces = deepest.iter();
-        let found = workspaces.find(|(_, workspace)| relative(&workspace.dir, path).is_some());
-        found.map(|(index, _)| *index)
-    };
-    let mut packages = Packages::new(workspaces);
     let ignored = packages::Ignored::new(config, workspaces, "ignoreDependencies");
-    let is_ignored = |workspace, name: &str| {
-        matches!(name, "knip" | "typescript") || ignored.has(workspace, name)
-    };
     let mut issues = Vec::new();
     for (path, followed) in modules {
-        let Some((workspace, file)) = owner(path).zip(relative(root, path)) else {
+        let Some((workspace, file)) = packages.owner(path).zip(relative(root, path)) else {
             continue;
         };
         if !project.contains(path) && !gitignore::is_ignored(path) {
@@ -193,20 +203,24 @@ fn find_packages(
                 },
             );
             let is_tagged = !import.tags.is_empty() && settings.is_ignored(&import.tags);
-            if !is_listed && !is_tagged && !is_ignored(workspace, name) && seen.insert(name) {
+            if !is_listed
+                && !is_tagged
+                && !ignored.has_package(workspace, name)
+                && seen.insert(name)
+            {
                 issues.push(packages::unlisted(file, name, position));
             }
         }
     }
     issues.extend(packages.find_issues(root).into_iter().filter(|issue| {
-        let workspace = owner(&join(root, &issue.file));
+        let workspace = packages.owner(&join(root, &issue.file));
         !workspace.is_some_and(|workspace| {
             // TypeScript isn't needed twice either.
             let is_repeated = issue.kind == "devDependencies"
                 && keys(&workspaces[workspace].manifest, "dependencies").contains(&issue.symbol);
             match is_repeated {
                 true => ignored.has(workspace, &issue.symbol),
-                false => is_ignored(workspace, &issue.symbol),
+                false => ignored.has_package(workspace, &issue.symbol),
             }
         })
     }));

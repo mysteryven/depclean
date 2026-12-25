@@ -66,7 +66,7 @@ impl Issue {
 }
 
 /// Every type of issue with what they are called in the report.
-pub const KINDS: [(&str, &str); 17] = [
+pub const KINDS: [(&str, &str); 18] = [
     ("files", "Unused files"),
     ("subpaths", "Unused subpaths"),
     ("dependencies", "Unused dependencies"),
@@ -76,6 +76,7 @@ pub const KINDS: [(&str, &str); 17] = [
         "Referenced optional peerDependencies",
     ),
     ("unlisted", "Unlisted dependencies"),
+    ("binaries", "Unlisted binaries"),
     ("unresolved", "Unresolved imports"),
     ("exports", "Unused exports"),
     ("types", "Unused exported types"),
@@ -89,13 +90,11 @@ pub const KINDS: [(&str, &str); 17] = [
     ("cycles", "Circular dependencies"),
 ];
 
-/// Knip has these too.
-const UNSUPPORTED: [&str; 1] = ["binaries"];
-
 /// What `--dependencies` is short for.
-pub const DEPENDENCIES: [&str; 5] = [
+pub const DEPENDENCIES: [&str; 6] = [
     "dependencies",
     "unlisted",
+    "binaries",
     "unresolved",
     "catalog",
     "catalogReferences",
@@ -134,16 +133,9 @@ impl Settings {
         };
         let (include, exclude) = (split(include), split(exclude));
         for name in include.iter().chain(&exclude) {
-            if !KINDS.iter().any(|(kind, _)| kind == name) && !UNSUPPORTED.contains(&name.as_str())
-            {
+            if !KINDS.iter().any(|(kind, _)| kind == name) {
                 return Err(format!("Invalid issue type: {name}"));
             }
-        }
-        if let Some(name) = include
-            .iter()
-            .find(|name| UNSUPPORTED.contains(&name.as_str()))
-        {
-            return Err(format!("--knip can't report {name} yet"));
         }
         let rules = config.rules();
         let rules_off = rules.iter().filter(|(_, rule)| *rule == "off");

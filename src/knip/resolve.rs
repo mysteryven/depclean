@@ -106,7 +106,7 @@ impl Resolver {
         }
         let mut declaration = None;
         let found = self
-            .find(specifier, file)
+            .locate(specifier, file)
             .or_else(|| self.find_alias(specifier, file))
             .map(|path| self.source_of(&path).unwrap_or(path))
             .or_else(|| self.find_in_workspace(specifier, file, &mut declaration))
@@ -139,7 +139,8 @@ impl Resolver {
         }
     }
 
-    fn find(&self, specifier: &str, file: &str) -> Option<String> {
+    /// The file that a specifier leads to, without its source.
+    pub fn locate(&self, specifier: &str, file: &str) -> Option<String> {
         let found = self.main.resolve_file(file, specifier);
         let found = found.or_else(|_| self.browser.resolve_file(file, specifier));
         found.ok().map(|found| to_text(found.path()))
@@ -179,7 +180,7 @@ impl Resolver {
                     None => return None,
                 };
                 let mut targets = targets.iter();
-                targets.find_map(|target| self.find(&target.replacen('*', rest, 1), file))
+                targets.find_map(|target| self.locate(&target.replacen('*', rest, 1), file))
             })
         })
     }
@@ -287,7 +288,7 @@ fn has_protocol(specifier: &str) -> bool {
 }
 
 /// Whether it looks like the name of a package, and not like a path or an alias.
-fn is_package(specifier: &str) -> bool {
+pub fn is_package(specifier: &str) -> bool {
     let mut chars = specifier.chars();
     match (chars.next(), chars.next()) {
         (Some('@'), Some(char)) => char.is_ascii_alphanumeric() || matches!(char, '.' | '_' | '~'),
@@ -297,7 +298,7 @@ fn is_package(specifier: &str) -> bool {
 }
 
 /// The package in the last `node_modules` of a path.
-fn installed_name(path: &str) -> String {
+pub fn installed_name(path: &str) -> String {
     let rest = path.rsplit("node_modules/").next().unwrap_or(path);
     let mut parts = rest.split('/');
     let first = parts.next().unwrap_or_default();

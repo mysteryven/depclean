@@ -33,7 +33,7 @@ struct Source {
     overrides: Vec<Reference>,
 }
 
-pub fn find_issues(root: &str, workspaces: &[Workspace]) -> Vec<Issue> {
+pub fn find_issues(root: &str, workspaces: &[Workspace], scripts: Vec<Entry>) -> Vec<Issue> {
     let manifest = workspaces.iter().find(|workspace| workspace.name == ".");
     let Some(manifest) = manifest.map(|workspace| &workspace.manifest) else {
         return Vec::new();
@@ -41,7 +41,8 @@ pub fn find_issues(root: &str, workspaces: &[Workspace]) -> Vec<Issue> {
     let sources = read_sources(root, manifest);
     let exists = |entry: &Entry| sources.iter().any(|source| source.entries.contains(entry));
     let overrides = sources.iter().flat_map(|source| &source.overrides);
-    let mut used: HashSet<Entry> = overrides.map(|found| found.entry.clone()).collect();
+    let overrides = overrides.map(|found| found.entry.clone());
+    let mut used: HashSet<Entry> = overrides.chain(scripts).collect();
 
     let mut issues = Vec::new();
     for workspace in workspaces {

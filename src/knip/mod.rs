@@ -18,10 +18,8 @@ use self::{
 
 use crate::package::read_json;
 
-#[cfg_attr(not(test), expect(dead_code, reason = "reading `scripts` comes next"))]
 mod args;
 mod catalog;
-#[allow(dead_code, reason = "reading `scripts` comes next")]
 mod commands;
 mod comments;
 mod config;
@@ -38,7 +36,7 @@ mod manifest;
 mod packages;
 mod path;
 mod resolve;
-#[cfg_attr(not(test), expect(dead_code, reason = "reading `scripts` comes next"))]
+mod scripts;
 mod shell;
 mod tsconfig;
 
