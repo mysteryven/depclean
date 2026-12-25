@@ -12,6 +12,7 @@ use regex::Regex;
 use serde_json::Value;
 
 use super::{
+    compilers::Compilers,
     config::{Config, Mode, Workspace},
     issues::{to_pattern, Issue},
     lines::Position,
@@ -195,6 +196,12 @@ impl<'w> Packages<'w> {
             }
         }
         is_known
+    }
+
+    /// Compilers are there for their files, so nothing has to import them.
+    pub fn credit_compilers(&mut self, workspace: usize, compilers: &Compilers) {
+        let names = compilers.packages.iter().map(ToString::to_string);
+        self.listed[workspace].used.extend(names);
     }
 
     /// Whether imports of the package can lead to files of the project.

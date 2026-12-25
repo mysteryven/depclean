@@ -67,16 +67,18 @@ pub struct Resolver {
     browser: OxcResolver,
     /// The deepest one comes first.
     scopes: Vec<Scope>,
+    /// The extensions of files that have a compiler.
+    compiled: Vec<String>,
 }
 
 impl Resolver {
-    pub fn new(mut scopes: Vec<Scope>) -> Self {
+    pub fn new(mut scopes: Vec<Scope>, compiled: &[&str]) -> Self {
         scopes.sort_by_key(|scope| std::cmp::Reverse(scope.dir.len()));
         let texts = |items: &[&str]| items.iter().map(ToString::to_string).collect::<Vec<_>>();
         let options = |condition: &str, tsconfig| {
             let others = [".d.ts", ".d.mts", ".d.cts", ".json", ".jsonc"];
             ResolveOptions {
-                extensions: texts(&[EXTENSIONS, &others].concat()),
+                extensions: texts(&[EXTENSIONS, compiled, &others].concat()),
                 extension_alias: ALIASES
                     .iter()
                     .map(|(extension, others)| (extension.to_string(), texts(others)))
@@ -91,7 +93,12 @@ impl Resolver {
             main: OxcResolver::new(options("node", Some(TsconfigDiscovery::Auto))),
             browser: OxcResolver::new(options("browser", None)),
             scopes,
+            compiled: texts(compiled),
         }
+    }
+
+    fn is_compiled(&self, path: &str) -> bool {
+        self.compiled.iter().any(|other| other == extension(path))
     }
 
     fn scope(&self, path: &str) -> Option<&Scope> {
@@ -108,7 +115,10 @@ impl Resolver {
         let found = self
             .locate(specifier, file)
             .or_else(|| self.find_alias(specifier, file))
-            .map(|path| self.source_of(&path).unwrap_or(path))
+            .map(|path| match self.is_compiled(&path) {
+                true => path,
+                false => self.source_of(&path).unwrap_or(path),
+            })
             .or_else(|| self.find_in_workspace(specifier, file, &mut declaration))
             .or_else(|| {
                 let path = join(dirname(file), specifier);
@@ -200,6 +210,8 @@ impl Resolver {
             let base = join(&map.src_dir, without_extension(rest));
             let mut files = EXTENSIONS
                 .iter()
+                .copied()
+                .chain(self.compiled.iter().map(String::as_str))
                 .map(|extension| format!("{base}{extension}"));
             files.find(|file| file != path && Path::new(file).is_file())
         })
@@ -271,7 +283,9 @@ impl Resolver {
             let mut paths = targets.into_iter().filter_map(to_path);
             let found = paths.find(|path| {
                 let extension = extension(path);
-                let is_module = EXTENSIONS.contains(&extension) || extension.starts_with(".json");
+                let is_module = EXTENSIONS.contains(&extension)
+                    || self.is_compiled(path)
+                    || extension.starts_with(".json");
                 is_module && !is_declaration(path) && Path::new(path).is_file()
             });
             let first = first_target(target).and_then(to_path);

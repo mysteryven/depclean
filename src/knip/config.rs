@@ -5,6 +5,7 @@ use std::{collections::BTreeMap, fs, path::Path, sync::LazyLock};
 use serde_json::{Map, Value};
 
 use super::{
+    compilers::Compilers,
     glob::{escape, is_glob, Glob, Globs},
     path::{dirname, join, to_text},
 };
@@ -59,6 +60,7 @@ pub struct Workspace {
     pub entry: Vec<String>,
     pub project: Vec<String>,
     pub paths: Map<String, Value>,
+    pub compilers: Compilers,
     /// The configuration, with the one of the root for what it doesn't have.
     settings: Map<String, Value>,
     /// Whether to report files that only `exports` names.
@@ -233,7 +235,9 @@ impl Config {
             let below = names.iter().filter(|other| is_below(other));
             negated.extend(below.map(|name| format!("!{}", escape(name))));
 
-            let extensions: Vec<&str> = EXTENSIONS.iter().map(|name| &name[1..]).collect();
+            let settings = self.raw.clone().into_iter().chain(config.clone()).collect();
+            let compilers = Compilers::new(&manifest, self.raw.get("compilers"), &settings);
+            let extensions: Vec<&str> = compilers.extensions().map(|name| &name[1..]).collect();
             let extensions = extensions.join(",");
             let entry = list(config.get("entry"));
             Workspace {
@@ -246,7 +250,8 @@ impl Config {
                 }),
                 project: list(config.get("project"))
                     .unwrap_or_else(|| vec![format!("**/*.{{{extensions}}}!")]),
-                settings: self.raw.clone().into_iter().chain(config.clone()).collect(),
+                settings,
+                compilers,
                 reports_subpaths: {
                     let key = "includeSubpathExports";
                     let value = config.get(key).or(self.raw.get(key));
