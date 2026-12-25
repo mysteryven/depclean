@@ -1,0 +1,3 @@
+[files]
+# Ported verbatim from depcheck.
+extend-exclude = ["packages/depclean/test/"]
