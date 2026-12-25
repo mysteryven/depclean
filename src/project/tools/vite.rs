@@ -96,6 +96,30 @@ const SOLID: &[&str] = &[
     "env.{ts,js}",
 ];
 
+/// See https://github.com/solidjs/filesystem-routing.
+pub fn filesystem_routing(program: &Program, file: &ConfigFile) -> Vec<Input> {
+    let config = file.read(file.path).unwrap_or_default();
+    let root = join(file.project.dir, text(&config, "/root").unwrap_or("."));
+    let mut calls = options_of(program, file, &["filesystem-routing/vite"]);
+    if calls.is_empty() {
+        calls.push(Value::Null);
+    }
+    let mut inputs = Vec::new();
+    for options in calls {
+        let dir = options.get("dir").and_then(Value::as_str);
+        let own = options.get("extensions").and_then(Value::as_array);
+        let mut extensions = strings(options.get("extensions"));
+        // The defaults can be a part of the list.
+        if own.is_none_or(|own| own.len() > extensions.len()) {
+            extensions.extend(["js", "jsx", "ts", "tsx", "tsrx"]);
+        }
+        let dir = join(&root, dir.unwrap_or("src/routes"));
+        let patterns = extensions.iter().map(|name| format!("**/*.{name}"));
+        inputs.extend(patterns.map(|pattern| Input::entry(pattern).production().within(&dir)));
+    }
+    inputs
+}
+
 /// What is used without settings.
 pub fn find_defaults(project: &Project) -> Vec<Input> {
     let mut inputs = Vec::new();

@@ -12,6 +12,7 @@ use super::{
     comments::{self, Tags},
     exports::{self, Export},
     lines::{Lines, Position},
+    mocks,
     path::is_declaration,
     resolve::is_package,
 };
@@ -395,6 +396,10 @@ impl<'s, 'a> Finder<'s, 'a> {
                 _ => {}
             }
         }
+        for mock in mocks::find(self.semantic) {
+            let uses = mock.is_loaded.then(Use::opaque).into_iter().collect();
+            self.add(Some(&mock.specifier), mock.offset, Kind::Import, uses);
+        }
     }
 
     /// Problems with `const { a } = require("b")` are reported at the first name.
@@ -568,25 +573,12 @@ impl<'s, 'a> Finder<'s, 'a> {
 
     /// Whether a name is an import of what mocks modules in Vitest or Rstest.
     fn is_test_api(&self, name: &IdentifierReference) -> bool {
-        let scoping = self.semantic.scoping();
-        let symbol = scoping.get_reference(name.reference_id()).symbol_id();
-        let Some(id) = symbol.map(|symbol| scoping.symbol_declaration(symbol)) else {
-            return false;
-        };
-        let nodes = self.semantic.nodes();
-        let AstKind::ImportSpecifier(specifier) = nodes.kind(id) else {
-            return false;
-        };
-        let AstKind::ImportDeclaration(import) = nodes.parent_kind(id) else {
-            return false;
-        };
-        matches!(
-            (
-                import.source.value.as_str(),
-                specifier.imported.name().as_str()
-            ),
-            (Some("vitest"), "vi") | (Some("@rstest/core"), "rs" | "rstest")
-        )
+        let known = [
+            ("vitest", "vi"),
+            ("@rstest/core", "rs"),
+            ("@rstest/core", "rstest"),
+        ];
+        mocks::is_imported(self.semantic, name, &known)
     }
 
     fn read_member_of(&mut self, import: usize, name: &str) {

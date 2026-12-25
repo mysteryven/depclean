@@ -40,6 +40,7 @@ mod inputs;
 mod issues;
 mod lines;
 mod manifest;
+mod mocks;
 mod packages;
 mod published;
 mod report;

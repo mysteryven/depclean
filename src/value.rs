@@ -1,7 +1,13 @@
 //! Reads configuration files. depcheck executes the ones written in JavaScript;
 //! this evaluates the parts of them that are constant.
 
-use std::{cell::Cell, collections::HashMap, fs, path::Path, rc::Rc};
+use std::{
+    cell::Cell,
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 
 use oxc_ast::ast::*;
 use oxc_span::SourceType;
@@ -23,9 +29,8 @@ pub fn parse_config(path: &Path, source: &str) -> Option<Value> {
 }
 
 /// The values that a configuration can have, as what it is can depend on the mode
-/// and such. Properties that aren't constant are there as `null`. `cwd` is where
-/// the tool runs.
-pub fn parse_variants(path: &Path, source: &str, cwd: &str) -> Vec<Value> {
+/// and such. Properties that aren't constant are there as `null`.
+pub fn parse_variants(path: &Path, source: &str, place: Place) -> Vec<Value> {
     let count = Cell::new(1);
     let mut found: Vec<Value> = Vec::new();
     for choice in 0..MAX_VARIANTS {
@@ -36,7 +41,7 @@ pub fn parse_variants(path: &Path, source: &str, cwd: &str) -> Vec<Value> {
             variant: Some(Variant {
                 choice,
                 count: &count,
-                cwd,
+                place,
             }),
             ..Limits::default()
         };
@@ -44,6 +49,15 @@ pub fn parse_variants(path: &Path, source: &str, cwd: &str) -> Vec<Value> {
         found.extend(value.filter(|value| !found.contains(value)));
     }
     found
+}
+
+/// Where a tool reads its configuration.
+#[derive(Clone, Copy)]
+pub struct Place<'p> {
+    /// The directory that it runs in.
+    pub cwd: &'p str,
+    /// Finds the file for an import of another package of the project.
+    pub find_module: &'p dyn Fn(&str) -> Option<PathBuf>,
 }
 
 #[derive(Clone, Copy)]
@@ -60,7 +74,7 @@ struct Variant<'l> {
     choice: usize,
     /// The most that there are to choose from in one place.
     count: &'l Cell<usize>,
-    cwd: &'l str,
+    place: Place<'l>,
 }
 
 impl Default for Limits<'_> {
@@ -154,13 +168,13 @@ fn parse_export(path: &Path, source: &str, name: &str, limits: Limits) -> Option
 pub fn evaluate(
     program: &Program,
     path: &Path,
-    cwd: &str,
+    place: Place,
     expression: &Expression,
 ) -> Option<Value> {
     let variant = Variant {
         choice: 0,
         count: &Cell::new(1),
-        cwd,
+        place,
     };
     let limits = Limits {
         variant: Some(variant),
@@ -484,11 +498,12 @@ impl<'p, 'a> Evaluator<'p, 'a> {
         let mut values = Vec::new();
         for item in items {
             match item.get() {
-                Item::Spread(argument) => {
-                    if let Some(Value::Array(spread)) = self.evaluate(argument, depth) {
-                        values.extend(spread);
-                    }
-                }
+                Item::Spread(argument) => match self.evaluate(argument, depth) {
+                    Some(Value::Array(spread)) => values.extend(spread),
+                    // Tells that there is more.
+                    _ if self.limits.variant.is_some() => values.push(Value::Null),
+                    _ => {}
+                },
                 Item::Expression(item) => values.extend(self.evaluate(item, depth)),
                 Item::Hole => {}
             }
@@ -591,7 +606,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             Expression::FunctionExpression(function) => self.returned_by(function, &[], depth),
             Expression::CallExpression(call) => self.call(call, depth),
             Expression::NewExpression(new) if new.callee.is_specific_id("URL") => {
-                let cwd = self.limits.variant?.cwd;
+                let cwd = self.limits.variant?.place.cwd;
                 let arguments = self.arguments(&new.arguments, depth);
                 let [Some(Value::String(path)), Some(Value::String(base))] = arguments.as_slice()
                 else {
@@ -733,7 +748,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             _ => {}
         }
         if let Some(variant) = self.limits.variant {
-            let value = self.known_call(call, variant.cwd, depth);
+            let value = self.known_call(call, variant.place.cwd, depth);
             if value.is_some() {
                 return value;
             }
@@ -890,15 +905,16 @@ impl<'p, 'a> Evaluator<'p, 'a> {
 
     /// Reads an export of another file of the project.
     fn load(&self, source: &str, name: &str) -> Option<Value> {
-        if !source.starts_with('.') {
-            return None;
-        }
+        let find_module = self.limits.variant.map(|variant| variant.place.find_module);
+        let path = match source.starts_with('.') {
+            true => resolve_module(&self.path.parent()?.join(source))?,
+            false => find_module?(source)?,
+        };
         let limits = Limits {
             files: self.limits.files.checked_sub(1)?,
             ..self.limits
         };
         self.take_steps(MAX_STEPS / 100)?;
-        let path = resolve_module(&self.path.parent()?.join(source))?;
         let text = fs::read_to_string(&path).ok()?;
         match name {
             "default" => parse_config_at(&path, &text, limits),
@@ -1097,6 +1113,13 @@ pub fn strings(value: Option<&Value>) -> Vec<&str> {
 mod tests {
     use super::*;
 
+    fn place(cwd: &str) -> Place<'_> {
+        Place {
+            cwd,
+            find_module: &|_| None,
+        }
+    }
+
     fn parse(source: &str) -> Option<Value> {
         parse_module(Path::new("a.js"), source)
     }
@@ -1176,7 +1199,7 @@ mod tests {
             f: g ? 'h' : resolve('i'),
             j: k(),
         }";
-        let found = parse_variants(Path::new("/a/a.js"), source, "/l");
+        let found = parse_variants(Path::new("/a/a.js"), source, place("/l"));
         let expected = ["h", "/l/i"].map(|f| json!({ "/b": "c/d/e", "f": f, "j": null }));
         assert_eq!(found, expected);
     }
@@ -1205,12 +1228,16 @@ mod tests {
                 vec![json!({ "c": "y", "d": ["1", "3"] })],
             ),
             (
+                "export default { a: [...b, 'c'] }",
+                vec![json!({ "a": [null, "c"] })],
+            ),
+            (
                 "module.exports = { a: [new b.ProvidePlugin({ c: 'd' })] }",
                 vec![json!({ "a": [{ "ProvidePlugin": { "c": "d" } }] })],
             ),
         ];
         for (source, expected) in cases {
-            let mut found = parse_variants(Path::new("/p/x/a.js"), source, "/p");
+            let mut found = parse_variants(Path::new("/p/x/a.js"), source, place("/p"));
             found.sort_by_key(Value::to_string);
             assert_eq!(found, expected, "{source}");
         }

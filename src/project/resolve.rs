@@ -432,7 +432,7 @@ pub struct Subpaths<'a> {
     /// The key in `exports` or `imports`.
     key: &'a str,
     /// What its `*` stands for.
-    rest: Option<String>,
+    pub rest: Option<String>,
 }
 
 pub fn find_export<'a>(exports: &'a Value, key: Cow<'a, str>) -> Option<Subpaths<'a>> {
@@ -465,7 +465,8 @@ pub fn find_export<'a>(exports: &'a Value, key: Cow<'a, str>) -> Option<Subpaths
     longest.map(|(_, found)| found)
 }
 
-fn first_target(target: &Value) -> Option<&str> {
+/// The target that Node.js would take, more or less.
+pub fn first_target(target: &Value) -> Option<&str> {
     match target {
         Value::String(target) => Some(target),
         Value::Array(targets) => targets.iter().find_map(first_target),

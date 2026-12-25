@@ -10,7 +10,7 @@ use crate::{
         path::{dirname, extension, is_in_node_modules, join},
         resolve::package_of,
     },
-    value::{self, strings},
+    value::strings,
 };
 
 pub const CONFIG: &str = "jest.config.{js,ts,mjs,mts,cjs,cts,json}";
@@ -63,16 +63,21 @@ fn in_root(name: &str, root: &str) -> String {
 }
 
 /// Adds what the preset at a path has.
-fn with_preset(config: Map<String, Value>, dir: &str, depth: usize) -> Map<String, Value> {
+fn with_preset(
+    config: Map<String, Value>,
+    dir: &str,
+    project: &Project,
+    depth: usize,
+) -> Map<String, Value> {
     let preset = text(&config, "preset").filter(|preset| is_internal(preset) && depth > 0);
     let Some(path) = preset.map(|preset| join(dir, preset)) else {
         return config;
     };
     let source = std::fs::read_to_string(&path).unwrap_or_default();
-    let mut presets = value::parse_variants(Path::new(&path), &source, dir).into_iter();
+    let mut presets = project.values_in(&path, &source, dir).into_iter();
     match presets.next() {
         Some(Value::Object(preset)) => {
-            let mut combined = with_preset(preset, dirname(&path), depth - 1);
+            let mut combined = with_preset(preset, dirname(&path), project, depth - 1);
             combined.extend(config);
             combined
         }
@@ -81,7 +86,7 @@ fn with_preset(config: Map<String, Value>, dir: &str, depth: usize) -> Map<Strin
 }
 
 fn find_dependencies(config: Map<String, Value>, root: &str, file: &ConfigFile) -> Vec<Input> {
-    let config = with_preset(config, root, 8);
+    let config = with_preset(config, root, file.project, 8);
     let list = |key: &str| strings(config.get(key));
     let first = |key: &str| match config.get(key) {
         Some(Value::Array(items)) => items.first()?.as_str(),
