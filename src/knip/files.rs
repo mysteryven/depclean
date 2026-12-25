@@ -673,7 +673,15 @@ impl Follower<'_, '_> {
             };
             let globs = match (&pattern.base, glob.strip_prefix('/')) {
                 (Base::File, Some(glob)) => vec![join(&escape(workspace), glob)],
-                (Base::File, None) => self.resolver.expand(glob, dir),
+                (Base::File, None) => {
+                    let globs = self.resolver.expand(glob, dir).into_iter();
+                    // Aliases lead to paths, where the root isn't a pattern.
+                    let globs = globs.map(|glob| match relative(self.root, &glob) {
+                        Some(path) => join(&escape(self.root), path),
+                        None => glob,
+                    });
+                    globs.collect()
+                }
                 _ => vec![glob.to_string()],
             };
             let globs = globs.into_iter().map(|glob| join(&escape(&base), &glob));
