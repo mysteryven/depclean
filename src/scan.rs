@@ -6,7 +6,7 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
 use oxc_parser::{ParseOptions, Parser};
-use oxc_semantic::SemanticBuilder;
+use oxc_semantic::{Semantic, SemanticBuilder};
 use oxc_span::SourceType;
 use regex::Regex;
 
@@ -187,6 +187,32 @@ pub fn parse<T>(
         return Err(to_error(diagnostic));
     }
     Ok(read(&parsed.program))
+}
+
+/// Parses with what is needed to follow names. Only code that can't be parsed
+/// at all is an error.
+pub fn parse_with_nodes<T>(
+    source: &str,
+    source_type: SourceType,
+    read: impl FnOnce(&Semantic) -> T,
+) -> Option<T> {
+    if is_deeply_nested(source) {
+        return None;
+    }
+    let allocator = Allocator::default();
+    let options = ParseOptions {
+        preserve_parens: false,
+        ..ParseOptions::default()
+    };
+    let parser = Parser::new(&allocator, source, source_type).with_options(options);
+    let parsed = parser.parse();
+    if !parsed.diagnostics.is_empty() {
+        return None;
+    }
+    let built = SemanticBuilder::new()
+        .with_build_nodes(true)
+        .build(&parsed.program);
+    Some(read(&built.semantic))
 }
 
 /// Recursing into very deep code would overflow the stack, which aborts the

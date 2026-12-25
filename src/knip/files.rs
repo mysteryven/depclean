@@ -119,12 +119,12 @@ fn follow(
             .flat_map_iter(|file| {
                 let source = fs::read(&file).unwrap_or_default();
                 let imports = imports::find(&file, &String::from_utf8_lossy(&source));
-                let found = imports.unwrap_or_default().found.into_iter();
-                let found = found.filter_map(|(specifier, kind)| {
-                    let path = resolver.resolve(&specifier, &file)?;
+                let found = imports.unwrap_or_default().imports.into_iter();
+                let found = found.filter_map(|import| {
+                    let path = resolver.resolve(&import.specifier, &file)?;
                     EXTENSIONS
                         .contains(&extension(&path))
-                        .then_some((path, kind))
+                        .then_some((path, import.kind))
                 });
                 found.collect::<Vec<_>>()
             })

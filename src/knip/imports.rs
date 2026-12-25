@@ -1,13 +1,17 @@
-//! Finds what a file refers to.
+//! Finds what a file refers to, and which exports of it are used.
 
-use std::sync::LazyLock;
+use std::collections::HashMap;
 
-use oxc_ast::ast::*;
+use oxc_ast::{ast::*, AstKind};
 use oxc_ast_visit::{walk, Visit};
+use oxc_semantic::{NodeId, Semantic, SymbolId};
 use oxc_span::{GetSpan, SourceType};
-use regex::Regex;
 
-use super::path::is_declaration;
+use super::{
+    comments,
+    exports::{self, Export, Position},
+    path::is_declaration,
+};
 use crate::scan;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,101 +20,432 @@ pub enum Kind {
     /// Started or read on its own, such as `new Worker(...)`. Nothing uses what
     /// it exports.
     Entry,
+    /// `declare module "a"`, which adds to a module that may not be a file.
+    Augment,
+}
+
+/// How a file uses another one.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Use {
+    /// `import { name as alias }`
+    Named { name: String, alias: Option<String> },
+    /// `import * as name`
+    Namespace(String),
+    /// `export { name as alias } from`, or `*` for `export * from`.
+    ReExport { name: String, alias: Option<String> },
+    /// `export * as name from`
+    ReExportNamespace(String),
+    /// `name.member`, with the local name, or only the name if it's passed on.
+    Member(String),
+    /// All members of an export are read.
+    Enumerated(String),
+}
+
+/// Everything in the file can be used.
+pub const OPAQUE: &str = "__opaque";
+/// `lazy(() => import("a"))` uses the default export, if there is one.
+pub const LOADER: &str = "__loader-default";
+pub const STAR: &str = "*";
+
+impl Use {
+    pub fn named(name: &str) -> Self {
+        Self::Named {
+            name: name.to_string(),
+            alias: None,
+        }
+    }
+
+    pub fn opaque() -> Self {
+        Self::named(OPAQUE)
+    }
+
+    fn import(name: &str, local: &str) -> Self {
+        Self::Named {
+            name: name.to_string(),
+            alias: (name != local).then(|| local.to_string()),
+        }
+    }
+
+    pub fn re_export(name: &str, exported: &str) -> Self {
+        Self::ReExport {
+            name: name.to_string(),
+            alias: (name != exported).then(|| exported.to_string()),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct Import {
+    pub specifier: String,
+    pub kind: Kind,
+    pub uses: Vec<Use>,
 }
 
 #[derive(Default)]
-pub struct Imports {
-    pub found: Vec<(String, Kind)>,
+pub struct Module {
+    pub imports: Vec<Import>,
+    pub exports: Vec<Export>,
+    /// Several names for the same thing.
+    pub duplicates: Vec<Vec<(String, Position)>>,
     pub has_exports: bool,
 }
 
 /// Returns nothing if the code is invalid.
-pub fn find(path: &str, source: &str) -> Option<Imports> {
+pub fn find(path: &str, source: &str) -> Option<Module> {
     let source_type = SourceType::from_path(path).ok()?;
     let is_script = matches!(path.rsplit('.').next(), Some("js" | "cjs" | "mjs" | "jsx"));
     let source_type = source_type.with_jsx(is_script || source_type.is_jsx());
-    let read = |program: &Program| {
-        let mut finder = Finder::default();
-        finder.visit_program(program);
-        finder.imports.has_exports = program.body.iter().any(is_export);
-        let start = program
-            .body
-            .first()
-            .map_or(u32::MAX, |first| first.span().start);
-        for comment in &program.comments {
-            let text =
-                &source[comment.content_span().start as usize..comment.content_span().end as usize];
-            finder.read_comment(text, comment.is_line(), comment.span.end <= start);
-        }
-        finder.imports
-    };
-    let parsed = scan::parse(source, source_type, read);
-    parsed
-        .or_else(|error| match is_script && !is_declaration(path) {
-            // Flow is mostly valid TypeScript.
-            true => scan::parse(source, SourceType::ts(), read),
-            false => Err(error),
-        })
-        .ok()
+    let read = |semantic: &Semantic| read(semantic, is_script);
+    let found = scan::parse_with_nodes(source, source_type, read);
+    found.or_else(|| match is_script && !is_declaration(path) {
+        // Flow is mostly valid TypeScript.
+        true => scan::parse_with_nodes(source, SourceType::ts(), read),
+        false => None,
+    })
 }
 
-/// `export {}` only makes the file a module.
-fn is_export(statement: &Statement) -> bool {
-    match statement {
-        Statement::ExportNamedDeclaration(export) => !export.specifiers.is_empty(),
-        Statement::ExportFromDeclaration(export) => !export.specifiers.is_empty(),
-        Statement::ExportDeclaration(_)
-        | Statement::ExportDefaultDeclaration(_)
-        | Statement::ExportAllDeclaration(_) => true,
-        _ => false,
-    }
+pub fn find_in(source: &str, source_type: SourceType) -> Vec<Import> {
+    let found = scan::parse_with_nodes(source, source_type, |semantic| read(semantic, false));
+    found.unwrap_or_default().imports
 }
 
-#[derive(Default)]
-struct Finder {
-    imports: Imports,
+fn read(semantic: &Semantic, is_script: bool) -> Module {
+    let program = semantic.nodes().program();
+    let mut finder = Finder::new(semantic);
+    finder.find_imports();
+    let mut module = exports::read(&mut finder, is_script);
+    finder.find_uses();
+    let start = program.body.first();
+    let start = start.map_or(u32::MAX, |first| first.span().start);
+    let source = semantic.source_text();
+    let noted = comments::find_imports(source, semantic.comments(), start);
+    finder.imports.extend(noted);
+    module.imports = finder.imports;
+    module
+}
+
+/// A local name for something imported.
+#[derive(Clone)]
+pub struct Binding {
+    import: usize,
+    local: String,
+    imported: String,
+    is_namespace: bool,
+    /// From `import()`, where all of its members are names of exports.
+    is_dynamic: bool,
+}
+
+/// Another name for a binding.
+struct Alias {
+    symbol: SymbolId,
+    of: Binding,
+    /// `alias.member` stands for the binding.
+    member: Option<String>,
+    is_accessed: bool,
+}
+
+pub struct Finder<'s, 'a> {
+    pub semantic: &'s Semantic<'a>,
+    pub imports: Vec<Import>,
+    pub bindings: HashMap<SymbolId, Binding>,
+    aliases: Vec<Alias>,
+    /// Aliases that are used by exporting them.
+    pub exported: Vec<SymbolId>,
     has_module: bool,
     has_worker: bool,
     has_child_process: bool,
 }
 
-impl Finder {
-    fn add(&mut self, specifier: Option<&str>, kind: Kind) {
-        if let Some(specifier) = specifier.filter(|specifier| !specifier.is_empty()) {
-            self.imports.found.push((specifier.to_string(), kind));
+impl<'s, 'a> Finder<'s, 'a> {
+    fn new(semantic: &'s Semantic<'a>) -> Self {
+        let mut finder = Self {
+            semantic,
+            imports: Vec::new(),
+            bindings: HashMap::new(),
+            aliases: Vec::new(),
+            exported: Vec::new(),
+            has_module: false,
+            has_worker: false,
+            has_child_process: false,
+        };
+        for statement in &semantic.nodes().program().body {
+            if let Statement::ImportDeclaration(import) = statement {
+                match import
+                    .source
+                    .value
+                    .as_str()
+                    .map(|name| name.trim_start_matches("node:"))
+                {
+                    Some("module") => finder.has_module = true,
+                    Some("worker_threads") => finder.has_worker = true,
+                    Some("child_process") => finder.has_child_process = true,
+                    _ => {}
+                }
+            }
+        }
+        finder
+    }
+
+    pub fn add(&mut self, specifier: Option<&str>, kind: Kind, uses: Vec<Use>) -> usize {
+        self.imports.push(Import {
+            specifier: specifier.unwrap_or_default().to_string(),
+            kind,
+            uses,
+        });
+        self.imports.len() - 1
+    }
+
+    pub fn add_use(&mut self, import: usize, used: Use) {
+        let uses = &mut self.imports[import].uses;
+        if !uses.contains(&used) {
+            uses.push(used);
         }
     }
 
-    fn read_comment(&mut self, text: &str, is_line: bool, is_leading: bool) {
-        static IMPORT: LazyLock<Regex> =
-            LazyLock::new(|| Regex::new(r#"\bimport\(\s*['"]([^'"]+)['"]\s*\)"#).unwrap());
-        static IMPORT_TAG: LazyLock<Regex> =
-            LazyLock::new(|| Regex::new(r#"(?m)^[\s*]*@import\s[^'"@]*['"]([^'"]+)['"]"#).unwrap());
-        static JSX: LazyLock<Regex> =
-            LazyLock::new(|| Regex::new(r"@jsxImportSource\s+(\S+)").unwrap());
-        static REFERENCE: LazyLock<Regex> = LazyLock::new(|| {
-            Regex::new(r#"^/\s*<reference\s+(?:types|path)\s*=\s*['"](.+?)['"][^/]*/>"#).unwrap()
-        });
-        static ENVIRONMENT: LazyLock<Regex> =
-            LazyLock::new(|| Regex::new(r"@(?:vitest|jest)-environment\s+(\.[\w./-]+)").unwrap());
+    /// Records that the export `name` is something imported.
+    pub fn re_export(&mut self, binding: &Binding, name: &str) {
+        let used = match binding.is_namespace {
+            true => Use::ReExportNamespace(name.to_string()),
+            false => Use::re_export(&binding.imported, name),
+        };
+        self.add_use(binding.import, used);
+    }
 
-        let mut patterns: Vec<(&Regex, Kind)> = vec![(&JSX, Kind::Import)];
-        if !is_line {
-            patterns.extend([(&*IMPORT, Kind::Import), (&*IMPORT_TAG, Kind::Import)]);
-        } else if is_leading {
-            patterns.push((&REFERENCE, Kind::Import));
-        }
-        if is_leading {
-            patterns.push((&ENVIRONMENT, Kind::Entry));
-        }
-        for (pattern, kind) in patterns {
-            for found in pattern.captures_iter(text) {
-                self.add(found.get(1).map(|found| found.as_str()), kind);
+    /// Records that a member of the export `path` has all of something imported.
+    pub fn spread_export(&mut self, binding: &Binding, path: &str) {
+        self.add_use(binding.import, Use::re_export(&binding.local, path));
+    }
+
+    /// Records `export = name`.
+    pub fn assign_export(&mut self, binding: &Binding) {
+        self.add_use(binding.import, Use::re_export(&binding.local, "default"));
+        self.add_use(binding.import, Use::Member(binding.local.clone()));
+    }
+
+    pub fn binding_of(&self, name: &IdentifierReference) -> Option<Binding> {
+        let scoping = self.semantic.scoping();
+        let reference = scoping.get_reference(name.reference_id.get()?);
+        self.bindings.get(&reference.symbol_id()?).cloned()
+    }
+
+    fn bind(&mut self, local: &BindingIdentifier, import: usize, imported: &str, is_dynamic: bool) {
+        let binding = Binding {
+            import,
+            local: local.name.to_string(),
+            imported: imported.to_string(),
+            is_namespace: imported == STAR,
+            is_dynamic: is_dynamic && imported == STAR,
+        };
+        self.bindings.insert(local.symbol_id(), binding);
+    }
+
+    fn find_imports(&mut self) {
+        let nodes = self.semantic.nodes();
+        for node in nodes.iter() {
+            match node.kind() {
+                AstKind::ImportDeclaration(import) => {
+                    let is_top = matches!(nodes.parent_kind(node.id()), AstKind::Program(_));
+                    self.read_import(import, is_top);
+                }
+                AstKind::ExportAllDeclaration(export) => {
+                    let used = match &export.exported {
+                        Some(name) => Use::ReExportNamespace(name.name().to_string()),
+                        None => Use::re_export(STAR, STAR),
+                    };
+                    self.add(export.source.value.as_str(), Kind::Import, vec![used]);
+                }
+                AstKind::ExportFromDeclaration(export) => {
+                    let uses = export.specifiers.iter().map(|specifier| {
+                        Use::re_export(&specifier.local.name(), &specifier.exported.name())
+                    });
+                    let uses = uses.collect();
+                    self.add(export.source.value.as_str(), Kind::Import, uses);
+                }
+                AstKind::TSImportEqualsDeclaration(import) => {
+                    if let TSModuleReference::ExternalModuleReference(module) =
+                        &import.module_reference
+                    {
+                        let uses = vec![Use::import("default", &import.id.name)];
+                        let specifier = module.expression.value.as_str();
+                        let index = self.add(specifier, Kind::Import, uses);
+                        self.bind(&import.id, index, "default", false);
+                    }
+                }
+                AstKind::TSImportType(import) => {
+                    let mut uses = Vec::new();
+                    if let Some(qualifier) = &import.qualifier {
+                        let names = qualified_names(qualifier);
+                        uses.push(Use::named(&names[0]));
+                        uses.extend(
+                            (2..=names.len()).map(|end| Use::Member(names[..end].join("."))),
+                        );
+                        if names.len() == 1 {
+                            uses.push(Use::Member(names[0].clone()));
+                        }
+                    }
+                    self.add(import.source.value.as_str(), Kind::Import, uses);
+                }
+                AstKind::TSExternalModuleDeclaration(module) => {
+                    let names = augmentations(module);
+                    let uses = names.iter().map(|name| Use::named(name)).collect();
+                    self.add(module.id.value.as_str(), Kind::Augment, uses);
+                }
+                AstKind::ImportExpression(import) => self.read_dynamic(node.id(), import),
+                AstKind::CallExpression(call) => self.read_call(node.id(), call),
+                AstKind::NewExpression(new) => self.read_new(new),
+                _ => {}
             }
         }
     }
 
-    fn read_call(&mut self, call: &CallExpression) {
+    fn read_import(&mut self, import: &ImportDeclaration, is_top: bool) {
+        let index = self.add(import.source.value.as_str(), Kind::Import, Vec::new());
+        if !is_top {
+            return self.add_use(index, Use::opaque());
+        }
+        for specifier in import.specifiers.iter().flatten() {
+            let (name, local) = match specifier {
+                ImportDeclarationSpecifier::ImportSpecifier(specifier) => {
+                    (specifier.imported.name().to_string(), &specifier.local)
+                }
+                ImportDeclarationSpecifier::ImportDefaultSpecifier(specifier) => {
+                    ("default".to_string(), &specifier.local)
+                }
+                ImportDeclarationSpecifier::ImportNamespaceSpecifier(specifier) => {
+                    self.add_use(index, Use::Namespace(specifier.local.name.to_string()));
+                    self.bind(&specifier.local, index, STAR, false);
+                    continue;
+                }
+            };
+            self.add_use(index, Use::import(&name, &local.name));
+            self.bind(local, index, &name, false);
+        }
+    }
+
+    fn read_dynamic(&mut self, id: NodeId, import: &ImportExpression) {
+        let Some(specifier) = expression_text(&import.source) else {
+            return;
+        };
+        let index = self.add(Some(specifier), Kind::Import, Vec::new());
+        let nodes = self.semantic.nodes();
+        let (mut child, mut parent) = (id, nodes.parent_id(id));
+        let is_awaited = matches!(nodes.kind(parent), AstKind::AwaitExpression(_));
+        if is_awaited {
+            (child, parent) = (parent, nodes.parent_id(parent));
+        }
+        match nodes.kind(parent) {
+            AstKind::VariableDeclarator(declarator) => {
+                let is_named = matches!(declarator.id, BindingPattern::BindingIdentifier(_));
+                if is_awaited || !is_named {
+                    return self.bind_dynamic(&declarator.id, index);
+                }
+            }
+            AstKind::StaticMemberExpression(member) if is_awaited => {
+                return self.read_member_of(index, &member.property.name);
+            }
+            AstKind::ComputedMemberExpression(member) if is_awaited => {
+                if let Some(name) = expression_text(&member.expression) {
+                    return self.read_member_of(index, name);
+                }
+            }
+            AstKind::StaticMemberExpression(member) if member.property.name == "then" => {
+                if let AstKind::CallExpression(call) = nodes.parent_kind(parent) {
+                    let params = match call.arguments.first() {
+                        Some(Argument::ArrowFunctionExpression(function)) => Some(&function.params),
+                        Some(Argument::FunctionExpression(function)) => Some(&function.params),
+                        _ => None,
+                    };
+                    let param = params.and_then(|params| params.items.first());
+                    if let Some(param) = param {
+                        return self.bind_dynamic(&param.pattern, index);
+                    }
+                }
+            }
+            AstKind::ArrayExpression(array) => {
+                let span = nodes.kind(child).span();
+                let mut before = array.elements.iter();
+                let mut before = before.by_ref().take_while(|element| element.span() != span);
+                let has_spread = before.any(|element| element.is_spread());
+                let pattern = self.awaited_together(parent).filter(|_| !has_spread);
+                if let Some(pattern) = pattern {
+                    let mut elements = array.elements.iter();
+                    let position = elements.position(|element| element.span() == span);
+                    let element = position.and_then(|position| pattern.elements.get(position));
+                    if let Some(Some(element)) = element {
+                        self.bind_dynamic(element, index);
+                    }
+                    return;
+                }
+            }
+            AstKind::ArrowFunctionExpression(_) => {
+                let outer = nodes.parent_kind(parent);
+                if matches!(outer, AstKind::CallExpression(call) if call.callee.span() != nodes.kind(parent).span())
+                {
+                    return self.add_use(index, Use::named(LOADER));
+                }
+            }
+            _ => {}
+        }
+        self.add_use(index, Use::opaque());
+    }
+
+    fn read_member_of(&mut self, import: usize, name: &str) {
+        self.add_use(import, Use::named(name));
+        self.add_use(import, Use::Enumerated(name.to_string()));
+    }
+
+    /// The pattern of `const [a, b] = await Promise.all([...])`.
+    fn awaited_together(&self, array: NodeId) -> Option<&'s ArrayPattern<'a>> {
+        let nodes = self.semantic.nodes();
+        let call = nodes.parent_id(array);
+        let AstKind::CallExpression(all) = nodes.kind(call) else {
+            return None;
+        };
+        let member = all.callee.as_member_expression()?;
+        let is_all = member_name(member) == Some("all")
+            && matches!(member.object(), Expression::Identifier(name) if name.name == "Promise");
+        let awaited = nodes.parent_id(call);
+        if !is_all || !matches!(nodes.kind(awaited), AstKind::AwaitExpression(_)) {
+            return None;
+        }
+        match nodes.parent_kind(awaited) {
+            AstKind::VariableDeclarator(declarator) => match &declarator.id {
+                BindingPattern::ArrayPattern(pattern) => Some(pattern),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn bind_dynamic(&mut self, pattern: &BindingPattern, import: usize) {
+        match pattern {
+            BindingPattern::BindingIdentifier(local) => {
+                self.add_use(import, Use::import("default", &local.name));
+                self.bind(local, import, STAR, true);
+            }
+            BindingPattern::ObjectPattern(pattern) => {
+                for property in &pattern.properties {
+                    let Some(name) = key_name(&property.key) else {
+                        continue;
+                    };
+                    if let BindingPattern::BindingIdentifier(local) = &property.value {
+                        self.add_use(import, Use::import(&name, &local.name));
+                        self.bind(local, import, &name, true);
+                    } else {
+                        self.add_use(import, Use::named(&name));
+                    }
+                }
+                let rest = pattern.rest.as_ref().map(|rest| &rest.argument);
+                if let Some(BindingPattern::BindingIdentifier(local)) = rest {
+                    self.add_use(import, Use::Namespace(local.name.to_string()));
+                    self.bind(local, import, STAR, true);
+                }
+            }
+            _ => self.add_use(import, Use::opaque()),
+        }
+    }
+
+    fn read_call(&mut self, id: NodeId, call: &CallExpression) {
         let first = call.arguments.first();
         let Some(specifier) = first.and_then(argument_text) else {
             // `fork(path.join(__dirname, "a.js"))`
@@ -118,19 +453,22 @@ impl Finder {
                 method_name(&call.callee),
                 Some("fork" | "spawn" | "spawnSync" | "execFile" | "execFileSync")
             );
-            if self.has_child_process && is_start {
-                self.add(first.and_then(path_in_dir).as_deref(), Kind::Entry);
+            if let Some(path) = first.and_then(path_in_dir) {
+                if self.has_child_process && is_start {
+                    self.add(Some(&path), Kind::Entry, Vec::new());
+                }
             }
             return;
         };
+        let specifier = Some(specifier);
         match &call.callee {
             Expression::Identifier(name) if name.name == "require" => {
                 if call.arguments.len() == 1 {
-                    self.add(Some(specifier), Kind::Import);
+                    self.read_require(id, specifier);
                 }
             }
             Expression::Identifier(name) if name.name == "register" && self.has_module => {
-                self.add(Some(specifier), Kind::Entry);
+                self.add(specifier, Kind::Entry, Vec::new());
             }
             Expression::StaticMemberExpression(member) if member.property.name == "resolve" => {
                 let is_resolver = match &member.object {
@@ -138,76 +476,409 @@ impl Finder {
                     object => matches!(object, Expression::ImportMeta(_)),
                 };
                 if is_resolver {
-                    self.add(Some(specifier), Kind::Entry);
+                    self.add(specifier, Kind::Entry, Vec::new());
                 }
             }
             Expression::StaticMemberExpression(member) if member.property.name == "register" => {
                 let is_module = matches!(&member.object, Expression::Identifier(object) if object.name == "module");
                 if is_module && self.has_module {
-                    self.add(Some(specifier), Kind::Entry);
+                    self.add(specifier, Kind::Entry, Vec::new());
                 }
             }
             _ => {}
         }
     }
-}
 
-impl<'a> Visit<'a> for Finder {
-    fn visit_import_declaration(&mut self, import: &ImportDeclaration<'a>) {
-        let specifier = import.source.value.as_str();
-        match specifier.map(|name| name.trim_start_matches("node:")) {
-            Some("module") => self.has_module = true,
-            Some("worker_threads") => self.has_worker = true,
-            Some("child_process") => self.has_child_process = true,
+    fn read_require(&mut self, id: NodeId, specifier: Option<&str>) {
+        let index = self.add(specifier, Kind::Import, vec![Use::named("default")]);
+        let nodes = self.semantic.nodes();
+        let mut parent = nodes.parent_id(id);
+        while is_assertion(nodes.kind(parent)) {
+            parent = nodes.parent_id(parent);
+        }
+        match nodes.kind(parent) {
+            AstKind::VariableDeclarator(declarator) => match &declarator.id {
+                BindingPattern::BindingIdentifier(local) => {
+                    self.add_use(index, Use::import("default", &local.name));
+                }
+                BindingPattern::ObjectPattern(pattern) => {
+                    for property in &pattern.properties {
+                        let Some(name) = key_name(&property.key) else {
+                            continue;
+                        };
+                        let local = match &property.value {
+                            BindingPattern::BindingIdentifier(local) => local.name.as_str(),
+                            _ => &name,
+                        };
+                        self.add_use(index, Use::import(&name, local));
+                    }
+                    let rest = pattern.rest.as_ref().map(|rest| &rest.argument);
+                    if let Some(BindingPattern::BindingIdentifier(local)) = rest {
+                        self.add_use(index, Use::Namespace(local.name.to_string()));
+                    }
+                }
+                _ => {}
+            },
+            AstKind::StaticMemberExpression(member) => {
+                // `exports.a = require("b").c` only passes it on.
+                let is_passed_on = matches!(
+                    nodes.parent_kind(parent),
+                    AstKind::AssignmentExpression(assignment) if exports::exported_name(&assignment.left).is_some()
+                );
+                if !is_passed_on {
+                    self.add_use(index, Use::named(&member.property.name));
+                }
+            }
+            AstKind::ComputedMemberExpression(member) => {
+                if let Some(name) = expression_text(&member.expression) {
+                    self.add_use(index, Use::named(name));
+                }
+            }
             _ => {}
         }
-        self.add(specifier, Kind::Import);
     }
 
-    fn visit_export_from_declaration(&mut self, export: &ExportFromDeclaration<'a>) {
-        self.add(export.source.value.as_str(), Kind::Import);
-    }
-
-    fn visit_export_all_declaration(&mut self, export: &ExportAllDeclaration<'a>) {
-        self.add(export.source.value.as_str(), Kind::Import);
-    }
-
-    fn visit_import_expression(&mut self, import: &ImportExpression<'a>) {
-        self.add(expression_text(&import.source), Kind::Import);
-        walk::walk_import_expression(self, import);
-    }
-
-    fn visit_ts_import_type(&mut self, import: &TSImportType<'a>) {
-        self.add(import.source.value.as_str(), Kind::Import);
-        walk::walk_ts_import_type(self, import);
-    }
-
-    fn visit_ts_external_module_reference(&mut self, reference: &TSExternalModuleReference<'a>) {
-        self.add(reference.expression.value.as_str(), Kind::Import);
-    }
-
-    fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
-        self.read_call(call);
-        walk::walk_call_expression(self, call);
-    }
-
-    fn visit_new_expression(&mut self, new: &NewExpression<'a>) {
-        if let Expression::Identifier(callee) = &new.callee {
-            let first = new.arguments.first();
-            // `new URL("./a.js", import.meta.url)`
-            let is_url = matches!(new.arguments.get(1), Some(Argument::StaticMemberExpression(base))
-                if base.property.name == "url" && matches!(base.object, Expression::ImportMeta(_)));
-            if callee.name == "URL" && is_url {
-                self.add(first.and_then(argument_text), Kind::Entry);
-            } else if callee.name == "Worker" && self.has_worker {
-                self.add(first.and_then(path_in_dir).as_deref(), Kind::Entry);
+    fn read_new(&mut self, new: &NewExpression) {
+        let Expression::Identifier(callee) = &new.callee else {
+            return;
+        };
+        let first = new.arguments.first();
+        // `new URL("./a.js", import.meta.url)`
+        let is_url = matches!(new.arguments.get(1), Some(Argument::StaticMemberExpression(base))
+            if base.property.name == "url" && matches!(base.object, Expression::ImportMeta(_)));
+        if callee.name == "URL" && is_url {
+            if let Some(specifier) = first.and_then(argument_text) {
+                self.add(Some(specifier), Kind::Entry, Vec::new());
+            }
+        } else if callee.name == "Worker" && self.has_worker {
+            if let Some(path) = first.and_then(path_in_dir) {
+                self.add(Some(&path), Kind::Entry, Vec::new());
             }
         }
-        walk::walk_new_expression(self, new);
+    }
+
+    fn find_uses(&mut self) {
+        let mut bindings: Vec<_> = self.bindings.clone().into_iter().collect();
+        bindings.sort_by_key(|(symbol, _)| *symbol);
+        for (symbol, binding) in bindings {
+            for reference in self.semantic.symbol_references(symbol) {
+                self.read_use(&binding, reference.node_id());
+            }
+        }
+        for mut alias in std::mem::take(&mut self.aliases) {
+            for reference in self.semantic.symbol_references(alias.symbol) {
+                self.read_alias(&mut alias, reference.node_id());
+            }
+            let is_exported = self.exported.contains(&alias.symbol);
+            if alias.of.is_namespace && !alias.is_accessed && !is_exported {
+                self.add_use(alias.of.import, Use::opaque());
+            }
+        }
+    }
+
+    /// Something else gets the whole namespace.
+    fn pass_on(&mut self, binding: &Binding) {
+        if binding.is_dynamic {
+            self.add_use(binding.import, Use::opaque());
+        } else if binding.is_namespace {
+            self.add_use(binding.import, Use::Member(binding.local.clone()));
+        }
+    }
+
+    fn add_alias(&mut self, id: &BindingIdentifier, of: &Binding, member: Option<String>) {
+        self.aliases.push(Alias {
+            symbol: id.symbol_id(),
+            of: of.clone(),
+            member,
+            is_accessed: false,
+        });
+    }
+
+    fn read_use(&mut self, binding: &Binding, id: NodeId) {
+        let nodes = self.semantic.nodes();
+        let span = nodes.kind(id).span();
+        let parent = nodes.parent_id(id);
+        let outer = nodes.parent_id(parent);
+        let import = binding.import;
+        match nodes.kind(parent) {
+            AstKind::StaticMemberExpression(_) | AstKind::ComputedMemberExpression(_) => {
+                self.read_member(binding, id);
+            }
+            AstKind::TSQualifiedName(_) => {
+                let mut path = binding.local.clone();
+                let mut parent = parent;
+                while let AstKind::TSQualifiedName(name) = nodes.kind(parent) {
+                    path = format!("{path}.{}", name.right.name);
+                    self.add_use(import, Use::Member(path.clone()));
+                    parent = nodes.parent_id(parent);
+                }
+            }
+            AstKind::JSXMemberExpression(member) => {
+                let path = format!("{}.{}", binding.local, member.property.name);
+                self.add_use(import, Use::Member(path));
+            }
+            AstKind::TSTypeReference(_) | AstKind::TSTypeQuery(_) => {
+                self.add_use(import, Use::Member(binding.local.clone()));
+            }
+            AstKind::VariableDeclarator(declarator) => match &declarator.id {
+                BindingPattern::BindingIdentifier(local) => {
+                    self.add_alias(local, binding, None);
+                    self.pass_on(binding);
+                }
+                BindingPattern::ObjectPattern(pattern) => {
+                    self.destructure(binding, pattern, &[]);
+                }
+                _ => {}
+            },
+            AstKind::ConditionalExpression(condition) if condition.test.span() != span => {
+                if let AstKind::VariableDeclarator(declarator) = nodes.kind(outer) {
+                    if let BindingPattern::BindingIdentifier(local) = &declarator.id {
+                        self.add_alias(local, binding, None);
+                        self.pass_on(binding);
+                    }
+                }
+            }
+            AstKind::AssignmentPattern(pattern) if pattern.right.span() == span => {
+                if let BindingPattern::BindingIdentifier(local) = &pattern.left {
+                    self.add_alias(local, binding, None);
+                }
+                self.add_use(
+                    import,
+                    match binding.is_namespace {
+                        true => Use::opaque(),
+                        false => Use::Member(binding.local.clone()),
+                    },
+                );
+            }
+            AstKind::SpreadElement(_) => {
+                if let AstKind::VariableDeclarator(declarator) = nodes.parent_kind(outer) {
+                    if let BindingPattern::BindingIdentifier(local) = &declarator.id {
+                        self.add_alias(local, binding, None);
+                    }
+                }
+                self.pass_on(binding);
+            }
+            AstKind::ObjectProperty(property) if !property.computed => {
+                match nodes.parent_kind(outer) {
+                    AstKind::VariableDeclarator(declarator) if binding.is_namespace => {
+                        self.add_use(import, Use::Member(binding.local.clone()));
+                        if let BindingPattern::BindingIdentifier(local) = &declarator.id {
+                            let member = key_name(&property.key);
+                            self.add_alias(local, binding, member);
+                        }
+                    }
+                    AstKind::CallExpression(_) | AstKind::ExportDefaultDeclaration(_) => {
+                        self.pass_on(binding);
+                    }
+                    _ => {}
+                }
+            }
+            AstKind::CallExpression(call) if call.callee.span() != span => {
+                let is_object = matches!(&call.callee, Expression::StaticMemberExpression(member)
+                    if matches!(&member.object, Expression::Identifier(name) if name.name == "Object")
+                        && matches!(member.property.name.as_str(), "keys" | "values" | "entries" | "getOwnPropertyNames"));
+                match (is_object, binding.is_namespace) {
+                    (true, true) => self.add_use(import, Use::opaque()),
+                    (true, false) => {
+                        self.add_use(import, Use::Member(binding.local.clone()));
+                        self.add_use(import, Use::Enumerated(binding.imported.clone()));
+                    }
+                    (false, _) => self.pass_on(binding),
+                }
+            }
+            AstKind::ForInStatement(statement) if statement.right.span() == span => {
+                self.add_use(
+                    import,
+                    match binding.is_namespace {
+                        true => Use::opaque(),
+                        false => Use::Enumerated(binding.imported.clone()),
+                    },
+                );
+            }
+            AstKind::ForOfStatement(_) | AstKind::ArrayExpression(_) if binding.is_namespace => {
+                if matches!(nodes.kind(outer), AstKind::CallExpression(_)) {
+                    self.pass_on(binding);
+                }
+                self.add_use(import, Use::opaque());
+            }
+            AstKind::ReturnStatement(_) => self.pass_on(binding),
+            AstKind::AssignmentExpression(_) if binding.is_dynamic => self.pass_on(binding),
+            _ => {}
+        }
+    }
+
+    /// Reads the chain of members that starts at a binding.
+    fn read_member(&mut self, binding: &Binding, id: NodeId) {
+        let import = binding.import;
+        let (names, end, last) = self.member_path(id);
+        let is_number = |text: &str| text.parse::<u32>().is_ok();
+        let path_to = |names: &[String]| {
+            let names =
+                std::iter::once(binding.local.as_str()).chain(names.iter().map(String::as_str));
+            Use::Member(names.collect::<Vec<_>>().join("."))
+        };
+        for end in 1..=names.len() {
+            match binding.is_dynamic {
+                true if end == 1 => self.add_use(import, Use::named(&names[0])),
+                true => self.add_use(import, Use::Member(names[..end].join("."))),
+                false => self.add_use(import, path_to(&names[..end])),
+            }
+        }
+        let text = match &last {
+            Some(Some(text)) if !is_number(text) => Some(text.clone()),
+            _ => None,
+        };
+        match (names.len(), last, text) {
+            (0 | 1, Some(_), Some(text)) if names.is_empty() || binding.is_namespace => {
+                match binding.is_dynamic && names.is_empty() {
+                    true => self.add_use(import, Use::named(&text)),
+                    false => self.add_use(import, path_to(&[names.clone(), vec![text]].concat())),
+                }
+            }
+            (0, Some(Some(number)), None) if binding.is_namespace => {
+                self.add_use(import, path_to(&[number]));
+            }
+            (0, Some(_), None) => self.add_use(
+                import,
+                match binding.is_namespace {
+                    true => Use::opaque(),
+                    false => Use::Enumerated(binding.imported.clone()),
+                },
+            ),
+            (1, Some(_), None) if binding.is_namespace => {
+                self.add_use(import, Use::Enumerated(names[0].clone()));
+            }
+            _ => {}
+        }
+        // `const { a } = binding.member`
+        if let AstKind::VariableDeclarator(declarator) = self.semantic.nodes().parent_kind(end) {
+            if let BindingPattern::ObjectPattern(pattern) = &declarator.id {
+                self.destructure(binding, pattern, &names);
+            }
+        }
+    }
+
+    /// The static members from a node on, the last node of them, and what a
+    /// computed member after them has as its text.
+    #[allow(clippy::type_complexity)]
+    pub fn member_path(&self, id: NodeId) -> (Vec<String>, NodeId, Option<Option<String>>) {
+        let nodes = self.semantic.nodes();
+        let (mut names, mut child) = (Vec::new(), id);
+        loop {
+            let parent = nodes.parent_id(child);
+            let span = nodes.kind(child).span();
+            match nodes.kind(parent) {
+                AstKind::StaticMemberExpression(member) if member.object.span() == span => {
+                    names.push(member.property.name.to_string());
+                    child = parent;
+                }
+                AstKind::ComputedMemberExpression(member) if member.object.span() == span => {
+                    let text = expression_text(&member.expression).map(String::from);
+                    return (names, parent, Some(text));
+                }
+                AstKind::ChainExpression(_) => child = parent,
+                _ => return (names, child, None),
+            }
+        }
+    }
+
+    fn destructure(&mut self, binding: &Binding, pattern: &ObjectPattern, path: &[String]) {
+        let import = binding.import;
+        let root = match binding.is_namespace {
+            true => &binding.local,
+            false => &binding.imported,
+        };
+        let prefix = std::iter::once(root).chain(path).cloned();
+        let prefix = prefix.collect::<Vec<_>>().join(".");
+        for property in &pattern.properties {
+            let Some(name) = key_name(&property.key) else {
+                continue;
+            };
+            if !binding.is_dynamic {
+                self.add_use(import, Use::Member(format!("{prefix}.{name}")));
+            } else if path.is_empty() {
+                self.add_use(import, Use::named(&name));
+            }
+        }
+        if pattern.rest.is_some() && binding.is_namespace && path.is_empty() {
+            self.add_use(import, Use::opaque());
+        }
+    }
+
+    fn read_alias(&mut self, alias: &mut Alias, id: NodeId) {
+        let (mut names, _, last) = self.member_path(id);
+        if let Some(member) = &alias.member {
+            if names.first() != Some(member) {
+                return;
+            }
+            names.remove(0);
+        }
+        let name = names.into_iter().next().or(last.clone().flatten());
+        let used = match name.filter(|name| name.parse::<u32>().is_err()) {
+            Some(name) => Use::Member(format!("{}.{name}", alias.of.local)),
+            None if last.is_some() && alias.member.is_none() => {
+                Use::Enumerated(alias.of.imported.clone())
+            }
+            None => return,
+        };
+        alias.is_accessed = true;
+        self.add_use(alias.of.import, used);
     }
 }
 
-fn expression_text<'b>(expression: &'b Expression) -> Option<&'b str> {
+fn is_assertion(kind: AstKind) -> bool {
+    matches!(
+        kind,
+        AstKind::TSAsExpression(_)
+            | AstKind::TSSatisfiesExpression(_)
+            | AstKind::TSNonNullExpression(_)
+            | AstKind::TSTypeAssertion(_)
+            | AstKind::ParenthesizedExpression(_)
+    )
+}
+
+fn qualified_names(qualifier: &TSImportTypeQualifier) -> Vec<String> {
+    match qualifier {
+        TSImportTypeQualifier::Identifier(name) => vec![name.name.to_string()],
+        TSImportTypeQualifier::QualifiedName(name) => {
+            let mut names = qualified_names(&name.left);
+            names.push(name.right.name.to_string());
+            names
+        }
+    }
+}
+
+/// The types that `declare module "./a" { ... }` uses without declaring them.
+fn augmentations(module: &TSExternalModuleDeclaration) -> Vec<String> {
+    #[derive(Default)]
+    struct Types(Vec<String>);
+    impl<'a> Visit<'a> for Types {
+        fn visit_ts_type_name(&mut self, name: &TSTypeName<'a>) {
+            if let TSTypeName::IdentifierReference(name) = name {
+                self.0.push(name.name.to_string());
+            }
+            walk::walk_ts_type_name(self, name);
+        }
+    }
+    let Some(body) = &module.body else {
+        return Vec::new();
+    };
+    let mut types = Types::default();
+    types.visit_ts_module_block(body);
+    let declared: Vec<&str> = body.body.iter().filter_map(declared_name).collect();
+    types.0.retain(|name| !declared.contains(&name.as_str()));
+    types.0
+}
+
+fn declared_name<'b>(statement: &'b Statement) -> Option<&'b str> {
+    let id = match statement {
+        Statement::ExportDeclaration(export) => export.declaration.id(),
+        statement => statement.as_declaration().and_then(Declaration::id),
+    };
+    id.map(|id| id.name.as_str())
+}
+
+pub fn expression_text<'b>(expression: &'b Expression) -> Option<&'b str> {
     match expression {
         Expression::StringLiteral(text) => text.value.as_str(),
         Expression::TemplateLiteral(text) if text.expressions.is_empty() => {
@@ -217,7 +888,17 @@ fn expression_text<'b>(expression: &'b Expression) -> Option<&'b str> {
     }
 }
 
-fn argument_text<'b>(argument: &'b Argument) -> Option<&'b str> {
+/// The name of a property, unless it's computed from something.
+pub fn key_name(key: &PropertyKey) -> Option<String> {
+    let name = key.static_name()?;
+    name.as_str().map(String::from)
+}
+
+pub fn member_name<'b>(member: &'b MemberExpression) -> Option<&'b str> {
+    member.static_property_name()?.as_str()
+}
+
+pub fn argument_text<'b>(argument: &'b Argument) -> Option<&'b str> {
     argument.as_expression().and_then(expression_text)
 }
 
@@ -249,11 +930,18 @@ mod tests {
     use super::*;
 
     fn texts(path: &str, source: &str, kind: Kind) -> Vec<String> {
-        let found = find(path, source).unwrap().found.into_iter();
-        found
-            .filter(|found| found.1 == kind)
-            .map(|found| found.0)
-            .collect()
+        let found = find(path, source).unwrap().imports.into_iter();
+        let found = found.filter(|found| found.kind == kind);
+        found.map(|found| found.specifier).collect()
+    }
+
+    fn uses(source: &str) -> Vec<Use> {
+        let found = find("a.tsx", source).unwrap().imports;
+        found.into_iter().flat_map(|import| import.uses).collect()
+    }
+
+    fn member(path: &str) -> Use {
+        Use::Member(path.to_string())
     }
 
     #[test]
@@ -263,10 +951,12 @@ mod tests {
             import(`./e`); require('./f'); let g: import('./g').G; /** @type {import('./h')} */
             // import('./no')
             /** @import { I } from './i' */";
+        let mut found = texts("a.ts", source, Kind::Import);
+        found.sort();
         let expected = [
-            "./a", "./b", "./c", "./d", "./e", "./f", "./g", "./r.d.ts", "./h", "./i",
+            "./a", "./b", "./c", "./d", "./e", "./f", "./g", "./h", "./i", "./r.d.ts",
         ];
-        assert_eq!(texts("a.ts", source, Kind::Import), expected);
+        assert_eq!(found, expected);
     }
 
     #[test]
@@ -276,5 +966,60 @@ mod tests {
             new Worker(path.join(__dirname, 'd', 'e.js'));";
         let expected = ["./a.js", "./b", "./c", "./d/e.js"];
         assert_eq!(texts("a.js", source, Kind::Entry), expected);
+    }
+
+    #[test]
+    fn finds_members_of_a_namespace() {
+        let namespace = || Use::Namespace("n".to_string());
+        let read = |code: &str| uses(&format!("import * as n from './a'; {code}"));
+        assert_eq!(
+            read("n.a.b; n['c']"),
+            [namespace(), member("n.a"), member("n.a.b"), member("n.c")]
+        );
+        assert_eq!(read("n[x]"), [namespace(), Use::opaque()]);
+        assert_eq!(read("f(n)"), [namespace(), member("n")]);
+        assert_eq!(read("const { a } = n"), [namespace(), member("n.a")]);
+        assert_eq!(read("<n.A />"), [namespace(), member("n.A")]);
+        // Another variable with the same name
+        assert_eq!(read("(n) => n.a"), [namespace()]);
+        assert_eq!(
+            read("const m = n; m.a"),
+            [namespace(), member("n"), member("n.a")]
+        );
+        assert_eq!(
+            read("const m = n"),
+            [namespace(), member("n"), Use::opaque()]
+        );
+    }
+
+    #[test]
+    fn finds_what_a_dynamic_import_uses() {
+        assert_eq!(
+            uses("(await import('./a')).b"),
+            [Use::named("b"), Use::Enumerated("b".to_string())]
+        );
+        assert_eq!(
+            uses("const { a, b: c } = await import('./a')"),
+            [Use::named("a"), Use::import("b", "c")]
+        );
+        assert_eq!(
+            uses("const m = await import('./a'); m.b"),
+            [Use::import("default", "m"), Use::named("b")]
+        );
+        assert_eq!(
+            uses("import('./a').then((m) => m.b)"),
+            [Use::import("default", "m"), Use::named("b")]
+        );
+        assert_eq!(uses("lazy(() => import('./a'))"), [Use::named(LOADER)]);
+        assert_eq!(uses("import('./a')"), [Use::opaque()]);
+        let all = "const [a, { b }] = await Promise.all([import('./a'), import('./b')]); a.c";
+        assert_eq!(
+            uses(all),
+            [
+                Use::import("default", "a"),
+                Use::named("c"),
+                Use::named("b")
+            ]
+        );
     }
 }

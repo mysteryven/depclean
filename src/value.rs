@@ -7,6 +7,9 @@ use oxc_ast::ast::*;
 use oxc_span::SourceType;
 use serde_json::{Map, Value};
 
+/// The key of the pattern in the value of a regular expression.
+pub const REGEX: &str = "$regex";
+
 use crate::{package::resolve_module, scan};
 
 /// Reads a configuration file. The extension only decides what to try first.
@@ -305,7 +308,10 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             Expression::BooleanLiteral(literal) => Some(literal.value.into()),
             Expression::NumericLiteral(literal) => Some(literal.value.into()),
             Expression::NullLiteral(_) => Some(Value::Null),
-            Expression::RegExpLiteral(_) => Some(Value::Object(Map::new())),
+            Expression::RegExpLiteral(literal) => {
+                let pattern = literal.regex.pattern.text.to_string();
+                Some(serde_json::json!({ REGEX: pattern }))
+            }
             Expression::Identifier(identifier) => self.variable(identifier.name.as_str(), depth),
             Expression::ArrayExpression(array) => {
                 Some(Value::Array(self.evaluate_all(&array.elements, depth)))

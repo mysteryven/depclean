@@ -13,9 +13,14 @@ use serde_json::json;
 
 use crate::package::read_json;
 
+// Reporting unused exports comes next.
+mod comments;
 mod config;
+#[allow(dead_code)]
+mod exports;
 mod files;
 mod glob;
+#[allow(dead_code)]
 mod imports;
 mod path;
 mod resolve;
