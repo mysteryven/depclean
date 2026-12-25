@@ -41,7 +41,7 @@ mod issues;
 mod lines;
 mod manifest;
 mod packages;
-mod path;
+pub mod path;
 mod plugins;
 mod published;
 mod report;

@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 543 | 659 | 296 | 578 | 45.1% |
+| [Knip](https://knip.dev) 6.58.0 | 544 | 658 | 296 | 578 | 45.2% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs one of its plugins that depclean doesn't have yet.
@@ -958,7 +958,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | namespaces | 15 | 0 | 0 | 0 | 100.0% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
 | plugin-config | 26 | 42 | 4 | 3 | 38.2% |
-| plugins | 127 | 512 | 59 | 41 | 19.8% |
+| plugins | 128 | 511 | 59 | 41 | 20.0% |
 | re-exports | 27 | 1 | 0 | 18 | 96.4% |
 | resolution | 40 | 7 | 11 | 3 | 85.1% |
 | session | 0 | 2 | 2 | 66 | 0.0% |
@@ -3578,9 +3578,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the Jest plugin
 
 </details>
-<details><summary>❌ test/plugins/jest2.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/jest2.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Jest plugin (2)
+- ✅ Find dependencies with the Jest plugin (2)
 
 </details>
 <details><summary>✅ test/plugins/jest3.test.ts: 1 of 1</summary>

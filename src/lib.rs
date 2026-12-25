@@ -14,6 +14,7 @@ mod parsers;
 mod project;
 mod scan;
 mod special;
+mod toml;
 mod value;
 mod vue;
 

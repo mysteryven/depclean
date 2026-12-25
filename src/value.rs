@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 /// The key of the pattern in the value of a regular expression.
 pub const REGEX: &str = "$regex";
 
-use crate::{package::resolve_module, scan};
+use crate::{package::resolve_module, project::path, scan, toml};
 
 /// Reads a configuration file. The extension only decides what to try first.
 /// Gives `None` if it isn't valid.
@@ -50,6 +50,7 @@ fn parse_config_at(path: &Path, source: &str, limits: Limits) -> Option<Value> {
         Some("js" | "cjs" | "mjs" | "ts" | "cts" | "mts") => parse_module_at(path, source, limits)
             .or_else(|| parse_json(source))
             .or_else(|| parse_yaml(source).filter(Value::is_object)),
+        Some("toml") => toml::parse(source),
         _ => parse_json(source)
             .or_else(|| parse_yaml(source))
             .or_else(|| parse_module_at(path, source, limits)),
@@ -332,7 +333,16 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             Expression::StringLiteral(literal) => literal.value.as_str().map(Value::from),
             Expression::TemplateLiteral(template) => match template.quasis.as_slice() {
                 [quasi] => quasi.value.cooked.as_ref()?.as_str().map(Value::from),
-                _ => None,
+                quasis => {
+                    let mut text = String::new();
+                    for (index, quasi) in quasis.iter().enumerate() {
+                        text += quasi.value.cooked.as_ref()?.as_str()?;
+                        if let Some(expression) = template.expressions.get(index) {
+                            text += self.evaluate(expression, depth)?.as_str()?;
+                        }
+                    }
+                    Some(text.into())
+                }
             },
             Expression::BooleanLiteral(literal) => Some(literal.value.into()),
             Expression::NumericLiteral(literal) => Some(literal.value.into()),
@@ -341,7 +351,15 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                 let pattern = literal.regex.pattern.text.to_string();
                 Some(serde_json::json!({ REGEX: pattern }))
             }
+            Expression::Identifier(identifier) if identifier.name == "__dirname" => self.dir(),
             Expression::Identifier(identifier) => self.variable(identifier.name.as_str(), depth),
+            // `import.meta.dirname`
+            Expression::StaticMemberExpression(member)
+                if member.property.name == "dirname"
+                    && matches!(member.object, Expression::ImportMeta(_)) =>
+            {
+                self.dir()
+            }
             Expression::ArrayExpression(array) => {
                 Some(Value::Array(self.evaluate_all(&array.elements, depth)))
             }
@@ -357,12 +375,17 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                             }
                         }
                         ObjectPropertyKind::ObjectProperty(property) => {
-                            let key = property.key.static_name();
-                            let key = key.as_ref().and_then(|key| key.as_str());
+                            let key = match property.key.static_name() {
+                                Some(name) => name.as_str().map(String::from),
+                                None => property.key.as_expression().and_then(|key| {
+                                    let key = self.evaluate(key, depth)?;
+                                    key.as_str().map(String::from)
+                                }),
+                            };
                             let value = self.evaluate(&property.value, depth);
                             let unknown = self.limits.keeps_unknown.then_some(Value::Null);
                             if let (Some(key), Some(value)) = (key, value.or(unknown)) {
-                                map.insert(key.to_string(), value);
+                                map.insert(key, value);
                             }
                         }
                     }
@@ -452,11 +475,20 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                 let source = arguments().into_iter().next()?;
                 return self.load(source.as_str()?);
             }
+            Expression::Identifier(callee)
+                if matches!(callee.name.as_str(), "join" | "resolve")
+                    && !self.names.contains_key(callee.name.as_str()) =>
+            {
+                return join_paths(call, &arguments());
+            }
             Expression::StaticMemberExpression(callee) => {
                 let is_object = |name: &str| matches!(&callee.object, Expression::Identifier(object) if object.name == name);
                 match callee.property.name.as_str() {
                     // A path into the package.
                     "resolve" if is_object("require") => return arguments().into_iter().next(),
+                    "join" | "resolve" if is_object("path") => {
+                        return join_paths(call, &arguments());
+                    }
                     "filter" | "sort" | "reverse" => return self.evaluate(&callee.object, depth),
                     "concat" => {
                         let object = self.evaluate(&callee.object, depth);
@@ -483,6 +515,10 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             .into_iter()
             .reduce(merge)
             .or_else(|| lists.reduce(merge))
+    }
+
+    fn dir(&self) -> Option<Value> {
+        Some(path::to_text(self.path.parent()?).into())
     }
 
     /// Reads another file of the project.
@@ -574,6 +610,21 @@ impl<'a> MaybeSpread<'a> for ArrayExpressionElement<'a> {
     }
 }
 
+/// The path that `path.join` or `path.resolve` gives, if all parts of it are known.
+fn join_paths(call: &CallExpression, parts: &[Value]) -> Option<Value> {
+    if call.arguments.len() != parts.len() {
+        return None;
+    }
+    let mut parts = parts.iter();
+    let first = parts.next()?.as_str()?.to_string();
+    let path = parts.try_fold(first, |path, part| {
+        // Some write `path.join(__dirname, '/a')`.
+        let part = part.as_str()?.trim_start_matches('/');
+        Some(path::join(&path, part))
+    });
+    path.map(Value::from)
+}
+
 /// Combines two configurations. Lists are joined.
 fn merge(first: Value, second: Value) -> Value {
     match (first, second) {
@@ -628,7 +679,7 @@ mod tests {
     use super::*;
 
     fn parse(source: &str) -> Option<Value> {
-        parse_module(Path::new("a.js"), source)
+        parse_module(Path::new("/a/a.js"), source)
     }
 
     #[test]
@@ -681,6 +732,10 @@ mod tests {
             (
                 "const a = { b: 1 }; module.exports = (a) => { const c = 'd'; return { a, c } }",
                 json!({ "c": "d" }),
+            ),
+            (
+                "module.exports = { [path.join(__dirname, '../b')]: `${join('c', 'd')}/e`, f: join(g, 'h') }",
+                json!({ "/b": "c/d/e" }),
             ),
             (
                 "const a = b, b = a; module.exports = { a, c: 'd' }",
