@@ -41,12 +41,12 @@ mod issues;
 mod lines;
 mod manifest;
 mod packages;
-mod plugins;
 mod published;
 mod report;
 mod resolve;
 mod scripts;
 mod shell;
+mod tools;
 mod tsconfig;
 mod uses;
 

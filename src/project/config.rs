@@ -349,7 +349,7 @@ impl Workspace {
         })
     }
 
-    /// `tools` has patterns of plugins for the files of the project, and
+    /// `tools` has patterns of tools for the files of the project, and
     /// `configs` those for configuration files.
     pub fn project_globs(&self, mode: Mode, tools: &[String], configs: &[String]) -> Globs {
         if !mode.is_production() {

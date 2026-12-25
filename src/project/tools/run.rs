@@ -1,4 +1,4 @@
-//! Runs the plugins of each workspace, and what the scripts of `package.json`
+//! Runs the tools of each workspace, and what the scripts of `package.json`
 //! use along with them.
 
 use std::{
@@ -11,7 +11,7 @@ use rayon::iter::{
 };
 use serde_json::Value;
 
-use super::{to_owned, ConfigFile, Overrides, Plugin, Project};
+use super::{read, table::TOOLS, to_owned, ConfigFile, Overrides, Project, Tool};
 use crate::project::{
     glob::{is_glob, Globs},
     ignores::Ignores,
@@ -25,7 +25,7 @@ use crate::project::{
 /// The only script that is for production.
 const START: &str = "start";
 
-/// What scripts and plugins use, besides installed packages.
+/// What scripts and tools use, besides installed packages.
 #[derive(Default)]
 pub struct Found {
     pub entries: HashSet<String>,
@@ -48,13 +48,13 @@ pub struct Found {
 struct Item {
     input: Input,
     file: String,
-    /// It's a pattern of the plugin or the configuration.
+    /// It's a pattern of the tool or the configuration.
     is_listed: bool,
-    /// Patterns that exclude files are only for the ones of the same plugin.
+    /// Patterns that exclude files are only for the ones of the same tool.
     group: Option<&'static str>,
 }
 
-/// A configuration file of a plugin in a workspace.
+/// A configuration file of a tool in a workspace.
 type ConfigKey = (usize, &'static str, String);
 
 struct Runner<'r, 'w, 'c> {
@@ -65,7 +65,7 @@ struct Runner<'r, 'w, 'c> {
     pending: Vec<ConfigKey>,
     seen: HashSet<ConfigKey>,
     /// What the configuration files in the usual places use.
-    resolved: HashMap<ConfigKey, Vec<Input>>,
+    resolved: HashMap<ConfigKey, Option<Vec<Input>>>,
     /// Patterns of the root for files of other workspaces.
     handed: HashMap<usize, Vec<Item>>,
     found: Found,
@@ -109,31 +109,36 @@ pub fn run(
 }
 
 /// Reading the files takes most of the time, so this does it ahead of the rest.
-fn resolve_all(projects: &[Project]) -> HashMap<ConfigKey, Vec<Input>> {
-    let plugins = projects.par_iter().enumerate();
-    let plugins = plugins.flat_map_iter(|(index, project)| {
-        let plugins = project.plugins.iter();
-        plugins.map(move |plugin| (index, *plugin))
+fn resolve_all(projects: &[Project]) -> HashMap<ConfigKey, Option<Vec<Input>>> {
+    let tools = projects.par_iter().enumerate();
+    let tools = tools.flat_map_iter(|(index, project)| {
+        let tools = project.tools.iter();
+        tools.map(move |tool| (index, *tool))
     });
-    let files = plugins.flat_map(|(index, plugin)| {
+    let files = tools.flat_map(|(index, tool)| {
         let project = &projects[index];
-        let files = project.config_files(&config_patterns(project, plugin));
+        let files = project.config_files(&config_patterns(project, tool));
         files.into_par_iter().map(move |path| {
-            let file = ConfigFile {
-                project,
-                path: &path,
-                is_nested: false,
-            };
-            let inputs = file.resolve(plugin);
-            ((index, plugin.name, path), inputs)
+            let inputs = read_file(project, tool, &path, false);
+            ((index, tool.name, path), inputs)
         })
     });
     files.collect()
 }
 
-fn config_patterns(project: &Project, plugin: &Plugin) -> Vec<String> {
-    let overrides = Overrides::new(project.workspace, plugin);
-    overrides.config.unwrap_or_else(|| to_owned(plugin.config))
+fn read_file(project: &Project, tool: &Tool, path: &str, is_nested: bool) -> Option<Vec<Input>> {
+    let file = ConfigFile {
+        project,
+        path,
+        key: tool.key.unwrap_or(tool.name),
+        is_nested,
+    };
+    read::read(tool.name, &file)
+}
+
+fn config_patterns(project: &Project, tool: &Tool) -> Vec<String> {
+    let overrides = Overrides::new(project.workspace, tool);
+    overrides.config.unwrap_or_else(|| to_owned(tool.config))
 }
 
 /// Names that `package.json` can have for notes start with something else.
@@ -163,10 +168,10 @@ impl Runner<'_, '_, '_> {
                 self.add_input(index, input, &manifest, &mut items);
             }
         }
-        for plugin in &project.plugins {
-            let mut files = project.config_files(&config_patterns(project, plugin));
-            files.extend(self.take_pending(index, plugin.name));
-            items.extend(self.run_plugin(index, plugin, &files, false));
+        for tool in &project.tools {
+            let mut files = project.config_files(&config_patterns(project, tool));
+            files.extend(self.take_pending(index, tool.name));
+            items.extend(self.run_tool(index, tool, &files, false));
         }
         // Those that configuration files name.
         while let Some(next) = self.pending.iter().find(|pending| pending.0 == index) {
@@ -174,13 +179,13 @@ impl Runner<'_, '_, '_> {
             let files = self.take_pending(index, name);
             let is_disabled =
                 project.workspace.setting(name).and_then(Value::as_bool) == Some(false);
-            match super::all().find(|plugin| plugin.name == name) {
-                Some(plugin) if !is_disabled => {
-                    let key = |path: &String| (index, plugin.name, path.clone());
+            match TOOLS.iter().find(|tool| tool.name == name) {
+                Some(tool) if !is_disabled => {
+                    let key = |path: &String| (index, tool.name, path.clone());
                     let mut files = files;
                     files.retain(|path| !self.seen.contains(&key(path)));
                     if !files.is_empty() {
-                        items.extend(self.run_plugin(index, plugin, &files, true));
+                        items.extend(self.run_tool(index, tool, &files, true));
                     }
                 }
                 _ => items.extend(files.into_iter().map(|path| Item {
@@ -196,15 +201,15 @@ impl Runner<'_, '_, '_> {
 
     fn take_pending(&mut self, index: usize, name: &str) -> Vec<String> {
         let pending = std::mem::take(&mut self.pending).into_iter();
-        let (taken, rest) = pending.partition(|(at, plugin, _)| *at == index && *plugin == name);
+        let (taken, rest) = pending.partition(|(at, tool, _)| *at == index && *tool == name);
         self.pending = rest;
         let taken: Vec<ConfigKey> = taken;
         taken.into_iter().map(|(_, _, path)| path).collect()
     }
 
-    /// Configuration files wait for their plugin, and the rest goes to `items`.
+    /// Configuration files wait for their tool, and the rest goes to `items`.
     fn add_input(&mut self, index: usize, input: Input, file: &str, items: &mut Vec<Item>) {
-        let Kind::Config(plugin) = input.kind else {
+        let Kind::Config(tool) = input.kind else {
             items.push(Item {
                 input: self.to_file(input),
                 file: file.to_string(),
@@ -220,7 +225,7 @@ impl Runner<'_, '_, '_> {
         // The root can name a file of another workspace.
         let owner = self.handler.packages.owner(&path);
         let owner = owner.filter(|_| project.dir == project.root);
-        let key = (owner.unwrap_or(index), plugin, path);
+        let key = (owner.unwrap_or(index), tool, path);
         if !self.seen.contains(&key) && !self.pending.contains(&key) {
             self.pending.push(key);
         }
@@ -240,16 +245,16 @@ impl Runner<'_, '_, '_> {
         }
     }
 
-    fn run_plugin(
+    fn run_tool(
         &mut self,
         index: usize,
-        plugin: &'static Plugin,
+        tool: &'static Tool,
         files: &[String],
         is_nested: bool,
     ) -> Vec<Item> {
         let project = &self.projects[index];
         let manifest = manifest_path(project);
-        let overrides = Overrides::new(project.workspace, plugin);
+        let overrides = Overrides::new(project.workspace, tool);
         let to_item = |input, is_listed| Item {
             input,
             file: manifest.clone(),
@@ -258,50 +263,44 @@ impl Runner<'_, '_, '_> {
         };
 
         let mut items = Vec::new();
-        let is_resolving = plugin.resolve_config.is_some() || plugin.resolve_program.is_some();
-        let has_config = files.iter().any(|path| *path != manifest);
-        if let Some(entry) = overrides.entry {
-            for pattern in entry {
-                let mut input = Input::entry(pattern);
-                input.is_production = project.is_production && !plugin.production.is_empty();
-                items.push(to_item(input, true));
-            }
-        } else if !is_resolving || !has_config {
-            let entry = plugin.entry.iter().map(|pattern| Input::entry(*pattern));
-            let production = plugin.production.iter();
-            let production = production.map(|pattern| Input::entry(*pattern).production());
-            items.extend(entry.chain(production).map(|input| to_item(input, true)));
-        }
-
+        // The configuration says it better than what is usual.
+        let mut is_configured = false;
         for path in files {
-            let key = (index, plugin.name, path.clone());
-            if !self.seen.insert(key.clone()) {
+            let key = (index, tool.name, path.clone());
+            let is_new = self.seen.insert(key.clone());
+            let inputs = self.resolved.remove(&key);
+            let inputs = inputs.unwrap_or_else(|| read_file(project, tool, path, is_nested));
+            is_configured |= inputs.is_some() && *path != manifest;
+            if !is_new {
                 continue;
             }
-            let inputs = self.resolved.remove(&key);
-            let file = ConfigFile {
-                project,
-                path,
-                is_nested,
-            };
-            let inputs = inputs.unwrap_or_else(|| file.resolve(plugin));
-            for input in inputs {
+            for input in inputs.into_iter().flatten() {
                 self.add_input(index, input, path, &mut items);
             }
             if *path != manifest && !extension(path).is_empty() {
                 items.push(to_item(Input::entry(path.clone()), false));
             }
         }
-        if let Some(resolve) = plugin.resolve {
-            for input in resolve(project) {
-                self.add_input(index, input, &manifest, &mut items);
+        if let Some(entry) = overrides.entry {
+            for pattern in entry {
+                let mut input = Input::entry(pattern);
+                input.is_production = project.is_production && !tool.production.is_empty();
+                items.push(to_item(input, true));
             }
+        } else if !is_configured {
+            let entry = tool.entry.iter().map(|pattern| Input::entry(*pattern));
+            let production = tool.production.iter();
+            let production = production.map(|pattern| Input::entry(*pattern).production());
+            items.extend(entry.chain(production).map(|input| to_item(input, true)));
+        }
+        for input in read::defaults(tool.name, project) {
+            self.add_input(index, input, &manifest, &mut items);
         }
 
         if items.iter().any(|item| item.input.name.starts_with('!')) {
             for item in &mut items {
-                let key = (index, plugin.name, item.input.name.clone());
-                item.group = (!self.seen.contains(&key)).then_some(plugin.name);
+                let key = (index, tool.name, item.input.name.clone());
+                item.group = (!self.seen.contains(&key)).then_some(tool.name);
             }
         }
         items
@@ -416,7 +415,7 @@ struct Group {
     development: Vec<String>,
 }
 
-/// The plugin, the directory that the patterns are relative to, and whether they
+/// The tool, the directory that the patterns are relative to, and whether they
 /// can match files of other workspaces.
 type GroupKey = (Option<&'static str>, Option<String>, bool);
 

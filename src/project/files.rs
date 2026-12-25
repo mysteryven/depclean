@@ -36,10 +36,10 @@ use super::{
     manifest,
     packages::{self, Packages, Reference},
     path::{dirname, extension, is_declaration, is_in_node_modules, join, relative, to_text},
-    plugins::{self, Project},
     published,
     resolve::{package_of, without_extension, Resolver, Scope, Subpath, Target, ALIASES},
     scripts,
+    tools::{self, Project},
     tsconfig::{self, SourceMap, TsConfig},
     uses::{self, declares, Dirs},
 };
@@ -74,7 +74,7 @@ pub fn find_issues(
     // Entries that have to use what they export, unlike those of a tool.
     let mut own_entries: HashSet<String> = HashSet::new();
     let mut published = Vec::new();
-    let projects = plugins::projects(root, workspaces, &files, config.mode.is_production());
+    let projects = tools::projects(root, workspaces, &files, config.mode.is_production());
     let read = workspaces.par_iter().zip(&projects);
     let read = read
         .map(|(workspace, project)| read_workspace(root, workspace, project, &files, config.mode));
@@ -102,7 +102,7 @@ pub fn find_issues(
     }
     let is_ignored = Ignored::new(config, workspaces);
     let mut ignores = Ignores::new(config, workspaces, settings, &is_ignored);
-    let mut found = plugins::run(&projects, &resolver, &mut packages, &mut ignores);
+    let mut found = tools::run(&projects, &resolver, &mut packages, &mut ignores);
     for (dir, alias, targets) in std::mem::take(&mut found.aliases) {
         resolver.add_alias(&dir, alias, targets);
     }
@@ -925,7 +925,7 @@ struct Follower<'r, 'w> {
     /// Entries that aren't in the configuration, but something runs or loads.
     started: HashSet<String>,
     packages: &'r mut Packages<'w>,
-    found: &'r mut plugins::Found,
+    found: &'r mut tools::Found,
 }
 
 impl Follower<'_, '_> {

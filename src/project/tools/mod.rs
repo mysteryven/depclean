@@ -1,8 +1,8 @@
-//! The tools that are known: where their configuration is, and what that uses.
+//! The tools that are known: where their files are, and what those use.
 //!
-//! To add a plugin that is only data, add it to `data.rs`. One that reads its
-//! configuration gets its own file here, and a line in `RESOLVING`. What the
-//! arguments of its program mean is in `commands/tools`.
+//! To add a tool, add it to the list in `table.rs`. If packages are in its
+//! configuration, write a function that finds them, and call it in `read.rs`.
+//! What the arguments of its program mean is in `commands/tools`.
 
 use std::path::Path;
 
@@ -33,7 +33,6 @@ mod ci;
 mod codegen;
 mod commits;
 mod css;
-mod data;
 mod deploy;
 pub mod eslint;
 mod git_hooks;
@@ -45,7 +44,9 @@ mod node;
 mod package_managers;
 mod prettier;
 mod programs;
+mod read;
 mod run;
+mod table;
 mod tasks;
 pub mod testing;
 mod typescript;
@@ -54,214 +55,43 @@ mod web;
 
 pub use run::{run, Found};
 
-/// The plugins that do more than what `data.rs` has fields for.
-const RESOLVING: &[&Plugin] = &[
-    &angular::PLUGIN,
-    &apps::CAPACITOR,
-    &apps::ELECTRON_BUILDER,
-    &apps::ELECTRON_FORGE,
-    &apps::EXPO,
-    &apps::EXPO_ROUTER,
-    &apps::METRO,
-    &apps::REACT_NATIVE,
-    &apps::TAURI,
-    &babel::PLUGIN,
-    &bun::PLUGIN,
-    &bundlers::ESBUILD,
-    &bundlers::NITRO,
-    &bundlers::PARCEL,
-    &bundlers::PRECONSTRUCT,
-    &bundlers::ROLLDOWN,
-    &bundlers::ROLLUP,
-    &bundlers::RSBUILD,
-    &bundlers::RSLIB,
-    &bundlers::RSPACK,
-    &bundlers::RSPRESS,
-    &bundlers::SWC,
-    &bundlers::TSDOWN,
-    &bundlers::TSUP,
-    &bundlers::UNBUILD,
-    &bundlers::WEBPACK,
-    &ci::GITHUB_ACTION,
-    &ci::GITHUB_ACTIONS,
-    &ci::TRAVIS,
-    &codegen::CONVEX,
-    &codegen::DRIZZLE,
-    &codegen::GRAPHQL_CODEGEN,
-    &codegen::GRAPHQL_CONFIG,
-    &codegen::KNEX,
-    &codegen::MIKRO_ORM,
-    &codegen::ORVAL,
-    &codegen::PAYLOAD,
-    &codegen::PRISMA,
-    &codegen::RELAY,
-    &codegen::SANITY,
-    &commits::CHANGESETS,
-    &commits::COMMITIZEN,
-    &commits::COMMITLINT,
-    &commits::RELEASE_IT,
-    &commits::SEMANTIC_RELEASE,
-    &css::ICONS,
-    &css::PANDA_CSS,
-    &css::POSTCSS,
-    &css::SVGR,
-    &css::UNOCSS,
-    &deploy::AWS_CDK,
-    &deploy::CLOUDFLARE,
-    &deploy::NETLIFY,
-    &deploy::OSLS,
-    &deploy::PM2,
-    &deploy::SERVERLESS,
-    &deploy::SST,
-    &deploy::SUPABASE,
-    &deploy::TRIGGER_DEV,
-    &deploy::VERCEL,
-    &deploy::WRANGLER,
-    &eslint::PLUGIN,
-    &git_hooks::GIT_HOOKS,
-    &git_hooks::HUSKY,
-    &git_hooks::LEFTHOOK,
-    &git_hooks::NANO_STAGED,
-    &git_hooks::PRE_COMMIT,
-    &git_hooks::SIMPLE_GIT_HOOKS,
-    &git_hooks::YORKIE,
-    &jest::PLUGIN,
-    &lint_staged::PLUGIN,
-    &linters::BIOME,
-    &linters::CSPELL,
-    &linters::EMBER_TEMPLATE_LINT,
-    &linters::LINTHTML,
-    &linters::NPM_PACKAGE_JSON_LINT,
-    &linters::OXLINT,
-    &linters::SIZE_LIMIT,
-    &linters::STYLELINT,
-    &linters::XO,
-    &markdown::MARKDOWNLINT,
-    &markdown::MDXLINT,
-    &markdown::REMARK,
-    &markdown::TEXTLINT,
-    &node::PLUGIN,
-    &package_managers::PNPM,
-    &package_managers::YARN,
-    &prettier::PLUGIN,
-    &programs::BUF,
-    &programs::HARDHAT,
-    &programs::MCP,
-    &programs::NEST,
-    &programs::OCLIF,
-    &programs::PINO,
-    &programs::RAYCAST,
-    &programs::REMOTION,
-    &programs::STENCIL,
-    &programs::TYPEDOC,
-    &programs::WXT,
-    &tasks::MISE,
-    &tasks::MOONREPO,
-    &tasks::NX,
-    &tasks::TASKFILE,
-    &tasks::TURBO,
-    &tasks::WIREIT,
-    &testing::AVA,
-    &testing::BORP,
-    &testing::CUCUMBER,
-    &testing::CYPRESS,
-    &testing::EVALITE,
-    &testing::JASMINE,
-    &testing::KARMA,
-    &testing::LADLE,
-    &testing::MOCHA,
-    &testing::MSW,
-    &testing::NODEMON,
-    &testing::NYC,
-    &testing::PLAYWRIGHT,
-    &testing::PLAYWRIGHT_CT,
-    &testing::REACT_COSMOS,
-    &testing::RSTEST,
-    &testing::STORYBOOK,
-    &testing::STRYKER,
-    &testing::TSD,
-    &testing::TSX,
-    &testing::WEBDRIVER_IO,
-    &testing::WEB_TEST_RUNNER,
-    &typescript::PLUGIN,
-    &vite::ELECTRON,
-    &vite::PWA_IN_NUXT,
-    &vite::VITE,
-    &vite::VITEST,
-    &web::ASTRO,
-    &web::ASTRO_OG_CANVAS,
-    &web::DOCUSAURUS,
-    &web::ELEVENTY,
-    &web::EMBER,
-    &web::GATSBY,
-    &web::LUNARIA,
-    &web::NEXT,
-    &web::NEXT_MDX,
-    &web::NUXT,
-    &web::QUASAR,
-    &web::QWIK,
-    &web::REACT_ROUTER,
-    &web::STARLIGHT,
-    &web::SVELTEKIT,
-    &web::TANSTACK_ROUTER,
-    &web::VUE,
-];
-
-pub struct Plugin {
+/// A tool, and where it has its files.
+pub struct Tool {
     /// Its key in the configuration.
     pub name: &'static str,
-    /// Dependencies that enable it. A `*` at the end stands for anything.
-    pub enablers: &'static [&'static str],
-    /// Another reason to enable it.
-    pub is_enabled: Option<fn(&Project) -> bool>,
+    /// The packages it comes in. A `*` at the end stands for anything.
+    pub packages: &'static [&'static str],
     pub is_root_only: bool,
+    /// The key of its configuration in `package.json`, unless it's the name.
+    pub key: Option<&'static str>,
     /// Patterns for configuration files, which are entry files too.
     pub config: &'static [&'static str],
     /// Patterns for entry files that are only for development.
     pub entry: &'static [&'static str],
     pub production: &'static [&'static str],
     pub project: &'static [&'static str],
-    /// The key of the configuration in `package.json`, unless it's the name.
-    pub manifest_key: Option<&'static str>,
-    /// Finds what the value of a configuration file uses. A function stands for
-    /// what it returns, and what isn't constant is `null` or left out.
-    pub resolve_config: Option<fn(&Value, &ConfigFile) -> Vec<Input>>,
-    /// Whether to do that for this file.
-    pub needs_config: fn(&ConfigFile) -> bool,
-    /// Finds what the code of a configuration file uses.
-    pub resolve_program: Option<fn(&Program, &ConfigFile) -> FromProgram>,
-    /// Finds what files without an extension or with `.sh` use, instead of
-    /// reading a value.
-    pub resolve_text: Option<fn(&str, &ConfigFile) -> Vec<Input>>,
-    /// Finds what is used whatever the configuration is.
-    pub resolve: Option<fn(&Project) -> Vec<Input>>,
 }
 
-/// Without anything, to fill in the rest of a plugin.
-const PLUGIN: Plugin = Plugin {
+/// Without anything, to fill in the rest.
+const TOOL: Tool = Tool {
     name: "",
-    enablers: &[],
-    is_enabled: None,
+    packages: &[],
     is_root_only: false,
+    key: None,
     config: &[],
     entry: &[],
     production: &[],
     project: &[],
-    manifest_key: None,
-    resolve_config: None,
-    needs_config: |_| true,
-    resolve_program: None,
-    resolve_text: None,
-    resolve: None,
 };
 
-pub struct FromProgram {
+/// What the code of a file uses.
+pub struct FromCode {
     pub inputs: Vec<Input>,
     /// The value of the file isn't needed anymore.
     pub is_complete: bool,
 }
 
-impl FromProgram {
+impl FromCode {
     /// Everything is found, so the value isn't needed.
     fn complete(inputs: Vec<Input>) -> Self {
         Self {
@@ -271,26 +101,10 @@ impl FromProgram {
     }
 }
 
-pub fn all() -> impl Iterator<Item = &'static Plugin> {
-    data::PLUGINS.iter().chain(RESOLVING.iter().copied())
-}
+type InValue = fn(&Value, &ConfigFile) -> Vec<Input>;
+type InText = fn(&str, &ConfigFile) -> Vec<Input>;
 
-/// Where tools with https://github.com/cosmiconfig/cosmiconfig look for their
-/// configuration, besides `package.json`.
-macro_rules! cosmiconfig {
-    ($name:literal) => {
-        concat!(
-            "{{.,.config/}",
-            $name,
-            "rc{,.{json,yaml,yml,js,ts,cjs,mjs}},",
-            $name,
-            ".config.{js,ts,cjs,mjs}}"
-        )
-    };
-}
-use cosmiconfig;
-
-/// What the configuration has for a plugin.
+/// What the configuration has for a tool.
 #[derive(Default)]
 struct Overrides {
     config: Option<Vec<String>>,
@@ -299,12 +113,12 @@ struct Overrides {
 }
 
 impl Overrides {
-    fn new(workspace: &Workspace, plugin: &Plugin) -> Self {
+    fn new(workspace: &Workspace, tool: &Tool) -> Self {
         let list = |value: &Value| {
             let items = value::strings(Some(value)).into_iter();
             items.map(String::from).collect::<Vec<_>>()
         };
-        match workspace.setting(plugin.name) {
+        match workspace.setting(tool.name) {
             Some(value @ (Value::String(_) | Value::Array(_))) => Self {
                 config: Some(list(value)),
                 entry: None,
@@ -330,7 +144,7 @@ fn to_owned(patterns: &[&str]) -> Vec<String> {
     patterns.iter().map(ToString::to_string).collect()
 }
 
-/// A workspace, with what plugins can know about it.
+/// A workspace, with what tools can know about it.
 pub struct Project<'p> {
     pub root: &'p str,
     pub root_manifest: &'p Value,
@@ -342,10 +156,10 @@ pub struct Project<'p> {
     /// All files that Git doesn't ignore, relative to the root and sorted.
     files: &'p [String],
     /// The enabled ones.
-    plugins: Vec<&'static Plugin>,
+    tools: Vec<&'static Tool>,
 }
 
-/// Finds which plugins each workspace enables.
+/// Finds which tools each workspace enables.
 pub fn projects<'p>(
     root: &'p str,
     workspaces: &'p [Workspace],
@@ -365,7 +179,7 @@ pub fn projects<'p>(
             workspace,
             workspaces,
             files,
-            plugins: Vec::new(),
+            tools: Vec::new(),
         };
         let mut dependencies = keys(project.manifest, "dependencies");
         dependencies.extend(keys(project.manifest, "devDependencies"));
@@ -373,38 +187,38 @@ pub fn projects<'p>(
             Some(start) => dependencies.iter().any(|name| name.starts_with(start)),
             None => dependencies.iter().any(|name| name == enabler),
         };
-        let around = |plugin: &Plugin| {
+        let around = |tool: &Tool| {
             let around = projects.iter();
             let mut around = around.filter(|other| relative(other.dir, project.dir).is_some());
-            around.any(|other| other.has_plugin(plugin.name))
+            around.any(|other| other.uses(tool.name))
         };
-        let plugins = all().filter(|plugin| {
-            let is_possible = !plugin.is_root_only || project.dir == root;
+        let tools = table::TOOLS.iter().filter(|tool| {
+            let is_possible = !tool.is_root_only || project.dir == root;
             is_possible
-                && match workspace.setting(plugin.name) {
+                && match workspace.setting(tool.name) {
                     Some(Value::Bool(is_enabled)) => *is_enabled,
                     Some(value) if !value.is_null() => true,
                     _ => {
-                        around(plugin)
-                            || plugin.enablers.iter().any(has)
-                            || plugin.is_enabled.is_some_and(|check| check(&project))
+                        around(tool)
+                            || tool.packages.iter().any(has)
+                            || read::is_used(tool.name, &project)
                     }
                 }
         });
-        project.plugins = plugins.collect();
+        project.tools = tools.collect();
         projects.push(project);
     }
     projects
 }
 
 impl<'p> Project<'p> {
-    pub fn has_plugin(&self, name: &str) -> bool {
-        self.plugins.iter().any(|plugin| plugin.name == name)
+    pub fn uses(&self, name: &str) -> bool {
+        self.tools.iter().any(|tool| tool.name == name)
     }
 
-    /// Whether the configuration has its own entry files for a plugin.
-    pub fn has_entry(&self, plugin: &str) -> bool {
-        let settings = self.workspace.setting(plugin);
+    /// Whether the configuration has its own entry files for a tool.
+    pub fn has_entry(&self, tool: &str) -> bool {
+        let settings = self.workspace.setting(tool);
         settings.is_some_and(|settings| settings.get("entry").is_some())
     }
 
@@ -428,20 +242,20 @@ impl<'p> Project<'p> {
         runs(self.manifest, is_wanted)
     }
 
-    /// What plugins add to the patterns for the files of the project.
+    /// What tools add to the patterns for the files of the project.
     pub fn project_patterns(&self) -> Vec<String> {
-        let patterns = self.plugins.iter().flat_map(|plugin| {
-            let overrides = Overrides::new(self.workspace, plugin);
+        let patterns = self.tools.iter().flat_map(|tool| {
+            let overrides = Overrides::new(self.workspace, tool);
             let project = overrides.project;
-            project.unwrap_or_else(|| to_owned(plugin.project))
+            project.unwrap_or_else(|| to_owned(tool.project))
         });
         patterns.collect()
     }
 
     pub fn config_patterns(&self) -> Vec<String> {
-        let patterns = self.plugins.iter().flat_map(|plugin| {
-            let overrides = Overrides::new(self.workspace, plugin);
-            overrides.config.unwrap_or_else(|| to_owned(plugin.config))
+        let patterns = self.tools.iter().flat_map(|tool| {
+            let overrides = Overrides::new(self.workspace, tool);
+            overrides.config.unwrap_or_else(|| to_owned(tool.config))
         });
         patterns.collect()
     }
@@ -588,6 +402,8 @@ fn runs(manifest: &Value, is_wanted: &dyn Fn(&str, &[Word]) -> bool) -> bool {
 pub struct ConfigFile<'c> {
     pub project: &'c Project<'c>,
     pub path: &'c str,
+    /// The key of its part of `package.json`.
+    pub key: &'static str,
     /// Another configuration file names it.
     pub is_nested: bool,
 }
@@ -654,62 +470,96 @@ impl ConfigFile<'_> {
         value::evaluate(program, Path::new(self.path), self.project.dir, expression)
     }
 
-    fn resolve(&self, plugin: &Plugin) -> Vec<Input> {
-        let to_inputs = |value: Option<&Value>| match (plugin.resolve_config, value) {
-            (Some(resolve), Some(value)) if !value.is_null() => resolve(value, self),
-            _ => Vec::new(),
-        };
-        if self.name() == "package.json" {
-            let key = plugin.manifest_key.unwrap_or(plugin.name);
-            let value = key
-                .split('.')
-                .try_fold(self.project.manifest, |value, key| value.get(key));
-            return to_inputs(value);
-        }
-        let resolve_text = plugin.resolve_text;
-        let resolve_text = resolve_text.filter(|_| matches!(extension(self.path), "" | ".sh"));
-        let is_resolving = plugin.resolve_config.is_some() || plugin.resolve_program.is_some();
-        if !is_resolving && resolve_text.is_none() {
-            return Vec::new();
-        }
+    fn is_manifest(&self) -> bool {
+        self.name() == "package.json"
+    }
+
+    fn source(&self) -> String {
         let source = std::fs::read(self.path).unwrap_or_default();
-        let source = String::from_utf8_lossy(&source);
-        if let Some(resolve) = resolve_text {
-            return resolve(&source, self);
+        String::from_utf8_lossy(&source).into_owned()
+    }
+
+    /// Finds what the value of this file uses. A function stands for what it
+    /// returns, and what isn't constant is `null` or left out.
+    fn read_value(&self, find: InValue) -> Vec<Input> {
+        if self.is_manifest() {
+            let mut keys = self.key.split('.');
+            let value = keys.try_fold(self.project.manifest, |value, key| value.get(key));
+            let value = value.filter(|value| !value.is_null());
+            return value.map_or(Vec::new(), |value| find(value, self));
+        }
+        self.read_value_of(&self.source(), find)
+    }
+
+    fn read_value_of(&self, source: &str, find: InValue) -> Vec<Input> {
+        let mut values = value::parse_variants(Path::new(self.path), source, self.project.dir);
+        if values.is_empty() {
+            // The files that a tool finds by itself don't depend on its value.
+            values.push(Value::Null);
         }
         let mut inputs = Vec::new();
-        if let Some(resolve) = plugin.resolve_program.filter(|_| is_module(self.path)) {
-            let types = [SourceType::mjs().with_jsx(true), SourceType::ts()];
-            let found = types.into_iter().find_map(|source_type| {
-                scan::parse(&source, source_type, |program| resolve(program, self)).ok()
-            });
-            if let Some(found) = found {
-                inputs = found.inputs;
-                if found.is_complete {
-                    return inputs;
-                }
-            }
-        }
-        let resolve_config = plugin.resolve_config;
-        if let Some(resolve) = resolve_config.filter(|_| (plugin.needs_config)(self)) {
-            let path = Path::new(self.path);
-            let mut values = value::parse_variants(path, &source, self.project.dir);
-            if values.is_empty() {
-                // The files that a tool finds by itself don't depend on its value.
-                values.push(Value::Null);
-            }
-            for input in values.iter().flat_map(|value| resolve(value, self)) {
-                if !inputs.contains(&input) {
-                    inputs.push(input);
-                }
+        for input in values.iter().flat_map(|value| find(value, self)) {
+            if !inputs.contains(&input) {
+                inputs.push(input);
             }
         }
         inputs
     }
-}
 
-fn is_module(path: &str) -> bool {
-    super::config::EXTENSIONS.contains(&extension(path))
+    /// Finds what the code of this file uses.
+    fn read_code(&self, find: fn(&Program, &ConfigFile) -> Vec<Input>) -> Vec<Input> {
+        self.parse(&self.source(), find).unwrap_or_default()
+    }
+
+    /// The same, but the value of the file can have more.
+    fn read_code_or_value(
+        &self,
+        find: fn(&Program, &ConfigFile) -> FromCode,
+        find_in_value: InValue,
+    ) -> Vec<Input> {
+        if self.is_manifest() {
+            return self.read_value(find_in_value);
+        }
+        let source = self.source();
+        let mut inputs = Vec::new();
+        if let Some(found) = self.parse(&source, find) {
+            inputs = found.inputs;
+            if found.is_complete {
+                return inputs;
+            }
+        }
+        for input in self.read_value_of(&source, find_in_value) {
+            if !inputs.contains(&input) {
+                inputs.push(input);
+            }
+        }
+        inputs
+    }
+
+    fn parse<T>(&self, source: &str, find: fn(&Program, &ConfigFile) -> T) -> Option<T> {
+        if !super::config::EXTENSIONS.contains(&extension(self.path)) {
+            return None;
+        }
+        let types = [SourceType::mjs().with_jsx(true), SourceType::ts()];
+        types.into_iter().find_map(|source_type| {
+            scan::parse(source, source_type, |program| find(program, self)).ok()
+        })
+    }
+
+    /// Finds what a script for a shell uses.
+    fn read_text(&self, find: InText) -> Vec<Input> {
+        match extension(self.path) {
+            "" | ".sh" => find(&self.source(), self),
+            _ => Vec::new(),
+        }
+    }
+
+    fn read_text_or_value(&self, find: InText, find_in_value: InValue) -> Vec<Input> {
+        match extension(self.path) {
+            "" | ".sh" => self.read_text(find),
+            _ => self.read_value(find_in_value),
+        }
+    }
 }
 
 /// Whether a specifier is a path.

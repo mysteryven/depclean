@@ -2,76 +2,46 @@
 
 use serde_json::Value;
 
-use super::{file, is_internal, items, lists, module_or_package, names, Input, Plugin};
+use super::{file, is_internal, items, lists, module_or_package, names, ConfigFile, Input};
 use crate::{path::is_in_node_modules, value::strings};
 
 /// See https://github.com/igorshubovych/markdownlint-cli#configuration.
-pub const MARKDOWNLINT: Plugin = Plugin {
-    name: "markdownlint",
-    enablers: &["markdownlint-cli", "markdownlint-cli2"],
-    config: &[
-        ".markdownlint-cli2.{jsonc,yaml,cjs,mjs}",
-        ".markdownlint.{json,jsonc,yaml,yml,cjs,mjs}",
-    ],
-    resolve_config: Some(|config, _| {
-        let extended = [config.get("extends"), config.pointer("/config/extends")];
-        let extended = extended.into_iter().flatten().filter_map(Value::as_str);
-        let rules = items(config.get("customRules"));
-        let rules = rules.iter().flat_map(|rule| strings(Some(rule)));
-        let lists = ["markdownItPlugins", "outputFormatters"].into_iter();
-        let lists = lists.flat_map(|key| items(config.get(key)));
-        let lists = lists.filter_map(|item| item.get(0)?.as_str());
-        let used = extended.chain(rules).chain(lists);
-        let is_bundled = |name: &str| {
-            name.starts_with("markdownlint/style/") || name == "markdownlint-cli2-formatter-default"
-        };
-        let used = used.filter(|name| !is_bundled(name));
-        used.map(module_or_package).collect()
-    }),
-    ..super::PLUGIN
-};
+pub fn markdownlint(config: &Value, _: &ConfigFile) -> Vec<Input> {
+    let extended = [config.get("extends"), config.pointer("/config/extends")];
+    let extended = extended.into_iter().flatten().filter_map(Value::as_str);
+    let rules = items(config.get("customRules"));
+    let rules = rules.iter().flat_map(|rule| strings(Some(rule)));
+    let lists = ["markdownItPlugins", "outputFormatters"].into_iter();
+    let lists = lists.flat_map(|key| items(config.get(key)));
+    let lists = lists.filter_map(|item| item.get(0)?.as_str());
+    let used = extended.chain(rules).chain(lists);
+    let is_bundled = |name: &str| {
+        name.starts_with("markdownlint/style/") || name == "markdownlint-cli2-formatter-default"
+    };
+    let used = used.filter(|name| !is_bundled(name));
+    used.map(module_or_package).collect()
+}
 
 /// See https://github.com/remcohaszing/mdxlint.
-pub const MDXLINT: Plugin = Plugin {
-    name: "mdxlint",
-    enablers: &["mdxlint"],
-    config: &[
-        ".mdxlintrc",
-        ".mdxlintrc.{json,js,cjs,mjs,yml,yaml}",
-        "package.json",
-    ],
-    resolve_config: Some(|config, _| {
-        let plugins = names(config.get("plugins")).into_iter();
-        let plugins = plugins.map(|name| {
-            let (scope, id) = split_scope(name);
-            let is_full = id.starts_with("remark-") || id.starts_with("mdxlint-");
-            match is_full || is_internal(name) || is_in_node_modules(name) {
-                true => module_or_package(name),
-                false => Input::package(format!("{scope}remark-{id}")),
-            }
-        });
-        plugins.collect()
-    }),
-    ..super::PLUGIN
-};
+pub fn mdxlint(config: &Value, _: &ConfigFile) -> Vec<Input> {
+    let plugins = names(config.get("plugins")).into_iter();
+    let plugins = plugins.map(|name| {
+        let (scope, id) = split_scope(name);
+        let is_full = id.starts_with("remark-") || id.starts_with("mdxlint-");
+        match is_full || is_internal(name) || is_in_node_modules(name) {
+            true => module_or_package(name),
+            false => Input::package(format!("{scope}remark-{id}")),
+        }
+    });
+    plugins.collect()
+}
 
 /// See https://github.com/remarkjs/remark/tree/main/packages/remark-cli.
-pub const REMARK: Plugin = Plugin {
-    name: "remark",
-    enablers: &["remark-cli"],
-    manifest_key: Some("remarkConfig"),
-    config: &[
-        "package.json",
-        ".remarkrc",
-        ".remarkrc.{json,js,cjs,mjs,yml,yaml}",
-    ],
-    resolve_config: Some(|config, file| {
-        let plugins = names(config.get("plugins")).into_iter();
-        let plugins = plugins.map(|name| remark_plugin(name, file.project.manifest));
-        plugins.map(|name| module_or_package(&name)).collect()
-    }),
-    ..super::PLUGIN
-};
+pub fn remark(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    let plugins = names(config.get("plugins")).into_iter();
+    let plugins = plugins.map(|name| remark_plugin(name, file.project.manifest));
+    plugins.map(|name| module_or_package(&name)).collect()
+}
 
 /// `toc` is `remark-toc`, if that is listed or nothing is.
 pub fn remark_plugin(name: &str, manifest: &Value) -> String {
@@ -93,15 +63,8 @@ pub fn remark_plugin(name: &str, manifest: &Value) -> String {
 }
 
 /// See https://textlint.org/docs/configuring.
-pub const TEXTLINT: Plugin = Plugin {
-    name: "textlint",
-    enablers: &["textlint"],
-    config: &[
-        "package.json",
-        ".textlintrc",
-        ".textlintrc.{json,yaml,yml,js,cjs}",
-    ],
-    resolve_config: Some(|config, file| {
+pub fn textlint(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    {
         let is_used = |value: &Value| !matches!(value, Value::Null | Value::Bool(false));
         let keys = |key: &str, is_used: &dyn Fn(&Value) -> bool| -> Vec<String> {
             match config.get(key) {
@@ -122,9 +85,8 @@ pub const TEXTLINT: Plugin = Plugin {
             names.map(|name| textlint_name(prefix, name, file.project.manifest))
         });
         used.map(|input| input.within(file.project.dir)).collect()
-    }),
-    ..super::PLUGIN
-};
+    }
+}
 
 /// What the short name of a rule or plugin of textlint stands for.
 pub fn textlint_name(prefix: &str, name: &str, manifest: &Value) -> Input {

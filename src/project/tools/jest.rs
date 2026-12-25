@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use super::{babel, is_internal, names, ConfigFile, Input, Plugin};
+use super::{babel, is_internal, names, ConfigFile, Input, Project};
 use crate::{
     project::{
         path::{dirname, extension, is_in_node_modules, join},
@@ -13,29 +13,21 @@ use crate::{
     value::{self, strings},
 };
 
-const CONFIG: &str = "jest.config.{js,ts,mjs,mts,cjs,cts,json}";
+pub const CONFIG: &str = "jest.config.{js,ts,mjs,mts,cjs,cts,json}";
 const MOCKS: &str = "**/__mocks__/**/*.[jt]s?(x)";
-const ENTRY: &[&str] = &[
+pub const ENTRY: &[&str] = &[
     "**/__tests__/**/*.?(c|m)[jt]s?(x)",
     "**/?(*.)+(spec|test).?(c|m)[jt]s?(x)",
     MOCKS,
 ];
 const ROOT: &str = "<rootDir>";
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "jest",
-    enablers: &["jest"],
-    is_enabled: Some(|project| {
-        let name = project.manifest.get("name").and_then(Value::as_str);
-        name.is_some_and(|name| name.starts_with("jest-presets"))
-    }),
-    config: &[CONFIG, "package.json"],
-    entry: ENTRY,
-    resolve_config: Some(resolve),
-    ..super::PLUGIN
-};
+pub fn is_used(project: &Project) -> bool {
+    let name = project.manifest.get("name").and_then(Value::as_str);
+    name.is_some_and(|name| name.starts_with("jest-presets"))
+}
 
-fn resolve(config: &Value, file: &ConfigFile) -> Vec<Input> {
+pub fn resolve(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let Some(config) = config.as_object() else {
         return Vec::new();
     };

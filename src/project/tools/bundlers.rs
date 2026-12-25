@@ -8,7 +8,7 @@ use super::{
     ast::values_of,
     babel, is_internal, names, one_or_more, texts,
     vite::{find_aliases, root_alias},
-    ConfigFile, FromProgram, Input, Plugin, Project, PLUGIN,
+    ConfigFile, FromCode, Input, Project,
 };
 use crate::{
     project::{
@@ -19,78 +19,44 @@ use crate::{
 };
 
 /// The files in the values of a property, wherever the configuration has it.
-fn entries(program: &Program, file: &ConfigFile, key: &str) -> FromProgram {
+fn entries(program: &Program, file: &ConfigFile, key: &str) -> Vec<Input> {
     let values = values_of(program, file, key);
     let paths = values.iter().flat_map(|value| texts(Some(value)));
-    FromProgram {
-        inputs: paths.map(|path| Input::entry(path).production()).collect(),
-        is_complete: true,
-    }
+    paths.map(|path| Input::entry(path).production()).collect()
 }
 
-pub const ROLLUP: Plugin = Plugin {
-    name: "rollup",
-    enablers: &["rollup"],
-    config: &["rollup.config.{js,cjs,mjs,ts}"],
-    resolve_program: Some(|program, file| entries(program, file, "input")),
-    ..PLUGIN
-};
+pub fn rollup(program: &Program, file: &ConfigFile) -> Vec<Input> {
+    entries(program, file, "input")
+}
 
-pub const ROLLDOWN: Plugin = Plugin {
-    name: "rolldown",
-    enablers: &["rolldown"],
-    config: &["rolldown.config.{js,cjs,mjs,ts,cts,mts}"],
-    ..ROLLUP
-};
+pub fn esbuild(program: &Program, file: &ConfigFile) -> Vec<Input> {
+    let mut found = entries(program, file, "entryPoints");
+    for input in &mut found {
+        input.name = join(file.dir(), &input.name);
+    }
+    found
+}
 
-pub const ESBUILD: Plugin = Plugin {
-    name: "esbuild",
-    enablers: &["esbuild"],
-    config: &[
-        "esbuild.config.{js,mjs,cjs,ts,mts,cts}",
-        "esbuild.{js,mjs,cjs,ts,mts,cts}",
-    ],
-    resolve_program: Some(|program, file| {
-        let mut found = entries(program, file, "entryPoints");
-        for input in &mut found.inputs {
-            input.name = join(file.dir(), &input.name);
-        }
-        found
-    }),
-    ..PLUGIN
-};
+pub fn rslib(program: &Program, file: &ConfigFile) -> Vec<Input> {
+    entries(program, file, "entry")
+}
 
-pub const RSLIB: Plugin = Plugin {
-    name: "rslib",
-    enablers: &["@rslib/core"],
-    config: &["rslib*.config.{mjs,ts,js,cjs,mts,cts}"],
-    resolve_program: Some(|program, file| entries(program, file, "entry")),
-    ..PLUGIN
-};
+pub fn tsup(config: &Value, _: &ConfigFile) -> Vec<Input> {
+    find_built(config)
+}
 
-pub const TSUP: Plugin = Plugin {
-    name: "tsup",
-    enablers: &["tsup"],
-    config: &["tsup.config.{js,ts,cjs,mjs,cts,mts,json}", "package.json"],
-    resolve_program: Some(|program, file| entries(program, file, "entry")),
-    resolve_config: Some(|config, _| find_built(config)),
-    ..PLUGIN
-};
+pub fn tsup_code(program: &Program, file: &ConfigFile) -> FromCode {
+    FromCode::complete(entries(program, file, "entry"))
+}
 
-pub const TSDOWN: Plugin = Plugin {
-    name: "tsdown",
-    enablers: &["tsdown"],
-    config: &["tsdown.config.{ts,mts,cts,js,mjs,cjs,json}", "package.json"],
-    resolve_program: Some(|program, file| {
-        let mut found = entries(program, file, "entry");
-        let external = values_of(program, file, "neverBundle");
-        let external = external.iter().flat_map(|names| strings(Some(names)));
-        let external = external.map(|name| Input::package(name).optional(true));
-        found.inputs.extend(external);
-        found
-    }),
-    ..TSUP
-};
+pub fn tsdown_code(program: &Program, file: &ConfigFile) -> FromCode {
+    let mut found = entries(program, file, "entry");
+    let external = values_of(program, file, "neverBundle");
+    let external = external.iter().flat_map(|names| strings(Some(names)));
+    let external = external.map(|name| Input::package(name).optional(true));
+    found.extend(external);
+    FromCode::complete(found)
+}
 
 /// What the options of tsup and tsdown build.
 pub fn find_built(config: &Value) -> Vec<Input> {
@@ -104,27 +70,21 @@ pub fn find_built(config: &Value) -> Vec<Input> {
     inputs
 }
 
-pub const UNBUILD: Plugin = Plugin {
-    name: "unbuild",
-    enablers: &["unbuild"],
-    config: &["build.config.{js,cjs,mjs,ts,mts,cts,json}"],
-    resolve_config: Some(|config, _| {
-        let entries = one_or_more(config)
-            .iter()
-            .filter_map(|item| item.get("entries"));
-        let entries = entries.flat_map(one_or_more);
-        let patterns = entries.flat_map(|entry| match entry {
-            Value::String(path) => files_of(path, &Value::Null),
-            _ => {
-                let path = entry.get("input").and_then(Value::as_str);
-                path.map_or(Vec::new(), |path| files_of(path, entry))
-            }
-        });
-        let patterns = patterns.map(|pattern| Input::entry(pattern).production());
-        patterns.collect()
-    }),
-    ..PLUGIN
-};
+pub fn unbuild(config: &Value, _: &ConfigFile) -> Vec<Input> {
+    let entries = one_or_more(config)
+        .iter()
+        .filter_map(|item| item.get("entries"));
+    let entries = entries.flat_map(one_or_more);
+    let patterns = entries.flat_map(|entry| match entry {
+        Value::String(path) => files_of(path, &Value::Null),
+        _ => {
+            let path = entry.get("input").and_then(Value::as_str);
+            path.map_or(Vec::new(), |path| files_of(path, entry))
+        }
+    });
+    let patterns = patterns.map(|pattern| Input::entry(pattern).production());
+    patterns.collect()
+}
 
 /// The builder "mkdist" takes a directory, and is the default for one.
 fn files_of(path: &str, entry: &Value) -> Vec<String> {
@@ -149,90 +109,62 @@ fn files_of(path: &str, entry: &Value) -> Vec<String> {
     patterns.chain(ignored).collect()
 }
 
-pub const PRECONSTRUCT: Plugin = Plugin {
-    name: "preconstruct",
-    enablers: &["@preconstruct/cli"],
-    config: &["package.json"],
-    resolve_config: Some(|config, _| {
-        let entries = strings(config.get("entrypoints")).into_iter();
-        let entries = entries.map(|path| Input::entry(join("src", path)).production());
-        entries.collect()
-    }),
-    ..PLUGIN
-};
+pub fn preconstruct(config: &Value, _: &ConfigFile) -> Vec<Input> {
+    let entries = strings(config.get("entrypoints")).into_iter();
+    let entries = entries.map(|path| Input::entry(join("src", path)).production());
+    entries.collect()
+}
 
-pub const PARCEL: Plugin = Plugin {
-    name: "parcel",
-    enablers: &["parcel", "@parcel/core"],
-    config: &[".parcelrc"],
-    resolve_config: Some(|config, _| {
-        let keys = [
-            "extends",
-            "resolvers",
-            "transformers",
-            "bundler",
-            "namers",
-            "runtimes",
-            "packagers",
-            "optimizers",
-            "compressors",
-            "reporters",
-            "validators",
-        ];
-        let modules = keys.into_iter().flat_map(|key| texts(config.get(key)));
-        let modules = modules.filter(|name| *name != "...");
-        modules.map(Input::module).collect()
-    }),
-    resolve: Some(|project| {
-        let targets = project.manifest.get("targets").and_then(Value::as_object);
-        let targets = targets.into_iter().flat_map(|targets| targets.values());
-        let sources = targets.map(|target| target.get("source"));
-        let sources = [project.manifest.get("source")].into_iter().chain(sources);
-        let entries = sources.flat_map(strings);
-        let entries = entries.map(|path| Input::entry(path).production());
-        entries.chain([root_alias(project.root, None)]).collect()
-    }),
-    ..PLUGIN
-};
+pub fn parcel(config: &Value, _: &ConfigFile) -> Vec<Input> {
+    let keys = [
+        "extends",
+        "resolvers",
+        "transformers",
+        "bundler",
+        "namers",
+        "runtimes",
+        "packagers",
+        "optimizers",
+        "compressors",
+        "reporters",
+        "validators",
+    ];
+    let modules = keys.into_iter().flat_map(|key| texts(config.get(key)));
+    let modules = modules.filter(|name| *name != "...");
+    modules.map(Input::module).collect()
+}
 
-pub const SWC: Plugin = Plugin {
-    name: "swc",
-    enablers: &["@swc/core"],
-    config: &[".swcrc"],
-    resolve_config: Some(|config, file| {
-        let dir = file.project.dir;
-        let mut inputs = Vec::new();
-        for config in one_or_more(config) {
-            let plugins = swc_plugins(config).into_iter();
-            inputs.extend(plugins.map(|input| input.within(dir)));
-            let helpers = config.pointer("/jsc/externalHelpers");
-            if helpers == Some(&Value::Bool(true)) {
-                inputs.push(Input::package("@swc/helpers").within(dir).production());
-            }
+pub fn parcel_defaults(project: &Project) -> Vec<Input> {
+    let targets = project.manifest.get("targets").and_then(Value::as_object);
+    let targets = targets.into_iter().flat_map(|targets| targets.values());
+    let sources = targets.map(|target| target.get("source"));
+    let sources = [project.manifest.get("source")].into_iter().chain(sources);
+    let entries = sources.flat_map(strings);
+    let entries = entries.map(|path| Input::entry(path).production());
+    entries.chain([root_alias(project.root, None)]).collect()
+}
+
+pub fn swc(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    let dir = file.project.dir;
+    let mut inputs = Vec::new();
+    for config in one_or_more(config) {
+        let plugins = swc_plugins(config).into_iter();
+        inputs.extend(plugins.map(|input| input.within(dir)));
+        let helpers = config.pointer("/jsc/externalHelpers");
+        if helpers == Some(&Value::Bool(true)) {
+            inputs.push(Input::package("@swc/helpers").within(dir).production());
         }
-        inputs
-    }),
-    ..PLUGIN
-};
+    }
+    inputs
+}
 
 fn swc_plugins(config: &Value) -> Vec<Input> {
     let plugins = names(config.pointer("/jsc/experimental/plugins"));
     plugins.into_iter().map(Input::module).collect()
 }
 
-pub const NITRO: Plugin = Plugin {
-    name: "nitro",
-    enablers: &["nitropack", "nitro"],
-    config: &["nitro.config.{js,cjs,mjs,ts,cts,mts}"],
-    production: &[
-        "server.{js,mjs,ts}",
-        "api/**/*.ts",
-        "routes/**/*.ts",
-        "middleware/**/*.ts",
-        "plugins/**/*.ts",
-        ".nitro/types/*.d.ts",
-    ],
-    resolve_config: Some(|config, file| {
+pub fn nitro(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    {
         let get = |key, default| config.get(key).and_then(Value::as_str).unwrap_or(default);
         let base = join(file.dir(), get("srcDir", "."));
         let mut inputs = vec![Input::entry(".nitro/types/*.d.ts").production()];
@@ -270,51 +202,37 @@ pub const NITRO: Plugin = Plugin {
         let modules = names(config.get("modules")).into_iter();
         inputs.extend(modules.map(Input::module));
         inputs
-    }),
-    resolve: Some(|_| {
-        vec![Input::new(
-            Kind::Ignore("ignoreUnresolved"),
-            "^#nitro-internal-",
-        )]
-    }),
-    ..PLUGIN
-};
+    }
+}
 
-pub const WEBPACK: Plugin = Plugin {
-    name: "webpack",
-    enablers: &["webpack", "webpack-cli"],
-    config: &["webpack.config.{js,ts,mjs,cjs,mts,cts}"],
-    resolve_config: Some(|config, file| {
-        let mut inputs = find_in_webpack(config, file);
-        inputs.push(Input::package("webpack-cli").optional(true));
-        // One of these makes Node.js understand the configuration.
-        let loaders: &[&str] = match extension(file.path) {
-            ".ts" => &[
-                "ts-node",
-                "sucrase",
-                "@babel/register",
-                "esbuild-register",
-                "@swc/register",
-            ],
-            ".cts" => &["ts-node"],
-            _ => &[],
-        };
-        let loaders = loaders.iter();
-        inputs.extend(loaders.map(|name| Input::package(*name).optional(true)));
-        inputs
-    }),
-    ..PLUGIN
-};
+pub fn nitro_defaults(_: &Project) -> Vec<Input> {
+    vec![Input::new(
+        Kind::Ignore("ignoreUnresolved"),
+        "^#nitro-internal-",
+    )]
+}
 
-pub const RSPACK: Plugin = Plugin {
-    name: "rspack",
-    enablers: &["@rspack/core"],
-    config: &["rspack.config*.{js,ts,mjs,mts,cjs,cts}"],
-    resolve_config: Some(find_in_webpack),
-    ..WEBPACK
-};
+pub fn webpack(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    let mut inputs = find_in_webpack(config, file);
+    inputs.push(Input::package("webpack-cli").optional(true));
+    // One of these makes Node.js understand the configuration.
+    let loaders: &[&str] = match extension(file.path) {
+        ".ts" => &[
+            "ts-node",
+            "sucrase",
+            "@babel/register",
+            "esbuild-register",
+            "@swc/register",
+        ],
+        ".cts" => &["ts-node"],
+        _ => &[],
+    };
+    let loaders = loaders.iter();
+    inputs.extend(loaders.map(|name| Input::package(*name).optional(true)));
+    inputs
+}
 
-fn find_in_webpack(config: &Value, file: &ConfigFile) -> Vec<Input> {
+pub fn find_in_webpack(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let mut inputs = Vec::new();
     for config in one_or_more(config) {
         for rule in rules_of(config.pointer("/module/rules")) {
@@ -407,54 +325,38 @@ fn find_loaders(rule: &Value) -> Vec<Input> {
     inputs
 }
 
-pub const RSBUILD: Plugin = Plugin {
-    name: "rsbuild",
-    enablers: &["@rsbuild/core"],
-    config: &["rsbuild*.config.{mjs,ts,js,cjs,mts,cts}"],
-    resolve_config: Some(|config, file| {
-        let root = config.get("root").and_then(Value::as_str);
-        let root = join(file.project.dir, root.unwrap_or("."));
-        let environments = config.get("environments").and_then(Value::as_object);
-        let environments = environments.into_iter().flat_map(|map| map.values());
-        let mut inputs = Vec::new();
-        for config in [config].into_iter().chain(environments) {
-            let mut entries = entries_of(config.pointer("/source/entry"));
-            entries.extend(strings(config.pointer("/source/preEntry")));
-            let entries = entries.into_iter();
-            inputs.extend(entries.map(|path| Input::entry(join(&root, path)).production()));
-            for aliases in ["/resolve/alias", "/source/alias"] {
-                let aliases = config.pointer(aliases).map_or(&[][..], one_or_more).iter();
-                inputs.extend(aliases.flat_map(|aliases| find_aliases(Some(aliases), file.dir())));
-            }
-            let options = config.pointer("/tools/swc");
-            inputs.extend(options.into_iter().flat_map(swc_plugins));
-            let options = config.pointer("/tools/rspack");
-            inputs.extend(
-                options
-                    .into_iter()
-                    .flat_map(|own| find_in_webpack(own, file)),
-            );
+pub fn rsbuild(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    let root = config.get("root").and_then(Value::as_str);
+    let root = join(file.project.dir, root.unwrap_or("."));
+    let environments = config.get("environments").and_then(Value::as_object);
+    let environments = environments.into_iter().flat_map(|map| map.values());
+    let mut inputs = Vec::new();
+    for config in [config].into_iter().chain(environments) {
+        let mut entries = entries_of(config.pointer("/source/entry"));
+        entries.extend(strings(config.pointer("/source/preEntry")));
+        let entries = entries.into_iter();
+        inputs.extend(entries.map(|path| Input::entry(join(&root, path)).production()));
+        for aliases in ["/resolve/alias", "/source/alias"] {
+            let aliases = config.pointer(aliases).map_or(&[][..], one_or_more).iter();
+            inputs.extend(aliases.flat_map(|aliases| find_aliases(Some(aliases), file.dir())));
         }
-        inputs
-    }),
-    ..PLUGIN
-};
+        let options = config.pointer("/tools/swc");
+        inputs.extend(options.into_iter().flat_map(swc_plugins));
+        let options = config.pointer("/tools/rspack");
+        inputs.extend(
+            options
+                .into_iter()
+                .flat_map(|own| find_in_webpack(own, file)),
+        );
+    }
+    inputs
+}
 
 const PAGES: &str = "**/*.{js,jsx,ts,tsx}";
 const NOT_PAGES: &[&str] = &["!**/_[^_]*", "!public/**", "!**/*.d.ts"];
 
-pub const RSPRESS: Plugin = Plugin {
-    name: "rspress",
-    enablers: &["@rspress/core", "rspress"],
-    config: &["rspress.config.{js,ts,mjs,mts,cjs,cts}"],
-    production: &[
-        "docs/**/*.{js,jsx,ts,tsx}",
-        "!docs/**/_[^_]*",
-        "!docs/public/**",
-        "!docs/**/*.d.ts",
-        "theme/index.{js,jsx,ts,tsx,mjs}",
-    ],
-    resolve_config: Some(|config, file| {
+pub fn rspress(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    {
         let dir = file.project.dir;
         let get = |key, default| {
             let value = config.get(key).and_then(Value::as_str);
@@ -484,20 +386,17 @@ pub const RSPRESS: Plugin = Plugin {
         let modules = modules.into_iter();
         inputs.extend(modules.map(|path| Input::module(path).within(dir).production()));
         let build = config.get("builderConfig").into_iter();
-        let resolve = RSBUILD.resolve_config.into_iter();
-        inputs.extend(
-            resolve.flat_map(|resolve| build.clone().flat_map(move |own| resolve(own, file))),
-        );
+        inputs.extend(build.flat_map(|own| rsbuild(own, file)));
         inputs
-    }),
-    resolve: Some(|_: &Project| {
-        let peers = ["react", "react-dom"];
-        let peers = peers.map(|name| Input::package(name).optional(true).production());
-        let theme = Input::new(
-            Kind::Ignore("ignoreDependencies"),
-            "^@theme(-original)?(/|$)",
-        );
-        peers.into_iter().chain([theme]).collect()
-    }),
-    ..PLUGIN
-};
+    }
+}
+
+pub fn rspress_defaults(_: &Project) -> Vec<Input> {
+    let peers = ["react", "react-dom"];
+    let peers = peers.map(|name| Input::package(name).optional(true).production());
+    let theme = Input::new(
+        Kind::Ignore("ignoreDependencies"),
+        "^@theme(-original)?(/|$)",
+    );
+    peers.into_iter().chain([theme]).collect()
+}
