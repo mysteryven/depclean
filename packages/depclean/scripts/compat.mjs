@@ -42,7 +42,8 @@ async function knipCases() {
   // Some of the tests change their fixtures, so they get a copy.
   const temp = realpathSync(mkdtempSync(path.join(tmpdir(), 'depclean-compat-')));
   const copy = path.join(temp, 'packages/knip');
-  cpSync(knip, copy, { recursive: true });
+  // Without `verbatimSymlinks` the links lead back to the original.
+  cpSync(knip, copy, { recursive: true, verbatimSymlinks: true });
   const runs = path.join(temp, 'runs');
   writeFileSync(runs, '');
   try {

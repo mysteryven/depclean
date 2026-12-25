@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 933 | 226 | 294 | 623 | 80.5% |
+| [Knip](https://knip.dev) 6.58.0 | 941 | 217 | 293 | 625 | 81.2% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs something about a tool that depclean doesn't know yet.
@@ -946,26 +946,26 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | compilers | 9 | 4 | 5 | 28 | 69.2% |
 | dependencies | 64 | 3 | 3 | 3 | 95.5% |
 | e2e | 0 | 2 | 0 | 0 | 0.0% |
-| entry | 48 | 1 | 1 | 1 | 97.9% |
+| entry | 49 | 0 | 1 | 1 | 100.0% |
 | exports | 10 | 0 | 0 | 0 | 100.0% |
 | fix | 0 | 0 | 15 | 0 | – |
 | graph-explorer | 0 | 0 | 0 | 81 | – |
 | ignore | 17 | 3 | 0 | 0 | 85.0% |
 | ignore-exports-used-in-file | 16 | 0 | 0 | 0 | 100.0% |
 | imports | 25 | 1 | 1 | 5 | 96.1% |
-| infra | 24 | 3 | 9 | 0 | 88.8% |
+| infra | 25 | 2 | 9 | 0 | 92.5% |
 | language | 10 | 0 | 2 | 0 | 100.0% |
 | namespaces | 15 | 0 | 0 | 0 | 100.0% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
 | plugin-config | 19 | 8 | 4 | 44 | 70.3% |
 | plugins | 510 | 127 | 58 | 44 | 80.0% |
-| re-exports | 27 | 1 | 0 | 18 | 96.4% |
-| resolution | 40 | 7 | 11 | 3 | 85.1% |
-| session | 0 | 2 | 2 | 66 | 0.0% |
+| re-exports | 28 | 0 | 0 | 18 | 100.0% |
+| resolution | 42 | 5 | 11 | 3 | 89.3% |
+| session | 0 | 0 | 2 | 68 | – |
 | tags-hints | 18 | 2 | 0 | 0 | 90.0% |
 | types | 26 | 0 | 0 | 0 | 100.0% |
 | util | 0 | 0 | 0 | 318 | – |
-| workspaces | 39 | 3 | 30 | 4 | 92.8% |
+| workspaces | 42 | 1 | 29 | 4 | 97.6% |
 
 <details><summary>❌ test/cli/cli-compilers.test.ts: 0 of 5</summary>
 
@@ -1740,9 +1740,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Skip unused exports in entry source files
 
 </details>
-<details><summary>❌ test/entry/include-entry-reexports.test.ts: 1 of 2</summary>
+<details><summary>✅ test/entry/include-entry-reexports.test.ts: 2 of 2</summary>
 
-- ❌ Report unused nsExports in entry source files
+- ✅ Report unused nsExports in entry source files
 - ✅ Skip unused nsExports in entry source files
 
 </details>
@@ -2438,9 +2438,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Does not follow symlinks pointing outside the project scope
 
 </details>
-<details><summary>❌ test/infra/glob-symlinks.test.ts: 0 of 1</summary>
+<details><summary>✅ test/infra/glob-symlinks.test.ts: 1 of 1</summary>
 
-- ❌ Does not report symlinked paths of used files as unused files
+- ✅ Does not report symlinked paths of used files as unused files
 
 </details>
 <details><summary>✅ test/infra/rerun.test.ts: 1 of 1</summary>
@@ -5597,9 +5597,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find exports through namespace, spread, destructure
 
 </details>
-<details><summary>❌ test/re-exports/enum-members-workspace.test.ts: 1 of 2</summary>
+<details><summary>✅ test/re-exports/enum-members-workspace.test.ts: 2 of 2</summary>
 
-- ❌ Find unused re-exported enum members across workspaces when entry exports are included
+- ✅ Find unused re-exported enum members across workspaces when entry exports are included
 - ✅ Ignore re-exported enum members at a public workspace entry
 
 </details>
@@ -5705,9 +5705,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Resolve files with extensions not in registered compiler extensions
 
 </details>
-<details><summary>❌ test/resolution/file-dependency-from-plugin.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/file-dependency-from-plugin.test.ts: 1 of 1</summary>
 
-- ❌ Resolve a file: dependency referenced by a plugin to its entry file
+- ✅ Resolve a file: dependency referenced by a plugin to its entry file
 
 </details>
 <details><summary>✅ test/resolution/module-resolution-baseurl-implicit-relative.test.ts: 1 of 1</summary>
@@ -5832,9 +5832,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Resolve modules properly with extended ts config
 
 </details>
-<details><summary>❌ test/resolution/tsconfig-files-extends.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/tsconfig-files-extends.test.ts: 1 of 1</summary>
 
-- ❌ Preserve tsconfig files from extended config when include is set
+- ✅ Preserve tsconfig files from extended config when include is set
 
 </details>
 <details><summary>🚫 test/resolution/tsconfig-include-dir.test.ts: 0 of 0</summary>
@@ -6022,10 +6022,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Keep development files out of unused files after a production session update
 
 </details>
-<details><summary>❌ test/session/session.re-exports.test.ts: 0 of 2</summary>
+<details><summary>➖ test/session/session.re-exports.test.ts: 0 of 0</summary>
 
-- ❌ counts imports via re-exports for implementation file
-- ❌ counts imports via re-exports from barrel file
+- ➖ counts imports via re-exports for implementation file
+- ➖ counts imports via re-exports from barrel file
 
 </details>
 <details><summary>➖ test/session/session.test.ts: 0 of 0</summary>
@@ -6762,17 +6762,17 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Root scripts referencing files in child workspace are not false positives
 
 </details>
-<details><summary>❌ test/workspaces/cross-reference.test.ts: 0 of 2</summary>
+<details><summary>❌ test/workspaces/cross-reference.test.ts: 1 of 2</summary>
 
 - 🚫 Does not move a cycle between workspaces to the selected workspace
 - 🚫 Reports a cycle between workspaces when the workspace of its first file is selected
-- ❌ Resolve imports in separate workspaces without entry file
+- ✅ Resolve imports in separate workspaces without entry file
 - ❌ Starts a cycle at its first file by path relative to the root
 
 </details>
-<details><summary>❌ test/workspaces/dts.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/dts.test.ts: 1 of 1</summary>
 
-- ❌ Find unused un-built exports across workspaces
+- ✅ Find unused un-built exports across workspaces
 
 </details>
 <details><summary>✅ test/workspaces/entry-files.test.ts: 1 of 1</summary>
@@ -6850,9 +6850,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Does not loop infinitely when configuration files have circular dependencies
 
 </details>
-<details><summary>✅ test/workspaces/plugin-config.test.ts: 1 of 1</summary>
+<details><summary>✅ test/workspaces/plugin-config.test.ts: 2 of 2</summary>
 
-- 🚫 Use root plugin config in workspaces
+- ✅ Use root plugin config in workspaces
 - ✅ Use root plugin config in workspaces (strict production)
 
 </details>
