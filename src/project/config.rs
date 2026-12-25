@@ -412,7 +412,8 @@ impl Workspace {
         entries.map(|pattern| format!("!{}", pattern.trim_start_matches('!')))
     }
 
-    /// The name of the package. Without one, it's called like its directory.
+    /// The name of the package. Without one, it's called like its directory, unless
+    /// it needs a package of that name, like `examples/express`.
     pub fn package_name(&self) -> String {
         let name = self.manifest.get("name").and_then(Value::as_str);
         if let Some(name) = name.filter(|name| !name.is_empty()) {
@@ -420,9 +421,19 @@ impl Workspace {
         }
         let mut parts = self.dir.rsplit('/');
         let base = parts.next().unwrap_or_default();
-        match parts.next() {
+        let name = match parts.next() {
             Some(scope) if scope.starts_with('@') => format!("{scope}/{base}"),
             _ => base.to_string(),
+        };
+        let mut lists = ["dependencies", "devDependencies", "peerDependencies"].iter();
+        let is_other = lists.any(|list| {
+            let list = self.manifest.get(list);
+            list.is_some_and(|list| list.get(&name).is_some())
+        });
+        if is_other {
+            String::new()
+        } else {
+            name
         }
     }
 

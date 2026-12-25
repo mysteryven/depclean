@@ -23,6 +23,15 @@ pub fn husky(config: &Value, file: &ConfigFile) -> Vec<Input> {
     }
 }
 
+/// Git only runs the scripts in `.husky` because of Husky.
+pub fn husky_hook(script: &str, file: &ConfigFile) -> Vec<Input> {
+    let mut inputs = resolve_hook(script, file);
+    if !file.project.is_production {
+        inputs.push(Input::package("husky"));
+    }
+    inputs
+}
+
 /// A script of a hook, which doesn't replace the modules that are hooks.
 pub fn git_hook(script: &str, file: &ConfigFile) -> Vec<Input> {
     let mut inputs = resolve_hook(script, file);

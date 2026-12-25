@@ -905,6 +905,9 @@ pub fn find(binary: &str) -> Option<Program> {
                 [command, dir, ..] if matches!(command.as_str(), "dev" | "build" | "start") => {
                     vec![Input::config("next", join(dir, "next.config"))]
                 }
+                [command, ..] if command == "lint" => {
+                    vec![Input::package("eslint").optional(true)]
+                }
                 _ => Vec::new(),
             },
             ..PROGRAM

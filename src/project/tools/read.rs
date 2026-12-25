@@ -48,7 +48,7 @@ pub fn read(tool: &str, file: &ConfigFile) -> Option<Vec<Input>> {
         "github-action" | "github-actions" => file.read_value(ci::resolve_github),
         "graphql-codegen" | "graphql-config" => file.read_value(codegen::graphql_codegen),
         "hardhat" => file.read_value(programs::hardhat),
-        "husky" => file.read_text_or_value(git_hooks::resolve_hook, git_hooks::husky),
+        "husky" => file.read_text_or_value(git_hooks::husky_hook, git_hooks::husky),
         "jasmine" => file.read_value(testing::jasmine),
         "jest" => file.read_value(jest::resolve),
         "karma" => file.read_code(testing::karma),
