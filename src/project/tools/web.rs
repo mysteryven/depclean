@@ -1,5 +1,7 @@
 //! Frameworks for web sites, whose files have fixed places.
 
+use std::{cell::RefCell, path::Path};
+
 use oxc_ast::ast::Program;
 use oxc_span::SourceType;
 use serde_json::Value;
@@ -35,34 +37,56 @@ pub fn next_defaults(project: &Project) -> Vec<Input> {
     // They come with it.
     let provided = ["client-only", "server-only"].into_iter();
     let provided = provided.filter(|name| !lists(project.manifest, name));
-    provided.map(ignore).collect()
+    let mut inputs: Vec<Input> = provided.map(ignore).collect();
+    if !project.has_entry("next") {
+        inputs.extend(next_dirs(project).iter().flat_map(|dir| {
+            let patterns = next_patterns(dir, &[]).into_iter();
+            let private = "!{,src/}app/**/_*/**".to_string();
+            let patterns = patterns.chain([private]);
+            patterns.map(|pattern| production(pattern).within(dir))
+        }));
+    }
+    inputs
+}
+
+/// The directories without a configuration that `next dev directory` starts in.
+fn next_dirs(project: &Project) -> Vec<String> {
+    let found = RefCell::new(Vec::new());
+    project.runs(&|binary, words| {
+        let mut words = words.iter().map(|word| word.value.as_str());
+        let binary = match binary {
+            "bunx" | "npx" | "pnpm" | "yarn" => words.next().unwrap_or_default(),
+            binary => binary,
+        };
+        let command = words.next();
+        let dir = words.next().filter(|word| !word.starts_with('-'));
+        if binary == "next" && matches!(command, Some("dev" | "build" | "start")) {
+            found
+                .borrow_mut()
+                .extend(dir.map(|dir| join(project.dir, dir)));
+        }
+        false
+    });
+    let mut dirs = found.into_inner();
+    dirs.retain(|dir| {
+        let config = Path::new(dir).ancestors();
+        let mut config = config.take_while(|dir| dir.starts_with(project.root));
+        let has_config = config.any(|dir| {
+            let extensions = ["js", "mjs", "cjs", "ts", "mts"];
+            let mut names = extensions.iter().map(|name| format!("next.config.{name}"));
+            names.any(|name| dir.join(name).is_file())
+        });
+        dir != project.dir && Path::new(dir).is_dir() && !has_config
+    });
+    dirs
 }
 
 pub fn resolve_next(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let dir = file.dir();
-    // Next.js only looks into `src` if the directory isn't next to it.
-    let place = |name: &str| {
-        let is_dir = |path: &str| std::path::Path::new(&join(dir, path)).is_dir();
-        match (is_dir(name), is_dir(&format!("src/{name}"))) {
-            (true, _) => name.to_string(),
-            (false, true) => format!("src/{name}"),
-            _ => format!("{{,src/}}{name}"),
-        }
-    };
-    let (app, pages) = (place("app"), place("pages"));
     let extensions = strings(config.get("pageExtensions"));
     let mut inputs = vec![production("next-env.d.ts").within(dir)];
-    for pattern in find("next").production {
-        let pattern = pattern.replace("{,src/}app/", &format!("{app}/"));
-        let mut pattern = pattern.replace("{,src/}pages/", &format!("{pages}/"));
-        let is_page = !pattern.contains("sitemap") && !pattern.contains("icon");
-        if is_page && !extensions.is_empty() {
-            let own = format!("{{{}}}", extensions.join(","));
-            pattern = pattern.replace("{js,jsx,ts,tsx}", &own);
-        }
-        inputs.push(production(pattern).within(dir));
-    }
-
+    let patterns = next_patterns(dir, &extensions).into_iter();
+    inputs.extend(patterns.map(|pattern| production(pattern).within(dir)));
     let null = &Value::Null;
     let turbopack = config.get("turbopack").unwrap_or(null);
     let mut loaders = Vec::new();
@@ -92,6 +116,35 @@ pub fn resolve_next(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let files = files.chain(values(config.get("cacheHandlers")).filter_map(Value::as_str));
     inputs.extend(files.map(|path| super::file(path).production().within(dir)));
     inputs
+}
+
+/// The files that Next.js starts with, which can have other extensions.
+fn next_patterns(dir: &str, extensions: &[&str]) -> Vec<String> {
+    // Next.js only looks into `src` if the directory isn't next to it.
+    let place = |name: &str| {
+        let is_dir = |path: &str| Path::new(&join(dir, path)).is_dir();
+        match (is_dir(name), is_dir(&format!("src/{name}"))) {
+            (true, _) => name.to_string(),
+            (false, true) => format!("src/{name}"),
+            _ => format!("{{,src/}}{name}"),
+        }
+    };
+    let (app, pages) = (place("app"), place("pages"));
+    let patterns = find("next").production.iter().map(|pattern| {
+        let pattern = pattern.replace("{,src/}app/", &format!("{app}/"));
+        let mut pattern = pattern.replace("{,src/}pages/", &format!("{pages}/"));
+        let is_page = !pattern.contains("sitemap") && !pattern.contains("icon");
+        if is_page && !extensions.is_empty() {
+            // Braces around a single one would be a part of the name.
+            let own = match extensions {
+                [extension] => extension.to_string(),
+                extensions => format!("{{{}}}", extensions.join(",")),
+            };
+            pattern = pattern.replace("{js,jsx,ts,tsx}", &own);
+        }
+        pattern
+    });
+    patterns.collect()
 }
 
 fn find_loaders<'v>(rule: &'v Value, loaders: &mut Vec<&'v str>) {
@@ -140,7 +193,7 @@ pub const NUXT_MODULES: &str = "modules/**/*.{ts,vue}";
 
 pub fn resolve_nuxt(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let dir = file.dir();
-    let has_app = std::path::Path::new(&join(dir, "app")).is_dir();
+    let has_app = Path::new(&join(dir, "app")).is_dir();
     let default = if has_app { "app" } else { "." };
     let source = join(dir, text(config, "srcDir").unwrap_or(default));
     let server = join(dir, text(config, "serverDir").unwrap_or("server"));
@@ -206,7 +259,7 @@ pub fn resolve_nuxt(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let aliases = config.get("alias").and_then(Value::as_object);
     for (name, path) in aliases.into_iter().flatten() {
         if let Some(path) = path.as_str().map(expand) {
-            if path.ends_with('/') || std::path::Path::new(&join(dir, &path)).is_dir() {
+            if path.ends_with('/') || Path::new(&join(dir, &path)).is_dir() {
                 inputs.push(alias(join(name, "*"), join(&path, "*")).within(dir));
             }
             inputs.push(alias(name, path).within(dir));

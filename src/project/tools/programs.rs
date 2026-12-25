@@ -1,5 +1,7 @@
 //! Frameworks and tools for programs, extensions and documentation.
 
+use std::path::Path;
+
 use oxc_ast::ast::Program;
 use regex::Regex;
 use serde_json::Value;
@@ -27,9 +29,28 @@ pub fn nest(config: &Value, _: &ConfigFile) -> Vec<Input> {
         let source = text(project, "sourceRoot");
         let source = source.filter(|_| text(project, "type") != Some("library"));
         let entry = text(project, "entryFile").unwrap_or(entry);
-        inputs.extend(source.map(|dir| production(join(dir, &format!("{entry}.{{js,ts}}")))));
+        let paths = source.map(|dir| [join(dir, entry), entry.to_string()]);
+        let paths = paths.into_iter().flatten();
+        inputs.extend(paths.map(|path| production(format!("{path}.{{js,ts}}"))));
     }
     inputs
+}
+
+/// See https://flueframework.com/docs/reference/configuration/.
+pub fn flue(config: &Value, config_file: &ConfigFile) -> Vec<Input> {
+    let dir = config_file.dir();
+    let mut roots = [".flue", "src"].iter().map(|name| join(dir, name));
+    let root = roots.find(|root| Path::new(root).is_dir());
+    let root = root.as_deref().unwrap_or(dir);
+    let default = |name: &str| production(format!("{name}.{{ts,mts,js,mjs}}")).within(root);
+    let files = ["app", "db", "cloudflare"].into_iter();
+    let files = files.map(|name| match text(config, name) {
+        Some(path) => file(path).production().within(dir),
+        None => default(name),
+    });
+    let agents = text(config, "agents").map(|pattern| production(pattern).within(root));
+    let agents = agents.unwrap_or_else(|| default("{agent,agents/*,agents/*/agent}"));
+    files.chain([agents]).collect()
 }
 
 /// See https://oclif.io/docs/configuring_your_cli.

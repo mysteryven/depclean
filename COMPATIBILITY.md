@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 961 | 197 | 293 | 625 | 82.9% |
+| [Knip](https://knip.dev) 6.58.0 | 983 | 175 | 293 | 625 | 84.8% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs something about a tool that depclean doesn't know yet.
@@ -958,7 +958,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | namespaces | 15 | 0 | 0 | 0 | 100.0% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
 | plugin-config | 19 | 8 | 4 | 44 | 70.3% |
-| plugins | 510 | 127 | 58 | 44 | 80.0% |
+| plugins | 532 | 105 | 58 | 44 | 83.5% |
 | re-exports | 28 | 0 | 0 | 18 | 100.0% |
 | resolution | 45 | 2 | 11 | 3 | 95.7% |
 | session | 0 | 0 | 2 | 68 | – |
@@ -2882,10 +2882,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the bumpp plugin
 
 </details>
-<details><summary>❌ test/plugins/bun-html.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/bun-html.test.ts: 2 of 2</summary>
 
-- ❌ Find entries from HTML pages passed to Bun
-- ❌ Keep the Bun dev server page out of production
+- ✅ Find entries from HTML pages passed to Bun
+- ✅ Keep the Bun dev server page out of production
 
 </details>
 <details><summary>✅ test/plugins/bun.test.ts: 1 of 1</summary>
@@ -2903,10 +2903,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the Bun plugin (path arguments)
 
 </details>
-<details><summary>❌ test/plugins/bun3.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/bun3.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies with the Bun plugin (preload, serve.static plugins)
-- ❌ Find dependencies with the Bun plugin (production)
+- ✅ Find dependencies with the Bun plugin (preload, serve.static plugins)
+- ✅ Find dependencies with the Bun plugin (production)
 
 </details>
 <details><summary>✅ test/plugins/bun4.test.ts: 1 of 1</summary>
@@ -2951,10 +2951,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find native projects at custom Capacitor platform paths (production)
 
 </details>
-<details><summary>❌ test/plugins/capacitor-spm.test.ts: 1 of 2</summary>
+<details><summary>✅ test/plugins/capacitor-spm.test.ts: 2 of 2</summary>
 
 - ✅ Find dependencies with the Capacitor plugin (Swift Package Manager)
-- ❌ Find dependencies with the Capacitor plugin (Swift Package Manager) (production)
+- ✅ Find dependencies with the Capacitor plugin (Swift Package Manager) (production)
 
 </details>
 <details><summary>✅ test/plugins/capacitor.test.ts: 1 of 1</summary>
@@ -2982,10 +2982,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the Changesets plugin
 
 </details>
-<details><summary>❌ test/plugins/cloudflare.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/cloudflare.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies with the Cloudflare plugin
-- ❌ Find dependencies with the Cloudflare plugin (production)
+- ✅ Find dependencies with the Cloudflare plugin
+- ✅ Find dependencies with the Cloudflare plugin (production)
 
 </details>
 <details><summary>❌ test/plugins/commitizen.test.ts: 0 of 1</summary>
@@ -3270,19 +3270,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the Evalite plugin without config file
 
 </details>
-<details><summary>❌ test/plugins/eve-agent-files.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/eve-agent-files.test.ts: 1 of 1</summary>
 
-- ❌ Find files with the current Eve agent conventions
-
-</details>
-<details><summary>❌ test/plugins/eve-workspace.test.ts: 0 of 1</summary>
-
-- ❌ Find files in nested and flat Eve workspace members
+- ✅ Find files with the current Eve agent conventions
 
 </details>
-<details><summary>❌ test/plugins/eve.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/eve-workspace.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the eve plugin
+- ✅ Find files in nested and flat Eve workspace members
+
+</details>
+<details><summary>✅ test/plugins/eve.test.ts: 1 of 1</summary>
+
+- ✅ Find dependencies with the eve plugin
 
 </details>
 <details><summary>✅ test/plugins/expo-router.test.ts: 1 of 1</summary>
@@ -3327,22 +3327,22 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Credit FAST elements registered via @customElement or static define()
 
 </details>
-<details><summary>❌ test/plugins/filesystem-routing.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/filesystem-routing.test.ts: 2 of 2</summary>
 
-- ❌ Find default route entries from the Vite root with the filesystem-routing plugin
-- ❌ Find route entries from the Vite root with the filesystem-routing plugin
+- ✅ Find default route entries from the Vite root with the filesystem-routing plugin
+- ✅ Find route entries from the Vite root with the filesystem-routing plugin
 - 🚫 Find route entries with the filesystem-routing plugin (production: false)
 - 🚫 Find route entries with the filesystem-routing plugin (production: true)
 
 </details>
-<details><summary>❌ test/plugins/flue-config.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/flue-config.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Flue plugin and literal custom entries
+- ✅ Find dependencies with the Flue plugin and literal custom entries
 
 </details>
-<details><summary>❌ test/plugins/flue.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/flue.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Flue plugin
+- ✅ Find dependencies with the Flue plugin
 
 </details>
 <details><summary>✅ test/plugins/fooi.test.ts: 1 of 1</summary>
@@ -3517,9 +3517,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Resolve testMatch and setup files of inline Jest test projects in their own rootDir
 
 </details>
-<details><summary>❌ test/plugins/jest-manual-mocks.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/jest-manual-mocks.test.ts: 1 of 1</summary>
 
-- ❌ Report Jest module references without resolving manual mocks
+- ✅ Report Jest module references without resolving manual mocks
 
 </details>
 <details><summary>❌ test/plugins/jest-module-calls.test.ts: 0 of 1</summary>
@@ -3568,9 +3568,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Resolve babel-jest configFile from Jest transform options
 
 </details>
-<details><summary>❌ test/plugins/jest-virtual-mocks.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/jest-virtual-mocks.test.ts: 1 of 1</summary>
 
-- ❌ Resolve virtual Jest mock lookups within each file
+- ✅ Resolve virtual Jest mock lookups within each file
 
 </details>
 <details><summary>✅ test/plugins/jest.test.ts: 1 of 1</summary>
@@ -3736,9 +3736,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 Find dependencies with the marko plugin
 
 </details>
-<details><summary>❌ test/plugins/mastra.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/mastra.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Mastra plugin
+- ✅ Find dependencies with the Mastra plugin
 
 </details>
 <details><summary>✅ test/plugins/mcp.test.ts: 1 of 1</summary>
@@ -3772,9 +3772,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the Metro plugin
 
 </details>
-<details><summary>❌ test/plugins/metro.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/metro.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Metro plugin
+- ✅ Find dependencies with the Metro plugin
 
 </details>
 <details><summary>❌ test/plugins/mikro-orm.test.ts: 2 of 4</summary>
@@ -3852,9 +3852,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the nano-staged plugin (production)
 
 </details>
-<details><summary>❌ test/plugins/nest.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/nest.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the nest plugin
+- ✅ Find dependencies with the nest plugin
 
 </details>
 <details><summary>✅ test/plugins/netlify.test.ts: 9 of 9</summary>
@@ -3905,10 +3905,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Ignore src directory entry patterns when root pages or app directory exists
 
 </details>
-<details><summary>❌ test/plugins/next-subdirectory.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/next-subdirectory.test.ts: 2 of 2</summary>
 
-- ❌ Find entry files when next is started in a subdirectory
-- ❌ Keep the default Next.js entries out of a subdirectory with an entry override
+- ✅ Find entry files when next is started in a subdirectory
+- ✅ Keep the default Next.js entries out of a subdirectory with an entry override
 
 </details>
 <details><summary>❌ test/plugins/next-turbopack-loaders.test.ts: 3 of 6</summary>
@@ -4350,10 +4350,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the PurgeCSS PostCSS plugin
 
 </details>
-<details><summary>❌ test/plugins/quasar.test.ts: 1 of 2</summary>
+<details><summary>✅ test/plugins/quasar.test.ts: 2 of 2</summary>
 
 - ✅ Resolve literal extensionless boot entries with the quasar plugin
-- ❌ Resolve literal extensionless boot entries with the quasar plugin (production)
+- ✅ Resolve literal extensionless boot entries with the quasar plugin (production)
 
 </details>
 <details><summary>✅ test/plugins/qwik.test.ts: 1 of 1</summary>

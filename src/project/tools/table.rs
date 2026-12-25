@@ -126,6 +126,7 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "bun",
+        config: &["bunfig.toml"],
         ..TOOL
     },
     Tool {
@@ -367,6 +368,23 @@ pub const TOOLS: &[Tool] = &[
         name: "expressive-code",
         packages: &["astro-expressive-code", "rehype-expressive-code", "@astrojs/starlight"],
         entry: &["ec.config.{js,mjs,cjs,ts}"],
+        ..TOOL
+    },
+    Tool {
+        name: "filesystem-routing",
+        packages: &["filesystem-routing"],
+        config: &[vite::CONFIG],
+        production: &["src/routes/**/*.{js,jsx,ts,tsx,tsrx}"],
+        ..TOOL
+    },
+    Tool {
+        name: "flue",
+        packages: &["@flue/runtime"],
+        config: &["flue.config.{ts,mts,mjs,js,cjs,cts}"],
+        production: &[
+            "{.flue/,src/,}{app,db,cloudflare}.{ts,mts,js,mjs}",
+            "{.flue/,src/,}{agent,agents/*,agents/*/agent}.{ts,mts,js,mjs}",
+        ],
         ..TOOL
     },
     Tool {

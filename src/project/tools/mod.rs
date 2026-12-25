@@ -4,7 +4,7 @@
 //! configuration, write a function that finds them, and call it in `read.rs`.
 //! What the arguments of its program mean is in `arguments.rs`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use oxc_ast::ast::{Expression, Program};
 use oxc_span::SourceType;
@@ -16,11 +16,13 @@ use super::{
     glob::{self, is_glob, Globs},
     inputs::{Input, Kind},
     path::{dirname, extension, join, relative},
+    resolve::{find_export, first_target},
     shell::Word,
 };
 use crate::{
-    package::{keys, read_json},
-    scan, value,
+    package::{keys, package_name, read_json, resolve_module},
+    scan,
+    value::{self, Place},
 };
 
 mod angular;
@@ -363,6 +365,32 @@ impl<'p> Project<'p> {
         names
     }
 
+    /// The values that a configuration file can have, for a tool in `dir`.
+    fn values_in(&self, path: &str, source: &str, dir: &str) -> Vec<Value> {
+        let find_module = |specifier: &str| self.find_module(specifier);
+        let place = Place {
+            cwd: dir,
+            find_module: &find_module,
+        };
+        value::parse_variants(Path::new(path), source, place)
+    }
+
+    /// The file that an import of another workspace leads to.
+    fn find_module(&self, specifier: &str) -> Option<PathBuf> {
+        let name = package_name(specifier)?;
+        let mut workspaces = self.workspaces.iter();
+        let workspace = workspaces.find(|workspace| workspace.package_name() == name)?;
+        let dir = Path::new(&workspace.dir);
+        let rest = &specifier[name.len()..];
+        let Some(exports) = workspace.manifest.get("exports") else {
+            return resolve_module(&dir.join(rest.trim_start_matches('/')));
+        };
+        let found = find_export(exports, format!(".{rest}").into())?;
+        let target = first_target(found.target)?;
+        let target = target.replace('*', found.rest.as_deref().unwrap_or_default());
+        resolve_module(&dir.join(target))
+    }
+
     /// Whether a file or directory is there.
     pub fn has(&self, path: &str) -> bool {
         Path::new(&join(self.dir, path)).exists()
@@ -462,13 +490,18 @@ impl ConfigFile<'_> {
     /// The value of another file that this one names.
     fn read(&self, path: &str) -> Option<Value> {
         let source = std::fs::read_to_string(path).ok()?;
-        let values = value::parse_variants(Path::new(path), &source, self.project.dir);
+        let values = self.project.values_in(path, &source, self.project.dir);
         values.into_iter().next()
     }
 
     /// The value of an expression in this file, if it's constant.
     fn evaluate(&self, program: &Program, expression: &Expression) -> Option<Value> {
-        value::evaluate(program, Path::new(self.path), self.project.dir, expression)
+        let find_module = |specifier: &str| self.project.find_module(specifier);
+        let place = Place {
+            cwd: self.project.dir,
+            find_module: &find_module,
+        };
+        value::evaluate(program, Path::new(self.path), place, expression)
     }
 
     fn is_manifest(&self) -> bool {
@@ -493,7 +526,7 @@ impl ConfigFile<'_> {
     }
 
     fn read_value_of(&self, source: &str, find: InValue) -> Vec<Input> {
-        let mut values = value::parse_variants(Path::new(self.path), source, self.project.dir);
+        let mut values = self.project.values_in(self.path, source, self.project.dir);
         if values.is_empty() {
             // The files that a tool finds by itself don't depend on its value.
             values.push(Value::Null);

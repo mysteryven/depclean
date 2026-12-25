@@ -117,15 +117,17 @@ pub fn metro(config: &Value, _: &ConfigFile) -> Vec<Input> {
         .map(|path| Input::entry(path).production());
 
     let transformer = config.get("transformer").unwrap_or(null);
-    let mut modules = strings(transformer.get("assetPlugins"));
-    modules.extend(text(config, "transformerPath"));
+    let plugins = strings(transformer.get("assetPlugins")).into_iter();
+    // Often a part of Expo, which has it as a dependency.
+    let plugins = plugins.map(|name| Input::module(name).optional(!is_internal(name)));
+    let mut modules: Vec<&str> = text(config, "transformerPath").into_iter().collect();
     modules.extend(text(transformer, "minifierPath"));
     modules.extend(text(transformer, "babelTransformerPath"));
     let modules = modules.into_iter().map(|name| {
         let is_default = matches!(name, "metro-transform-worker" | "metro-minify-terser");
         Input::module(name).optional(is_default)
     });
-    entries.chain(modules).collect()
+    entries.chain(plugins).chain(modules).collect()
 }
 
 /// See https://github.com/react-native-community/cli/blob/main/docs/configuration.md.

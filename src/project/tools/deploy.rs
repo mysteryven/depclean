@@ -2,7 +2,6 @@
 
 use std::{borrow::Cow, collections::HashSet, path::Path};
 
-use oxc_ast::ast::Program;
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
 use oxc_span::SourceType;
@@ -16,7 +15,7 @@ use crate::{
     package::resolve_module,
     path::{dirname, extension, join},
     scan,
-    value::{self, strings},
+    value::strings,
 };
 
 fn production(pattern: impl Into<String>) -> Input {
@@ -34,7 +33,19 @@ pub fn aws_cdk(config: &Value, file: &ConfigFile) -> Vec<Input> {
 
 /// See https://developers.cloudflare.com/cf/projects/cloudflare-config.
 pub fn cloudflare(program: &Program, _: &ConfigFile) -> Vec<Input> {
-    let entries = ast::collect_values(program, "entrypoint").into_iter();
+    let mut entries = ast::collect_values(program, "entrypoint");
+    // `import * as worker from './a.ts' with { type: 'cf-worker' }`.
+    let imports = program.body.iter().filter_map(|statement| match statement {
+        Statement::ImportDeclaration(import) => Some(import),
+        _ => None,
+    });
+    let workers = imports.filter(|import| {
+        let clause = import.with_clause.iter();
+        let mut attributes = clause.flat_map(|clause| &clause.with_entries);
+        attributes.any(|attribute| attribute.value.value == "cf-worker")
+    });
+    entries.extend(workers.filter_map(|import| import.source.value.as_str().map(String::from)));
+    let entries = entries.into_iter();
     entries.map(|path| file(path).production()).collect()
 }
 
@@ -142,20 +153,20 @@ pub fn pm2(config: &Value, file: &ConfigFile) -> Vec<Input> {
 
 pub fn resolve_serverless(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let mut inputs = Vec::new();
-    let functions = load_variable(config.get("functions"), file.dir());
+    let functions = load_variable(config.get("functions"), file.dir(), file.project);
     let groups = functions
         .as_array()
         .map_or(std::slice::from_ref(&*functions), Vec::as_slice);
     for group in groups {
-        let group = load_variable(Some(group), file.dir());
+        let group = load_variable(Some(group), file.dir(), file.project);
         for function in values(Some(&group)) {
-            let function = load_variable(Some(function), file.dir());
+            let function = load_variable(Some(function), file.dir(), file.project);
             if let Some(handler) = text(&function, "handler") {
                 inputs.push(to_handler(handler).within(file.project.dir));
             }
         }
     }
-    let plugins = load_variable(config.get("plugins"), file.dir());
+    let plugins = load_variable(config.get("plugins"), file.dir(), file.project);
     let local = text(&plugins, "localPath").map(|path| join(file.dir(), path));
     let modules = plugins.get("modules").unwrap_or(&plugins);
     for name in names_in(modules) {
@@ -188,7 +199,7 @@ fn to_handler(handler: &str) -> Input {
 }
 
 /// The value in another file, for `${file(a.yml):b.c}`.
-fn load_variable<'v>(value: Option<&'v Value>, dir: &str) -> Cow<'v, Value> {
+fn load_variable<'v>(value: Option<&'v Value>, dir: &str, project: &Project) -> Cow<'v, Value> {
     let value = value.unwrap_or(&Value::Null);
     let variable = value.as_str().and_then(|text| text.strip_prefix("${file("));
     let Some((path, rest)) = variable.and_then(|text| text.split_once(')')) else {
@@ -196,7 +207,7 @@ fn load_variable<'v>(value: Option<&'v Value>, dir: &str) -> Cow<'v, Value> {
     };
     let path = join(dir, path.trim());
     let source = std::fs::read_to_string(&path).unwrap_or_default();
-    let values = value::parse_variants(Path::new(&path), &source, dir);
+    let values = project.values_in(&path, &source, dir);
     let mut content = values.into_iter().next();
     if let Some(key) = rest.strip_prefix(':') {
         let key = key.split([' ', ',', '}']).next().unwrap_or(key);

@@ -104,6 +104,14 @@ enum Segment {
     Globstar,
     Literal(String),
     Pattern(Vec<char>),
+    Directories(Directories),
+}
+
+/// A group such as `*(a/*/|b/)`, whose options are whole directories.
+struct Directories {
+    is_optional: bool,
+    can_repeat: bool,
+    options: Vec<Vec<Segment>>,
 }
 
 impl Glob {
@@ -111,11 +119,7 @@ impl Glob {
         let text = pattern.strip_prefix("./").unwrap_or(pattern).to_string();
         let pattern: Vec<char> = pattern.chars().collect();
         let alternatives = expand_braces(&pattern);
-        let alternatives = alternatives.iter().map(|pattern| {
-            let segments = split(pattern, '/').into_iter();
-            let segments = segments.filter(|segment| !matches!(segment[..], [] | ['.']));
-            segments.map(Segment::new).collect()
-        });
+        let alternatives = alternatives.iter().map(|pattern| find_segments(pattern));
         let alternatives: Vec<Vec<Segment>> = alternatives.collect();
         Self {
             text,
@@ -176,6 +180,54 @@ fn find_base(alternatives: &[Vec<Segment>]) -> String {
         base.push(text);
     }
     base.join("/")
+}
+
+fn find_segments(pattern: &[char]) -> Vec<Segment> {
+    let mut segments = Vec::new();
+    for mut part in split(pattern, '/') {
+        while let Some((directories, rest)) = Directories::find(part) {
+            segments.push(Segment::Directories(directories));
+            part = rest;
+        }
+        if !matches!(part, [] | ['.']) {
+            segments.push(Segment::new(part));
+        }
+    }
+    segments
+}
+
+impl Directories {
+    /// Returns what comes after the group too.
+    fn find(pattern: &[char]) -> Option<(Self, &[char])> {
+        let [kind @ ('*' | '+' | '?' | '@'), '(', ..] = pattern else {
+            return None;
+        };
+        let end = find_end(pattern, 1)?;
+        let options = split(&pattern[2..end], '|');
+        if !options.iter().all(|option| option.ends_with(&['/'])) {
+            return None;
+        }
+        let directories = Self {
+            is_optional: matches!(kind, '*' | '?'),
+            can_repeat: matches!(kind, '*' | '+'),
+            options: options.into_iter().map(find_segments).collect(),
+        };
+        Some((directories, &pattern[end + 1..]))
+    }
+
+    /// Whether these, and then the rest of the pattern, match.
+    fn matches(&self, rest: &[Segment], path: &[&str]) -> bool {
+        let mut options = self.options.iter().filter(|option| !option.is_empty());
+        self.is_optional && matches_segments(rest, path)
+            || options.any(|option| {
+                // Each segment is a directory, as `**` makes little sense here.
+                let Some((dirs, path)) = path.split_at_checked(option.len()) else {
+                    return false;
+                };
+                matches_segments(option, dirs)
+                    && (matches_segments(rest, path) || self.can_repeat && self.matches(rest, path))
+            })
+    }
 }
 
 impl Segment {
@@ -317,6 +369,9 @@ fn matches_segments(pattern: &[Segment], path: &[&str]) -> bool {
     let Some((first, rest)) = pattern.split_first() else {
         return path.is_empty();
     };
+    if let Segment::Directories(directories) = first {
+        return directories.matches(rest, path);
+    }
     if matches!(first, Segment::Globstar) {
         if rest.is_empty() {
             return !path.is_empty();
@@ -331,7 +386,7 @@ fn matches_segments(pattern: &[Segment], path: &[&str]) -> bool {
         Segment::Pattern(pattern) => {
             matches_name(pattern, &name.chars().collect::<Vec<_>>()) && !name.is_empty()
         }
-        Segment::Globstar => unreachable!(),
+        Segment::Globstar | Segment::Directories(_) => unreachable!(),
     };
     is_match && matches_segments(rest, path)
 }
@@ -450,6 +505,12 @@ mod tests {
             ("+(ab).js", "abab.js", true),
             ("+(ab).js", ".js", false),
             ("*.?(c|m)[jt]s", "a.mts", true),
+            ("a/*(b/*/|c/)d.js", "a/d.js", true),
+            ("a/*(b/*/|c/)d.js", "a/c/b/x/d.js", true),
+            ("a/*(b/*/|c/)d.js", "a/b/d.js", false),
+            ("+(b/*/)d.js", "b/x/b/y/d.js", true),
+            ("+(b/*/)d.js", "d.js", false),
+            ("@(b/)d.js", "b/b/d.js", false),
             ("[!a-c].js", "d.js", true),
             ("[!a-c].js", "b.js", false),
             ("(a|b)/c", "a/c", true),

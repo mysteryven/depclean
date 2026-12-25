@@ -61,7 +61,7 @@ Coming from [depcheck] or [Knip]? Their configuration files and the main options
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 961 | 197 | 293 | 625 | 82.9% |
+| [Knip](https://knip.dev) 6.58.0 | 983 | 175 | 293 | 625 | 84.8% |
 <!-- /compat -->
 
 [COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case. For Knip, the goal is what it does by default and with `--production`. Out of scope are its other options, and languages such as Vue and Svelte, where only the names of packages count.

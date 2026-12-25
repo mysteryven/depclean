@@ -2,12 +2,19 @@
 
 use std::path::Path;
 
-use crate::project::{
-    args::Args,
-    commands::Context,
-    inputs::Input,
-    path::join,
-    tools::{self, file, is_internal, major, markdown, module_or_package, testing, vite},
+use serde_json::Value;
+
+use crate::{
+    package::read_json,
+    project::{
+        args::Args,
+        commands::Context,
+        inputs::Input,
+        path::join,
+        tools::{
+            self, file, is_internal, major, markdown, module_or_package, table, testing, vite,
+        },
+    },
 };
 
 use super::{with_config, Program, CONFIGURED, NODE, NODE_STRINGS, PROGRAM};
@@ -603,7 +610,11 @@ pub fn find(binary: &str) -> Option<Program> {
                 }
                 let path = args.get("config").map(|path| Input::config("nest", path));
                 let main = args.get("entryFile").into_iter().flat_map(|path| {
-                    let source = join(&context.dir, "src");
+                    let config = args.get("config").unwrap_or("nest-cli.json");
+                    let config = read_json(Path::new(&join(&context.dir, config)));
+                    let config = config.unwrap_or_default();
+                    let source = config.get("sourceRoot").and_then(Value::as_str);
+                    let source = join(&context.dir, source.unwrap_or("src"));
                     [file(join(&source, path)), file(join(&context.dir, path))]
                 });
                 path.into_iter().chain(main).collect()
@@ -827,6 +838,33 @@ pub fn find(binary: &str) -> Option<Program> {
             others: |args, _| match &args.positionals[..] {
                 [command, path, ..] if command == "run" => vec![Input::config("stryker", path)],
                 _ => Vec::new(),
+            },
+            ..PROGRAM
+        },
+        "mastra" => Program {
+            tool: "mastra",
+            strings: &[&["dir", "tools"]],
+            aliases: &[("dir", &["d"]), ("tools", &["t"])],
+            others: |args, context| {
+                if !super::is_command(args, &["dev", "build"]) {
+                    return Vec::new();
+                }
+                let usual = table::find("mastra").production.iter();
+                let usual = usual.filter(|pattern| !pattern.starts_with('!'));
+                let mut patterns = Vec::new();
+                if let Some(dir) = args.get("dir") {
+                    patterns.extend(usual.map(|path| path.replacen("src/mastra", dir, 1)));
+                }
+                let tools = args.get("tools").unwrap_or_default().split(',');
+                let tools = tools.map(str::trim).filter(|path| !path.is_empty());
+                patterns.extend(tools.map(|path| match is_dir(context, path) {
+                    true => join(path, "index.{js,ts}"),
+                    false => path.to_string(),
+                }));
+                let patterns = patterns.into_iter();
+                patterns
+                    .map(|path| Input::entry(path).production())
+                    .collect()
             },
             ..PROGRAM
         },

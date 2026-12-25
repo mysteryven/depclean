@@ -112,6 +112,51 @@ fn knows_indirect_uses() {
 }
 
 #[test]
+fn reads_configurations_of_other_workspaces() {
+    let config = "import { config } from '@a/config/next'; export default config()";
+    let shared = "export const config = () => ({
+        turbopack: { rules: { '*.svg': { loaders: ['loader'] } } },
+    })";
+    let files = [
+        ("package.json", r#"{ "workspaces": ["app", "config"] }"#),
+        (
+            "app/package.json",
+            r#"{ "scripts": { "dev": "next dev" }, "dependencies": { "@a/config": "1", "loader": "1", "next": "1", "unused": "1" } }"#,
+        ),
+        ("app/next.config.js", config),
+        (
+            "config/package.json",
+            r#"{ "name": "@a/config", "exports": { "./*": "./src/*.js" } }"#,
+        ),
+        ("config/src/next.js", shared),
+    ];
+    let (output, _) = run("shared", &files);
+    let lines = output
+        .lines()
+        .filter(|line| line.contains("package.json:1"));
+    let found: Vec<&str> = lines.collect();
+    assert!(
+        matches!(found[..], [line] if line.starts_with("  unused  app/")),
+        "{output}"
+    );
+}
+
+#[test]
+fn mocks_use_packages() {
+    let test = "jest.mock('mocked', () => ({})); jest.mock('made-up', f, { virtual: true })";
+    let files = [
+        (
+            "package.json",
+            r#"{ "devDependencies": { "jest": "1", "mocked": "1", "unused": "1" } }"#,
+        ),
+        ("a.test.js", test),
+    ];
+    let (output, _) = run("mocks", &files);
+    assert!(output.contains("  unused  package.json"), "{output}");
+    assert!(!output.contains("mocked"), "{output}");
+}
+
+#[test]
 fn marks_lines_on_github() {
     let manifest = "{\n  \"dependencies\": {\n    \"unused\": \"1\"\n  }\n}";
     let dir = create("github", &[("app, 1/package.json", manifest)]);

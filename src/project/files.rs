@@ -197,12 +197,10 @@ pub fn find_issues(
         let unlisted = found.issues.iter().filter(|issue| issue.kind == "unlisted");
         known.extend(unlisted.map(|issue| (issue.file.clone(), issue.symbol.clone())));
     }
-    issues.extend(
-        found
-            .issues
-            .into_iter()
-            .filter(|issue| settings.has(issue.kind)),
-    );
+    let from_tools = found.issues.into_iter();
+    let from_tools: Vec<Issue> = from_tools
+        .filter(|issue| settings.has(issue.kind))
+        .collect();
     let mut unlisted_types = Vec::new();
     if settings.needs_packages() {
         unlisted_types = find_published(root, workspaces, &mut packages, &ignores);
@@ -292,11 +290,13 @@ pub fn find_issues(
         }
     }
     // Imports can lead to files that aren't part of the project.
+    issues
+        .retain(|issue| !reader.accepts(&issue.file) || project.contains(&join(root, &issue.file)));
+    // In production a configuration file isn't, but what it names has to be there.
+    issues.extend(from_tools);
     issues.retain(|issue| {
-        let is_module = reader.accepts(&issue.file);
         let is_same = |other: &Issue| (&other.file, &other.symbol) == (&issue.file, &issue.symbol);
-        (!is_module || project.contains(&join(root, &issue.file)))
-            && !(issue.kind == "unlisted" && unlisted_types.iter().any(is_same))
+        !(issue.kind == "unlisted" && unlisted_types.iter().any(is_same))
     });
     // What a package publishes doesn't have to be part of it either.
     issues.extend(
