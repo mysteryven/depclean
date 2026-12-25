@@ -20,6 +20,7 @@ use self::{
 use crate::package::read_json;
 
 mod args;
+mod calls;
 mod catalog;
 mod commands;
 mod comments;

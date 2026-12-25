@@ -8,11 +8,11 @@ use super::{
     commands::{self, Context, Input, Kind},
     config::{Config, Workspace},
     gitignore,
-    glob::is_glob,
+    glob::{escape, is_glob, Globs},
     issues::Issue,
     lines::Position,
     packages::{Ignored, Packages, Reference},
-    path::{is_in_node_modules, join, relative},
+    path::{dirname, is_in_node_modules, join, relative},
     resolve::{installed_name, is_package, package_of, Resolver},
 };
 
@@ -47,6 +47,12 @@ fn scripts_of(manifest: &Value) -> impl Iterator<Item = (&String, &str)> {
     scripts.filter_map(|(name, script)| Some((name, script.as_str()?)))
 }
 
+/// The packages, programs and imports that the configuration leaves out.
+fn ignored_names(config: &Config, workspaces: &[Workspace]) -> [Ignored; 3] {
+    ["ignoreDependencies", "ignoreBinaries", "ignoreUnresolved"]
+        .map(|key| Ignored::new(config, workspaces, key))
+}
+
 pub fn read(
     root: &str,
     config: &Config,
@@ -63,8 +69,7 @@ pub fn read(
     let root_has_tests = root_workspace.is_some_and(has_tests);
 
     let mut found = Found::default();
-    let ignored = ["ignoreDependencies", "ignoreBinaries", "ignoreUnresolved"]
-        .map(|key| Ignored::new(config, workspaces, key));
+    let ignored = ignored_names(config, workspaces);
     for (index, workspace) in workspaces.iter().enumerate() {
         let is_production = config.mode.is_production();
         let patterns = vec!["server.js".to_string()];
@@ -123,8 +128,86 @@ pub fn read(
     found
 }
 
+/// Reads the commands in code. They run in the directory of the file.
+pub struct CodeReader<'r> {
+    root: &'r str,
+    workspaces: &'r [Workspace],
+    files: &'r [String],
+    resolver: &'r Resolver,
+    ignored: [Ignored; 3],
+    is_production: bool,
+}
+
+impl<'r> CodeReader<'r> {
+    pub fn new(
+        root: &'r str,
+        config: &Config,
+        workspaces: &'r [Workspace],
+        files: &'r [String],
+        resolver: &'r Resolver,
+    ) -> Self {
+        Self {
+            root,
+            workspaces,
+            files,
+            resolver,
+            ignored: ignored_names(config, workspaces),
+            is_production: config.mode.is_production(),
+        }
+    }
+
+    pub fn read(&self, file: &str, scripts: &[&str], packages: &mut Packages, found: &mut Found) {
+        let Some(index) = packages.owner(file) else {
+            return;
+        };
+        let workspace = &self.workspaces[index];
+        let dir = dirname(file);
+        let owner = |dir: &str| packages.owner(dir);
+        let manifests = |dir: &str| Some(&self.workspaces[owner(dir)?].manifest);
+        let mut context = Context::new(self.root, dir, file, &workspace.manifest, &manifests);
+        context.manifest_dir = Some(workspace.dir.clone());
+        let inputs = commands::find(scripts, &context);
+        let mut reader = Reader {
+            file,
+            workspace,
+            index,
+            workspaces: self.workspaces,
+            resolver: self.resolver,
+            packages,
+            ignored: &self.ignored,
+            is_production: self.is_production,
+            patterns: Vec::new(),
+            development: Vec::new(),
+            found,
+            seen: HashSet::new(),
+            shown: relative(self.root, file).unwrap_or(file),
+        };
+        for input in inputs {
+            let dir = input.dir.unwrap_or_else(|| dir.to_string());
+            if input.kind == Kind::Glob && is_glob(&input.name) {
+                let pattern = join(&escape(&dir), &input.name);
+                let globs = Globs::new(relative(&escape(self.root), &pattern));
+                let files = self.files.iter().filter(|file| globs.matches(file));
+                let files = files.map(|file| join(self.root, file));
+                reader.found.entries.extend(files);
+                continue;
+            }
+            let index = reader.packages.owner(&dir).unwrap_or(index);
+            let input = Input {
+                dir: Some(dir),
+                is_production: input.is_production || self.is_production,
+                ..input
+            };
+            match input.kind {
+                Kind::Glob => reader.file(&input, index),
+                _ => reader.handle(&input),
+            }
+        }
+    }
+}
+
 struct Reader<'r, 'w> {
-    /// The `package.json`, and its name in the report.
+    /// The file with the scripts, and its name in the report.
     file: &'r str,
     shown: &'r str,
     workspace: &'r Workspace,

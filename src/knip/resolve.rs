@@ -185,6 +185,31 @@ impl Resolver {
         })
     }
 
+    /// The patterns that an alias at the start of one stands for. The longest
+    /// alias of the closest workspace counts.
+    pub fn expand(&self, pattern: &str, dir: &str) -> Vec<String> {
+        let mut scopes = self.scopes.iter();
+        let found = scopes.by_ref().find_map(|scope| {
+            relative(&scope.dir, dir)?;
+            let matches = scope.paths.iter().filter_map(|(alias, targets)| {
+                let prefix = alias.split('*').next().unwrap_or(alias);
+                let rest = pattern.strip_prefix(prefix)?;
+                let is_match = alias.contains('*') || rest.is_empty() || rest.starts_with('/');
+                is_match.then_some((prefix.len(), rest, targets))
+            });
+            // The first one of those that are equally long
+            matches.rev().max_by_key(|(length, _, _)| *length)
+        });
+        let Some((_, rest, targets)) = found else {
+            return vec![pattern.to_string()];
+        };
+        let targets = targets.iter().map(|target| match target.contains('*') {
+            true => target.replacen('*', rest, 1),
+            false => format!("{target}{rest}"),
+        });
+        targets.collect()
+    }
+
     /// The file that the output at `path` is made from.
     pub fn source_of(&self, path: &str) -> Option<String> {
         let is_source = [".ts", ".tsx", ".mts", ".cts"].contains(&extension(path));

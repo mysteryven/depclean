@@ -8,10 +8,12 @@ use oxc_semantic::{NodeId, Semantic, SymbolId};
 use oxc_span::{GetSpan, SourceType};
 
 use super::{
+    calls::Calls,
     comments::{self, Tags},
     exports::{self, Export},
     lines::{Lines, Position},
     path::is_declaration,
+    resolve::is_package,
 };
 use crate::scan;
 
@@ -120,6 +122,7 @@ pub struct Module {
     /// Several names for the same thing.
     pub duplicates: Vec<Vec<(String, Position)>>,
     pub has_exports: bool,
+    pub calls: Calls,
 }
 
 /// Returns nothing if the code is invalid.
@@ -158,6 +161,7 @@ fn read(semantic: &Semantic, is_script: bool) -> Module {
     let start = start.map_or(u32::MAX, |first| first.span().start);
     comments::find_imports(&mut finder, start);
     module.imports = finder.imports;
+    module.calls = finder.calls;
     module
 }
 
@@ -191,7 +195,7 @@ pub struct Finder<'s, 'a> {
     pub exported: Vec<SymbolId>,
     has_module: bool,
     has_worker: bool,
-    has_child_process: bool,
+    calls: Calls,
 }
 
 impl<'s, 'a> Finder<'s, 'a> {
@@ -205,10 +209,11 @@ impl<'s, 'a> Finder<'s, 'a> {
             exported: Vec::new(),
             has_module: false,
             has_worker: false,
-            has_child_process: false,
+            calls: Calls::default(),
         };
         for statement in &semantic.nodes().program().body {
             if let Statement::ImportDeclaration(import) = statement {
+                finder.calls.read_import(import);
                 match import
                     .source
                     .value
@@ -217,7 +222,6 @@ impl<'s, 'a> Finder<'s, 'a> {
                 {
                     Some("module") => finder.has_module = true,
                     Some("worker_threads") => finder.has_worker = true,
-                    Some("child_process") => finder.has_child_process = true,
                     _ => {}
                 }
             }
@@ -386,6 +390,7 @@ impl<'s, 'a> Finder<'s, 'a> {
                 }
                 AstKind::ImportExpression(import) => self.read_dynamic(node.id(), import),
                 AstKind::CallExpression(call) => self.read_call(node.id(), call),
+                AstKind::TaggedTemplateExpression(template) => self.calls.read_template(template),
                 AstKind::NewExpression(new) => self.read_new(new),
                 _ => {}
             }
@@ -620,16 +625,17 @@ impl<'s, 'a> Finder<'s, 'a> {
     }
 
     fn read_call(&mut self, id: NodeId, call: &CallExpression) {
+        self.calls.read_call(call);
         let first = call.arguments.first();
         let start = first.map_or(call.span.start, |first| first.span().start);
         let Some(specifier) = first.and_then(argument_text) else {
             // `fork(path.join(__dirname, "a.js"))`
             let is_start = matches!(
-                method_name(&call.callee),
+                self.calls.process_method(&call.callee),
                 Some("fork" | "spawn" | "spawnSync" | "execFile" | "execFileSync")
             );
             if let Some(path) = first.and_then(path_in_dir) {
-                if self.has_child_process && is_start {
+                if is_start {
                     self.add(Some(&path), start, Kind::Entry, Vec::new());
                 }
             }
@@ -642,9 +648,6 @@ impl<'s, 'a> Finder<'s, 'a> {
                     self.read_require(id, specifier, start);
                 }
             }
-            Expression::Identifier(name) if name.name == "register" && self.has_module => {
-                self.add(specifier, start, Kind::Entry, Vec::new());
-            }
             Expression::StaticMemberExpression(member) if member.property.name == "resolve" => {
                 let is_resolver = match &member.object {
                     Expression::Identifier(object) => object.name == "require",
@@ -654,9 +657,32 @@ impl<'s, 'a> Finder<'s, 'a> {
                     self.add(specifier, start, Kind::Entry, Vec::new());
                 }
             }
-            Expression::StaticMemberExpression(member) if member.property.name == "register" => {
-                let is_module = matches!(&member.object, Expression::Identifier(object) if object.name == "module");
-                if is_module && self.has_module {
+            // Without a `*`, this is an import.
+            Expression::StaticMemberExpression(member) if member.property.name == "glob" => {
+                let is_import = specifier.is_some_and(|specifier| {
+                    specifier.starts_with('#') && !specifier.contains('*')
+                });
+                if is_import && matches!(member.object, Expression::ImportMeta(_)) {
+                    self.add(specifier, start, Kind::Entry, Vec::new());
+                }
+            }
+            callee if self.has_module => {
+                let method = match callee {
+                    Expression::StaticMemberExpression(member) => {
+                        let is_module = matches!(&member.object, Expression::Identifier(object) if object.name == "module");
+                        is_module.then_some(member.property.name.as_str())
+                    }
+                    callee => method_name(callee),
+                };
+                let is_file = specifier.is_some_and(|specifier| specifier.starts_with('.'));
+                let is_wanted = match method {
+                    // Without the URL of the file, it's relative to something else.
+                    Some("register") => !is_file || is_url_of_file(call.arguments.get(1)),
+                    Some("findPackageJSON") => specifier
+                        .is_some_and(|specifier| is_package(specifier) && !has_scheme(specifier)),
+                    _ => false,
+                };
+                if is_wanted {
                     self.add(specifier, start, Kind::Entry, Vec::new());
                 }
             }
@@ -675,6 +701,8 @@ impl<'s, 'a> Finder<'s, 'a> {
             AstKind::VariableDeclarator(declarator) => {
                 let declaration = nodes.parent_kind(parent).span();
                 self.imports[index].tags = self.tags(declaration.start);
+                self.calls
+                    .read_require(specifier.unwrap_or_default(), &declarator.id);
                 match &declarator.id {
                     BindingPattern::BindingIdentifier(local) => {
                         self.add_use(index, Use::import("default", &local.name));
@@ -725,9 +753,7 @@ impl<'s, 'a> Finder<'s, 'a> {
         let first = new.arguments.first();
         let start = first.map_or(new.span.start, |first| first.span().start);
         // `new URL("./a.js", import.meta.url)`
-        let is_url = matches!(new.arguments.get(1), Some(Argument::StaticMemberExpression(base))
-            if base.property.name == "url" && matches!(base.object, Expression::ImportMeta(_)));
-        if callee.name == "URL" && is_url {
+        if callee.name == "URL" && is_url_of_file(new.arguments.get(1)) {
             if let Some(specifier) = first.and_then(argument_text) {
                 let index = self.add(Some(specifier), start, Kind::Entry, Vec::new());
                 self.imports[index].is_optional = true;
@@ -1007,6 +1033,21 @@ impl<'s, 'a> Finder<'s, 'a> {
         alias.is_accessed = true;
         self.add_use(alias.of.import, used);
     }
+}
+
+/// `import.meta.url`
+fn is_url_of_file(argument: Option<&Argument>) -> bool {
+    matches!(argument, Some(Argument::StaticMemberExpression(member))
+        if member.property.name == "url" && matches!(member.object, Expression::ImportMeta(_)))
+}
+
+/// Whether it is a URL, such as `file:///a.js`.
+fn has_scheme(specifier: &str) -> bool {
+    let scheme = specifier.split_once(':').map(|(scheme, _)| scheme);
+    scheme.is_some_and(|scheme| {
+        let is_known = |char: char| char.is_ascii_alphanumeric() || "+.-".contains(char);
+        scheme.starts_with(|char: char| char.is_ascii_alphabetic()) && scheme.chars().all(is_known)
+    })
 }
 
 fn is_assertion(kind: AstKind) -> bool {
