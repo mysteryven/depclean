@@ -9,9 +9,10 @@ use super::{
     config::{Config, Workspace},
     gitignore,
     glob::is_glob,
+    ignores::Ignores,
     issues::Issue,
     lines::Position,
-    packages::{Ignored, Packages, Reference},
+    packages::{Packages, Reference},
     path::{is_in_node_modules, join, relative},
     resolve::{installed_name, is_package, package_of, Resolver},
 };
@@ -54,6 +55,7 @@ pub fn read(
     files: &[String],
     resolver: &Resolver,
     packages: &mut Packages,
+    ignores: &Ignores,
 ) -> Found {
     let has_tests = |workspace: &Workspace| {
         let mut scripts = scripts_of(&workspace.manifest);
@@ -63,8 +65,6 @@ pub fn read(
     let root_has_tests = root_workspace.is_some_and(has_tests);
 
     let mut found = Found::default();
-    let ignored = ["ignoreDependencies", "ignoreBinaries", "ignoreUnresolved"]
-        .map(|key| Ignored::new(config, workspaces, key));
     for (index, workspace) in workspaces.iter().enumerate() {
         let is_production = config.mode.is_production();
         let patterns = vec!["server.js".to_string()];
@@ -93,7 +93,7 @@ pub fn read(
             workspaces,
             resolver,
             packages,
-            ignored: &ignored,
+            ignores,
             is_production,
             patterns,
             development,
@@ -132,7 +132,7 @@ struct Reader<'r, 'w> {
     workspaces: &'r [Workspace],
     resolver: &'r Resolver,
     packages: &'r mut Packages<'w>,
-    ignored: &'r [Ignored; 3],
+    ignores: &'r Ignores<'r>,
     is_production: bool,
     /// Patterns for entry files.
     patterns: Vec<String>,
@@ -194,12 +194,7 @@ impl Reader<'_, '_> {
     }
 
     fn report(&mut self, kind: &'static str, workspace: usize, name: &str) {
-        let [dependencies, binaries, unresolved] = self.ignored;
-        let is_ignored = match kind {
-            "binaries" => binaries.has(workspace, name),
-            "unlisted" => dependencies.has_package(workspace, name),
-            _ => unresolved.has(workspace, name) || dependencies.has(workspace, name),
-        };
+        let is_ignored = self.ignores.has(kind, self.shown, workspace, name);
         if !is_ignored && self.seen.insert((kind, name.to_string())) {
             self.found.issues.push(Issue {
                 kind,

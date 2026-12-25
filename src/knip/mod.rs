@@ -30,6 +30,8 @@ mod files;
 mod gitignore;
 mod glob;
 mod graph;
+mod hints;
+mod ignores;
 mod imports;
 mod issues;
 mod lines;
@@ -133,7 +135,7 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
     let manifest = read_json(&Path::new(&root).join("package.json"))
         .map_err(|error| format!("Unable to find package.json ({error})"))?;
     let config = config::Config::read(&root, &manifest, options.config.as_deref(), options.mode)?;
-    let workspaces = config.workspaces(&root, manifest, options.reports_subpaths);
+    let (workspaces, names) = config.workspaces(&root, manifest, options.reports_subpaths);
     let Options {
         include,
         exclude,
@@ -142,7 +144,7 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
         ..
     } = &options;
     let settings = Settings::new(&config, include, exclude, tags, *includes_entries)?;
-    let report = files::find_issues(&root, &config, &workspaces, &settings);
+    let report = files::find_issues(&root, &config, &workspaces, &names, &settings);
     let mut kinds = report.issues.iter().map(|issue| issue.kind);
     let has_issue = kinds.any(|kind| settings.severity(kind) == "error") && options.has_exit_code;
     let output = match options.is_json {
@@ -165,7 +167,13 @@ fn to_json(report: &Report, settings: &Settings) -> String {
     let files = counters.get("files").unwrap_or(&0);
     counters.insert("processed", report.analyzed + files);
     counters.insert("total", report.total);
-    json!({ "issues": issues, "counters": counters }).to_string()
+    let report = json!({
+        "issues": issues,
+        "counters": counters,
+        "configurationHints": report.config_hints,
+        "tagHints": report.tag_hints,
+    });
+    report.to_string()
 }
 
 fn to_text(report: &Report) -> String {

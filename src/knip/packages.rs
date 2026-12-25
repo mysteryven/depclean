@@ -8,12 +8,11 @@ use std::{
 };
 
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
-use regex::Regex;
 use serde_json::Value;
 
 use super::{
-    config::{Config, Mode, Workspace},
-    issues::{to_pattern, Issue},
+    config::{Mode, Workspace},
+    issues::Issue,
     lines::Position,
     manifest::locate,
     path::{join, relative},
@@ -427,39 +426,6 @@ impl<'w> Listed<'w> {
             None => hosts(name),
         };
         hosts.iter().any(|host| self.is_used(host, seen))
-    }
-}
-
-/// Packages to leave out, by workspace.
-pub struct Ignored(Vec<Vec<Regex>>);
-
-impl Ignored {
-    pub fn new(config: &Config, workspaces: &[Workspace], key: &str) -> Self {
-        let patterns = workspaces.iter().map(|workspace| {
-            let names = config.ignored_names(&workspace.name, key).into_iter();
-            // A `!` at the end is only for production.
-            let names = names.filter_map(|name| {
-                let production = name.as_str().and_then(|name| name.strip_suffix('!'));
-                match production {
-                    Some(_) if !config.mode.is_production() => None,
-                    Some(name) => to_pattern(&name.into()),
-                    None => to_pattern(name),
-                }
-            });
-            names.collect()
-        });
-        Self(patterns.collect())
-    }
-
-    /// Also leaves out what always comes with a project.
-    pub fn has_package(&self, workspace: usize, name: &str) -> bool {
-        matches!(name, "knip" | "typescript") || self.has(workspace, name)
-    }
-
-    pub fn has(&self, workspace: usize, name: &str) -> bool {
-        self.0[workspace]
-            .iter()
-            .any(|pattern| pattern.is_match(name))
     }
 }
 

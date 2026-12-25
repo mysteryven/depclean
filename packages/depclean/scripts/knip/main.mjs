@@ -60,6 +60,17 @@ function toArgs({ createdFrom: options }) {
   });
 }
 
+// JSON has no patterns and no undefined, and the binary has no absolute paths.
+function toHint(hint, cwd) {
+  const { identifier, filePath } = hint;
+  return {
+    ...hint,
+    ...(identifier.$regex !== undefined && { identifier: new RegExp(identifier.$regex) }),
+    ...(filePath && { filePath: path.join(cwd, filePath) }),
+    ...(hint.workspaceName === null && { workspaceName: undefined }),
+  };
+}
+
 export async function main(options) {
   const { cwd, includedIssueTypes: included } = options;
   const read = (args) => {
@@ -83,5 +94,7 @@ export async function main(options) {
       issues[type][file] = Object.fromEntries(entries);
     }
   }
-  return { issues, counters };
+  const configurationHints = report.configurationHints.map((hint) => toHint(hint, cwd));
+  const tagHints = new Set(report.tagHints.map((hint) => toHint(hint, cwd)));
+  return { issues, counters, configurationHints, tagHints };
 }
