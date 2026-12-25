@@ -7,8 +7,8 @@ use oxc_ast::ast::Program;
 use serde_json::Value;
 
 use super::{
-    ast::options_of, babel, bundlers::find_built, is_internal, names, texts, ConfigFile,
-    FromProgram, Input, Plugin, Project, PLUGIN,
+    ast::options_of, babel, bundlers::find_built, is_internal, names, table::find, texts,
+    ConfigFile, FromCode, Input, Project,
 };
 use crate::{
     project::{
@@ -20,84 +20,54 @@ use crate::{
     value::strings,
 };
 
-const CONFIG: &str = "vite.config.{js,mjs,ts,cjs,mts,cts}";
-const MOCKS: &str = "**/__mocks__/**/*.?(c|m)[jt]s?(x)";
-const TESTS: &str = "**/*.{bench,benchmark,test,test-d,spec,spec-d}.?(c|m)[jt]s?(x)";
+pub const CONFIG: &str = "vite.config.{js,mjs,ts,cjs,mts,cts}";
+pub const MOCKS: &str = "**/__mocks__/**/*.?(c|m)[jt]s?(x)";
+pub const TESTS: &str = "**/*.{bench,benchmark,test,test-d,spec,spec-d}.?(c|m)[jt]s?(x)";
 const BENCHMARKS: &str = "**/*.{bench,benchmark}.?(c|m)[jt]s?(x)";
 const TYPE_TESTS: &str = "**/*.{test,spec}-d.?(c|m)[jt]s?(x)";
 
-pub const VITE: Plugin = Plugin {
-    name: "vite",
-    enablers: &[
-        "vite",
-        "vitest",
-        "vite-plus",
-        "laravel-vite-plugin",
-        "vite-plugin-pages",
-        "vite-plugin-pwa",
-        "vite-plugin-vue-layouts",
-        "vite-plugin-vue-layouts-next",
-        "vite-plugin-vue-meta-layouts",
-        "@solidjs/vite-plugin",
-    ],
-    config: &[CONFIG],
-    resolve_config: Some(|config, file| resolve(config, file, false)),
-    resolve_program: Some(|program, file| FromProgram {
+pub fn vite(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    resolve(config, file, false)
+}
+
+pub fn vite_code(program: &Program, file: &ConfigFile) -> FromCode {
+    FromCode {
         inputs: find_in_plugins(program, file),
         is_complete: false,
-    }),
-    resolve: Some(find_defaults),
-    ..PLUGIN
-};
+    }
+}
 
 /// The module for Nuxt has its settings there.
-pub const PWA_IN_NUXT: Plugin = Plugin {
-    name: "vite-plugin-pwa",
-    enablers: &["@vite-pwa/nuxt"],
-    config: &["nuxt.config.{js,cjs,mjs,ts,cts,mts}"],
-    resolve_config: Some(|config, file| {
-        let options = config.get("pwa").into_iter();
-        options
-            .filter_map(|options| service_worker(options, file))
-            .collect()
-    }),
-    ..PLUGIN
-};
+pub fn pwa_in_nuxt(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    let options = config.get("pwa").into_iter();
+    options
+        .filter_map(|options| service_worker(options, file))
+        .collect()
+}
 
 /// Its configuration has one of Vite for each part of the program.
-pub const ELECTRON: Plugin = Plugin {
-    name: "electron-vite",
-    enablers: &["electron-vite"],
-    config: &["electron.vite.config.{js,mjs,cjs,ts,mts,cts}"],
-    production: &[
-        "src/main/index.{js,mjs,cjs,ts,mts,cts}",
-        "src/preload/index.{js,mjs,cjs,ts,mts,cts}",
-        "src/renderer/index.html",
-    ],
-    resolve_config: Some(|config, file| {
-        let dir = file.project.dir;
-        let mut inputs = Vec::new();
-        let defaults = ELECTRON.production.iter();
-        for (name, default) in ["main", "preload", "renderer"].iter().zip(defaults) {
-            let Some(section) = config.get(name) else {
-                continue;
-            };
-            let entries = find_entries(section);
-            if entries.is_empty() {
-                inputs.push(Input::entry(join(dir, default)).production());
-            }
-            let page = entries.iter().find(|path| path.ends_with(".html"));
-            let page = join(dir, page.unwrap_or(default));
-            if *name == "renderer" {
-                inputs.push(root_alias(dirname(&page), None));
-            }
-            let entries = entries.into_iter();
-            inputs.extend(entries.map(|path| Input::new(Kind::File, join(dir, path)).production()));
+pub fn electron(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    let dir = file.project.dir;
+    let mut inputs = Vec::new();
+    let defaults = find("electron-vite").production.iter();
+    for (name, default) in ["main", "preload", "renderer"].iter().zip(defaults) {
+        let Some(section) = config.get(name) else {
+            continue;
+        };
+        let entries = find_entries(section);
+        if entries.is_empty() {
+            inputs.push(Input::entry(join(dir, default)).production());
         }
-        inputs
-    }),
-    ..PLUGIN
-};
+        let page = entries.iter().find(|path| path.ends_with(".html"));
+        let page = join(dir, page.unwrap_or(default));
+        if *name == "renderer" {
+            inputs.push(root_alias(dirname(&page), None));
+        }
+        let entries = entries.into_iter();
+        inputs.extend(entries.map(|path| Input::new(Kind::File, join(dir, path)).production()));
+    }
+    inputs
+}
 
 /// Plugins that find files by themselves, with the option for the directories.
 const FINDERS: &[(&[&str], &str, &str, &str)] = &[
@@ -127,7 +97,7 @@ const SOLID: &[&str] = &[
 ];
 
 /// What is used without settings.
-fn find_defaults(project: &Project) -> Vec<Input> {
+pub fn find_defaults(project: &Project) -> Vec<Input> {
     let mut inputs = Vec::new();
     let production = |path: &str| Input::entry(path).production();
     if project.glob(project.dir, &[CONFIG.to_string()]).is_empty() {
@@ -148,17 +118,9 @@ fn find_defaults(project: &Project) -> Vec<Input> {
     inputs
 }
 
-pub const VITEST: Plugin = Plugin {
-    name: "vitest",
-    enablers: &["vitest", "vite-plus"],
-    config: &[
-        "vitest.config.{js,mjs,ts,cjs,mts,cts}",
-        "vitest.{workspace,projects}.{js,mjs,ts,cjs,mts,cts,json}",
-    ],
-    entry: &[TESTS, MOCKS],
-    resolve_config: Some(|config, file| resolve(config, file, true)),
-    ..PLUGIN
-};
+pub fn vitest(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    resolve(config, file, true)
+}
 
 /// The page that Vite starts with, and what `/` means in it.
 fn page(root: &str, public: Option<&str>) -> Vec<Input> {

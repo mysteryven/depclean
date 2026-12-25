@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::project::{
     args::Args,
     path::join,
-    plugins::{self, markdown, testing, vite},
+    tools::{self, markdown, testing, vite},
 };
 
 use super::{
@@ -47,7 +47,7 @@ pub fn is_dir(context: &Context, path: &str) -> bool {
 }
 
 fn is_listed(context: &Context, name: &str) -> bool {
-    plugins::lists(context.manifest, name)
+    tools::lists(context.manifest, name)
 }
 
 /// The first number of the version range.

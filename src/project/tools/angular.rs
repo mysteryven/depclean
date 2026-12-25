@@ -2,23 +2,17 @@
 
 use serde_json::{Map, Value};
 
-use super::{file, items, text, values, ConfigFile, Input, Plugin};
+use super::{file, items, text, values, ConfigFile, Input};
 use crate::{path::is_in_node_modules, value::strings};
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "angular",
-    enablers: &["@angular/cli"],
-    config: &["angular.json"],
-    resolve_config: Some(|config, file| {
-        let targets = values(config.get("projects")).flat_map(|project| {
-            let targets = project.get("architect").or_else(|| project.get("targets"));
-            targets.and_then(Value::as_object).into_iter().flatten()
-        });
-        let inputs = targets.flat_map(|(name, target)| find_in_target(name, target, file));
-        inputs.collect()
-    }),
-    ..super::PLUGIN
-};
+pub fn read(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    let targets = values(config.get("projects")).flat_map(|project| {
+        let targets = project.get("architect").or_else(|| project.get("targets"));
+        targets.and_then(Value::as_object).into_iter().flatten()
+    });
+    let inputs = targets.flat_map(|(name, target)| find_in_target(name, target, file));
+    inputs.collect()
+}
 
 fn find_in_target(name: &str, target: &Value, file: &ConfigFile) -> Vec<Input> {
     let mut inputs = Vec::new();

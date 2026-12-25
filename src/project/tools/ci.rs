@@ -5,7 +5,7 @@ use std::path::Path;
 use regex::Regex;
 use serde_json::Value;
 
-use super::{text, ConfigFile, Input, Plugin};
+use super::{text, ConfigFile, Input, Project};
 use crate::{
     project::{
         inputs::Kind,
@@ -14,38 +14,18 @@ use crate::{
     value::strings,
 };
 
-/// See https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax.
-pub const GITHUB_ACTION: Plugin = Plugin {
-    name: "github-action",
-    enablers: &["@actions/core"],
-    config: &["action.{yml,yaml}"],
-    project: &["!dist/**", "!build/**"],
-    resolve_config: Some(resolve_github),
-    ..super::PLUGIN
-};
-
 /// See https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax.
-pub const GITHUB_ACTIONS: Plugin = Plugin {
-    name: "github-actions",
-    is_enabled: Some(|project| {
-        let files = std::fs::read_dir(join(project.dir, ".github/workflows"));
-        let mut files = files.into_iter().flatten().flatten();
-        files.any(|file| {
-            let name = file.file_name();
-            let extension = Path::new(&name).extension();
-            extension.is_some_and(|extension| extension == "yml" || extension == "yaml")
-        })
-    }),
-    is_root_only: true,
-    config: &[
-        ".github/workflows/*.{yml,yaml}",
-        ".github/**/action.{yml,yaml}",
-    ],
-    resolve_config: Some(resolve_github),
-    ..super::PLUGIN
-};
+pub fn uses_github_actions(project: &Project) -> bool {
+    let files = std::fs::read_dir(join(project.dir, ".github/workflows"));
+    let mut files = files.into_iter().flatten().flatten();
+    files.any(|file| {
+        let name = file.file_name();
+        let extension = Path::new(&name).extension();
+        extension.is_some_and(|extension| extension == "yml" || extension == "yaml")
+    })
+}
 
-fn resolve_github(config: &Value, file: &ConfigFile) -> Vec<Input> {
+pub fn resolve_github(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let mut inputs = Vec::new();
     find_jobs(config, &mut |job| {
         inputs.extend(find_in_job(job, config, file));
@@ -139,25 +119,22 @@ const ACTION_PATH: &str =
     r"\$\{\{\s*github\.action_path\s*\}\}|\$\{GITHUB_ACTION_PATH\}|\$GITHUB_ACTION_PATH\b";
 
 /// See https://docs.travis-ci.com/user/job-lifecycle.
-pub const TRAVIS: Plugin = Plugin {
-    name: "travis",
-    is_enabled: Some(|project| project.has(".travis.yml")),
-    is_root_only: true,
-    config: &[".travis.yml"],
-    resolve_config: Some(|config, file| {
-        let phases = [
-            "before_install",
-            "install",
-            "before_script",
-            "script",
-            "after_script",
-            "after_success",
-            "after_failure",
-            "before_deploy",
-            "after_deploy",
-        ];
-        let scripts = phases.into_iter().flat_map(|key| strings(config.get(key)));
-        file.optional_commands_in(file.project.dir, scripts)
-    }),
-    ..super::PLUGIN
-};
+pub fn travis(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    let phases = [
+        "before_install",
+        "install",
+        "before_script",
+        "script",
+        "after_script",
+        "after_success",
+        "after_failure",
+        "before_deploy",
+        "after_deploy",
+    ];
+    let scripts = phases.into_iter().flat_map(|key| strings(config.get(key)));
+    file.optional_commands_in(file.project.dir, scripts)
+}
+
+pub fn uses_travis(project: &Project) -> bool {
+    project.has(".travis.yml")
+}

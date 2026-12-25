@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use oxc_ast::ast::Program;
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
 use serde_json::{json, Value};
@@ -10,35 +11,25 @@ use super::{
     ast::{
         find_object, find_property, is_imported_as, key_of, properties, string_value, string_values,
     },
-    babel, is_internal, major, ConfigFile, FromProgram, Input, Plugin,
+    babel, is_internal, major, ConfigFile, FromCode, Input, Project,
 };
 use crate::{project::resolve::installed_name, value::strings};
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "eslint",
-    enablers: &["eslint", "@eslint/js"],
-    is_enabled: Some(|project| {
-        let name = project.manifest.get("name").and_then(Value::as_str);
-        name.is_some_and(|name| {
-            name.starts_with("eslint-config") || name.contains("/eslint-config")
-        })
-    }),
-    manifest_key: Some("eslintConfig"),
-    config: &[
-        "eslint.config.{js,cjs,mjs,ts,cts,mts}",
-        ".eslintrc",
-        ".eslintrc.{js,json,cjs}",
-        ".eslintrc.{yml,yaml}",
-        "package.json",
-    ],
-    resolve_config: Some(|config, _| find_dependencies(config)),
-    needs_config: |file| {
+pub fn read(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    if !({
         let is_next = file.project.is_listed("eslint-config-next");
         !is_flat(file) && !(is_next && major(file.project.manifest, "eslint") == Some(9))
-    },
-    resolve_program: Some(resolve_program),
-    ..super::PLUGIN
-};
+    }) {
+        return Vec::new();
+    }
+
+    find_dependencies(config)
+}
+
+pub fn is_used(project: &Project) -> bool {
+    let name = project.manifest.get("name").and_then(Value::as_str);
+    name.is_some_and(|name| name.starts_with("eslint-config") || name.contains("/eslint-config"))
+}
 
 /// Whether it has the format of ESLint 9, going by the name.
 fn is_flat(file: &ConfigFile) -> bool {
@@ -195,10 +186,10 @@ fn resolvers(setting: &Value) -> Vec<String> {
 }
 
 /// A flat configuration imports what it uses, except for a few settings.
-fn resolve_program(program: &Program, file: &ConfigFile) -> FromProgram {
+pub fn resolve_program(program: &Program, file: &ConfigFile) -> FromCode {
     match is_flat(file) || exports_flat(program) {
-        true => FromProgram::complete(find_in_flat(program, file)),
-        false => FromProgram {
+        true => FromCode::complete(find_in_flat(program, file)),
+        false => FromCode {
             inputs: Vec::new(),
             is_complete: false,
         },

@@ -8,8 +8,8 @@ use super::{
     inputs::{Handler, Input, Kind},
     packages::Packages,
     path::{dirname, join, relative},
-    plugins::Found,
     resolve::Resolver,
+    tools::Found,
 };
 
 pub struct CodeReader<'r> {

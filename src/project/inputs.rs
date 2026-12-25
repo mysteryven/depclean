@@ -24,7 +24,7 @@ pub enum Kind {
     File,
     /// A pattern for entry files.
     Glob,
-    /// The configuration of a tool, by the name of the plugin for it.
+    /// The configuration of a tool, by its name.
     Config(&'static str),
     /// A package in a catalog of pnpm.
     Catalog(String),
@@ -75,8 +75,8 @@ impl Input {
         Self::new(Kind::Glob, pattern)
     }
 
-    pub fn config(plugin: &'static str, path: impl Into<String>) -> Self {
-        Self::new(Kind::Config(plugin), path)
+    pub fn config(tool: &'static str, path: impl Into<String>) -> Self {
+        Self::new(Kind::Config(tool), path)
     }
 
     pub fn optional(mut self, is_optional: bool) -> Self {

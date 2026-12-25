@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use oxc_ast::ast::Program;
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
 use serde_json::Value;

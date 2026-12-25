@@ -4,9 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{
-    angular, file, module_or_package, quote, text, values, ConfigFile, Input, Plugin, Project,
-};
+use super::{angular, file, module_or_package, quote, text, values, ConfigFile, Input, Project};
 use crate::{
     project::{
         inputs::Kind,
@@ -16,90 +14,63 @@ use crate::{
 };
 
 /// See https://mise.jdx.dev/tasks/task-configuration.html.
-pub const MISE: Plugin = Plugin {
-    name: "mise",
-    is_enabled: Some(|project| project.has("mise.toml") || project.has(".mise.toml")),
-    is_root_only: true,
-    config: &[
-        "{mise,.mise}{,.*}.toml",
-        "{mise,.mise}/config{,.*}.toml",
-        ".config/mise{,.*}.toml",
-        ".config/mise/config{,.*}.toml",
-        ".config/mise/mise{,.local}.toml",
-        "{mise,.mise,.config/mise}/conf.d/[!.]*.toml",
-    ],
-    resolve_config: Some(|config, file| {
-        let default = config.pointer("/task_config/dir").and_then(Value::as_str);
-        let has_template = |script: &&str| script.contains("{{") || script.contains("{%");
-        let mut inputs = Vec::new();
-        for task in values(config.get("tasks")) {
-            let template = text(task, "extends");
-            let template = template.and_then(|name| config.get("task_templates")?.get(name));
-            let is_set = |value: &&Value| value.as_array().is_none_or(|items| !items.is_empty());
-            let find = |key: &str| {
-                let own = task.get(key).filter(is_set);
-                own.or_else(|| template?.get(key))
-            };
-            let dir = find("dir").and_then(Value::as_str).or(default);
-            let dir = dir.unwrap_or(".").replace("{{config_root}}", ".");
-            let dir = dir.replace("{{ config_root }}", ".");
-            if has_template(&dir.as_str()) || dir.starts_with('~') || dir.contains('$') {
-                continue;
-            }
-            // A task can be just what it runs.
-            let mut scripts = strings(Some(task));
-            scripts.extend(strings(find("run")));
-            scripts.extend(strings(find("run_windows")));
-            scripts.retain(|script| !has_template(script));
-            let dir = join(file.project.dir, &dir);
-            inputs.extend(file.optional_commands_in(&dir, scripts));
+pub fn mise(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    let default = config.pointer("/task_config/dir").and_then(Value::as_str);
+    let has_template = |script: &&str| script.contains("{{") || script.contains("{%");
+    let mut inputs = Vec::new();
+    for task in values(config.get("tasks")) {
+        let template = text(task, "extends");
+        let template = template.and_then(|name| config.get("task_templates")?.get(name));
+        let is_set = |value: &&Value| value.as_array().is_none_or(|items| !items.is_empty());
+        let find = |key: &str| {
+            let own = task.get(key).filter(is_set);
+            own.or_else(|| template?.get(key))
+        };
+        let dir = find("dir").and_then(Value::as_str).or(default);
+        let dir = dir.unwrap_or(".").replace("{{config_root}}", ".");
+        let dir = dir.replace("{{ config_root }}", ".");
+        if has_template(&dir.as_str()) || dir.starts_with('~') || dir.contains('$') {
+            continue;
         }
-        inputs
-    }),
-    ..super::PLUGIN
-};
+        // A task can be just what it runs.
+        let mut scripts = strings(Some(task));
+        scripts.extend(strings(find("run")));
+        scripts.extend(strings(find("run_windows")));
+        scripts.retain(|script| !has_template(script));
+        let dir = join(file.project.dir, &dir);
+        inputs.extend(file.optional_commands_in(&dir, scripts));
+    }
+    inputs
+}
+
+pub fn uses_mise(project: &Project) -> bool {
+    project.has("mise.toml") || project.has(".mise.toml")
+}
 
 /// See https://moonrepo.dev/docs/config/tasks.
-pub const MOONREPO: Plugin = Plugin {
-    name: "moonrepo",
-    enablers: &["@moonrepo/cli"],
-    is_root_only: true,
-    config: &["moon.yml", ".moon/tasks.yml", ".moon/tasks/*.yml"],
-    resolve_config: Some(|config, file| {
-        let to_command = |value: &Value| match value {
-            Value::Array(_) => quote(&strings(Some(value))),
-            value => value.as_str().unwrap_or_default().to_string(),
-        };
-        let scripts = values(config.get("tasks")).filter_map(|task| {
-            let script = text(task, "script").map(String::from).or_else(|| {
-                let args = task.get("args").map(to_command).unwrap_or_default();
-                Some(format!("{} {args}", to_command(task.get("command")?)))
-            })?;
-            let script = script.replace("$workspaceRoot", ".");
-            Some(script.replace("$projectRoot", "."))
-        });
-        file.commands_in(file.project.dir, scripts)
-    }),
-    ..super::PLUGIN
-};
+pub fn moonrepo(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    let to_command = |value: &Value| match value {
+        Value::Array(_) => quote(&strings(Some(value))),
+        value => value.as_str().unwrap_or_default().to_string(),
+    };
+    let scripts = values(config.get("tasks")).filter_map(|task| {
+        let script = text(task, "script").map(String::from).or_else(|| {
+            let args = task.get("args").map(to_command).unwrap_or_default();
+            Some(format!("{} {args}", to_command(task.get("command")?)))
+        })?;
+        let script = script.replace("$workspaceRoot", ".");
+        Some(script.replace("$projectRoot", "."))
+    });
+    file.commands_in(file.project.dir, scripts)
+}
 
 /// See https://nx.dev/reference/project-configuration.
-pub const NX: Plugin = Plugin {
-    name: "nx",
-    enablers: &["nx", "@nrwl/*", "@nx/*"],
-    config: &[
-        "nx.json",
-        "project.json",
-        "{apps,libs}/**/project.json",
-        "package.json",
-    ],
-    resolve_config: Some(|config, file| match file.name() {
+pub fn nx(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    match file.name() {
         "nx.json" => resolve_nx(config),
         _ => resolve_nx_project(config, file),
-    }),
-    resolve: Some(find_generators),
-    ..super::PLUGIN
-};
+    }
+}
 
 fn before(name: &str, end: char) -> &str {
     name.split(end).next().unwrap_or(name)
@@ -189,7 +160,7 @@ const NX_ANGULAR: &[&str] = &[
 ];
 
 /// The generators, executors and migrations that the package has for others.
-fn find_generators(project: &Project) -> Vec<Input> {
+pub fn find_generators(project: &Project) -> Vec<Input> {
     let find = |paths: &[&str]| {
         let mut paths = paths.iter();
         let path = paths.find_map(|path| project.manifest.pointer(path)?.as_str())?;
@@ -236,70 +207,51 @@ fn find_generators(project: &Project) -> Vec<Input> {
     inputs
 }
 
-const TASKFILES: &[&str] = &["{T,t}askfile{,.dist}.{yml,yaml}"];
+pub const TASKFILES: &[&str] = &["{T,t}askfile{,.dist}.{yml,yaml}"];
 
 /// See https://taskfile.dev/docs/reference/schema.
-pub const TASKFILE: Plugin = Plugin {
-    name: "taskfile",
-    is_enabled: Some(|project| {
-        let names = crate::project::glob::expand(TASKFILES[0]);
-        names
-            .iter()
-            .any(|name| Path::new(&join(project.dir, name)).is_file())
-    }),
-    is_root_only: true,
-    config: TASKFILES,
-    resolve_config: Some(|config, file| {
-        let included = values(config.get("includes"));
-        let included = included.filter_map(|item| item.as_str().or_else(|| text(item, "taskfile")));
-        let included = included.map(|path| Input::config("taskfile", path));
-        let mut scripts = Vec::new();
-        for task in values(config.get("tasks")) {
-            scripts.extend(strings(Some(task)));
-            scripts.extend(text(task, "cmd"));
-            scripts.extend(strings(task.get("cmds")));
-            for command in super::items(task.get("cmds")) {
-                scripts.extend(text(command, "cmd"));
-                scripts.extend(text(command, "defer"));
-                scripts.extend(
-                    command
-                        .get("defer")
-                        .and_then(|command| text(command, "cmd")),
-                );
-            }
+pub fn taskfile(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    let included = values(config.get("includes"));
+    let included = included.filter_map(|item| item.as_str().or_else(|| text(item, "taskfile")));
+    let included = included.map(|path| Input::config("taskfile", path));
+    let mut scripts = Vec::new();
+    for task in values(config.get("tasks")) {
+        scripts.extend(strings(Some(task)));
+        scripts.extend(text(task, "cmd"));
+        scripts.extend(strings(task.get("cmds")));
+        for command in super::items(task.get("cmds")) {
+            scripts.extend(text(command, "cmd"));
+            scripts.extend(text(command, "defer"));
+            scripts.extend(
+                command
+                    .get("defer")
+                    .and_then(|command| text(command, "cmd")),
+            );
         }
-        let commands = file.optional_commands_in(file.dir(), scripts).into_iter();
-        let commands = commands.map(|input| match input.kind {
-            Kind::Glob if input.dir.as_deref() == Some(file.dir()) => {
-                input.within(file.project.dir)
-            }
-            _ => input,
-        });
-        included.chain(commands).collect()
-    }),
-    ..super::PLUGIN
-};
+    }
+    let commands = file.optional_commands_in(file.dir(), scripts).into_iter();
+    let commands = commands.map(|input| match input.kind {
+        Kind::Glob if input.dir.as_deref() == Some(file.dir()) => input.within(file.project.dir),
+        _ => input,
+    });
+    included.chain(commands).collect()
+}
+
+pub fn uses_taskfile(project: &Project) -> bool {
+    let names = crate::project::glob::expand(TASKFILES[0]);
+    names
+        .iter()
+        .any(|name| Path::new(&join(project.dir, name)).is_file())
+}
 
 /// See https://turborepo.com/docs/guides/generating-code.
-pub const TURBO: Plugin = Plugin {
-    name: "turbo",
-    enablers: &["turbo", "@turbo/gen"],
-    entry: &["turbo/generators/config.{ts,js,cjs,mts,mjs}"],
-    resolve: Some(|project| {
-        let is_root = project.dir == project.root;
-        let plop = is_root.then(|| Input::entry("plopfile.{ts,js,cjs,mts,mjs}"));
-        plop.into_iter().collect()
-    }),
-    ..super::PLUGIN
-};
+pub fn turbo_defaults(project: &Project) -> Vec<Input> {
+    let is_root = project.dir == project.root;
+    let plop = is_root.then(|| Input::entry("plopfile.{ts,js,cjs,mts,mjs}"));
+    plop.into_iter().collect()
+}
 
 /// See https://github.com/google/wireit.
-pub const WIREIT: Plugin = Plugin {
-    name: "wireit",
-    enablers: &["wireit"],
-    config: &["package.json"],
-    resolve_config: Some(|config, file| {
-        file.commands(values(Some(config)).filter_map(|script| text(script, "command")))
-    }),
-    ..super::PLUGIN
-};
+pub fn wireit(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    file.commands(values(Some(config)).filter_map(|script| text(script, "command")))
+}

@@ -2,25 +2,12 @@
 
 use serde_json::Value;
 
-use super::{is_internal, names, ConfigFile, Input, Plugin};
+use super::{is_internal, names, ConfigFile, Input};
 use crate::path::is_in_node_modules;
 
 const DECORATORS: &str = "decorator-transforms";
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "babel",
-    enablers: &["@babel/*"],
-    config: &[
-        "babel.config.{json,js,cjs,mjs,cts,ts,mts}",
-        ".babelrc.{json,js,cjs,mjs,cts}",
-        ".babelrc",
-        "package.json",
-    ],
-    resolve_config: Some(resolve),
-    ..super::PLUGIN
-};
-
-fn resolve(config: &Value, _: &ConfigFile) -> Vec<Input> {
+pub fn resolve(config: &Value, _: &ConfigFile) -> Vec<Input> {
     let mut inputs = find_extended(config);
     inputs.extend(find_dependencies(config, true));
     inputs

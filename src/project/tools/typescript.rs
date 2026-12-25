@@ -2,24 +2,10 @@
 
 use serde_json::Value;
 
-use super::{ConfigFile, Input, Plugin};
+use super::{ConfigFile, Input};
 use crate::{path::join, value::strings};
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "typescript",
-    enablers: &[
-        "typescript",
-        "@typescript/native",
-        "@typescript/native-preview",
-        // Reads the same configuration.
-        "tsrs",
-    ],
-    config: &["tsconfig.json"],
-    resolve_config: Some(resolve),
-    ..super::PLUGIN
-};
-
-fn resolve(config: &Value, file: &ConfigFile) -> Vec<Input> {
+pub fn resolve(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let list = |key| {
         config
             .get(key)

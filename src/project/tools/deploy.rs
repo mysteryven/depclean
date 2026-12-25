@@ -2,14 +2,15 @@
 
 use std::{borrow::Cow, collections::HashSet, path::Path};
 
+use oxc_ast::ast::Program;
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
 use oxc_span::SourceType;
 use serde_json::Value;
 
 use super::{
-    ast, file, is_internal, items, module_or_package, text, values, ConfigFile, FromProgram, Input,
-    Plugin, Project,
+    ast, file, is_internal, items, module_or_package, table::find, text, values, ConfigFile,
+    FromCode, Input, Project,
 };
 use crate::{
     package::resolve_module,
@@ -23,54 +24,33 @@ fn production(pattern: impl Into<String>) -> Input {
 }
 
 /// See https://docs.aws.amazon.com/cdk/v2/guide/cli.html#cli-config.
-pub const AWS_CDK: Plugin = Plugin {
-    name: "aws-cdk",
-    enablers: &["aws-cdk", "aws-cdk-lib"],
-    config: &["cdk.json"],
-    resolve_config: Some(|config, file| {
-        let scripts = ["build", "app"].into_iter();
-        let scripts = scripts.filter_map(|key| text(config, key));
-        let mut inputs = file.optional_commands_in(file.dir(), scripts);
-        inputs.extend(strings(config.get("plugin")).into_iter().map(Input::module));
-        inputs
-    }),
-    ..super::PLUGIN
-};
+pub fn aws_cdk(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    let scripts = ["build", "app"].into_iter();
+    let scripts = scripts.filter_map(|key| text(config, key));
+    let mut inputs = file.optional_commands_in(file.dir(), scripts);
+    inputs.extend(strings(config.get("plugin")).into_iter().map(Input::module));
+    inputs
+}
 
 /// See https://developers.cloudflare.com/cf/projects/cloudflare-config.
-pub const CLOUDFLARE: Plugin = Plugin {
-    name: "cloudflare",
-    enablers: &["cf"],
-    config: &["cloudflare.config.ts"],
-    resolve_program: Some(|program, _| {
-        let entries = ast::collect_values(program, "entrypoint").into_iter();
-        FromProgram::complete(entries.map(|path| file(path).production()).collect())
-    }),
-    ..super::PLUGIN
-};
+pub fn cloudflare(program: &Program, _: &ConfigFile) -> Vec<Input> {
+    let entries = ast::collect_values(program, "entrypoint").into_iter();
+    entries.map(|path| file(path).production()).collect()
+}
 
 const FUNCTIONS: &str = "netlify/functions";
 const EDGE_FUNCTIONS: &str = "netlify/edge-functions";
 
 /// See https://docs.netlify.com/build/configure-builds/file-based-configuration.
-pub const NETLIFY: Plugin = Plugin {
-    name: "netlify",
-    enablers: &["netlify-cli", "@netlify/*"],
-    is_enabled: Some(|project| project.has("netlify.toml")),
-    config: &["netlify.toml"],
-    production: &[
-        "netlify/functions/{*,*/index}.{js,mjs,cjs,ts,tsx,mts,cts}",
-        "netlify/edge-functions/{*,*/index}.{js,jsx,mjs,mts,ts,tsx}",
-        "netlify/server/index.{js,mjs,ts,mts}",
-    ],
-    resolve_config: Some(resolve_netlify),
-    resolve: Some(|project| {
-        let dirs = [FUNCTIONS, EDGE_FUNCTIONS].into_iter();
-        dirs.flat_map(|dir| find_named(project, project.dir, dir))
-            .collect()
-    }),
-    ..super::PLUGIN
-};
+pub fn netlify_defaults(project: &Project) -> Vec<Input> {
+    let dirs = [FUNCTIONS, EDGE_FUNCTIONS].into_iter();
+    dirs.flat_map(|dir| find_named(project, project.dir, dir))
+        .collect()
+}
+
+pub fn uses_netlify(project: &Project) -> bool {
+    project.has("netlify.toml")
+}
 
 /// The functions with the name of their directory: `a/a.ts`.
 fn find_named(project: &Project, base: &str, dir: &str) -> Vec<Input> {
@@ -83,7 +63,7 @@ fn find_named(project: &Project, base: &str, dir: &str) -> Vec<Input> {
     files.map(|path| file(path).production()).collect()
 }
 
-fn resolve_netlify(config: &Value, file: &ConfigFile) -> Vec<Input> {
+pub fn resolve_netlify(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let null = &Value::Null;
     let build = config.get("build").unwrap_or(null);
     let functions = config.get("functions").unwrap_or(null);
@@ -144,45 +124,23 @@ fn resolve_netlify(config: &Value, file: &ConfigFile) -> Vec<Input> {
 }
 
 /// See https://pm2.keymetrics.io/docs/usage/application-declaration.
-pub const PM2: Plugin = Plugin {
-    name: "pm2",
-    enablers: &["pm2"],
-    config: &["{pm2,ecosystem}.config.{json,js,cjs,mjs}"],
-    resolve_config: Some(|config, file| {
-        let apps = config.get("apps").unwrap_or(config);
-        let apps = apps
-            .as_array()
-            .map_or(std::slice::from_ref(apps), Vec::as_slice);
-        let apps = apps.iter().chain([config]).filter_map(|app| {
-            let script = text(app, "script")?;
-            // Without a path it's a program.
-            let is_path = script.contains('/') || !extension(script).is_empty();
-            let dir = text(app, "cwd").filter(|dir| !dir.starts_with('/'));
-            let dir = join(file.project.dir, dir.unwrap_or_default());
-            is_path.then(|| super::file(script).within(&dir))
-        });
-        apps.collect()
-    }),
-    ..super::PLUGIN
-};
+pub fn pm2(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    let apps = config.get("apps").unwrap_or(config);
+    let apps = apps
+        .as_array()
+        .map_or(std::slice::from_ref(apps), Vec::as_slice);
+    let apps = apps.iter().chain([config]).filter_map(|app| {
+        let script = text(app, "script")?;
+        // Without a path it's a program.
+        let is_path = script.contains('/') || !extension(script).is_empty();
+        let dir = text(app, "cwd").filter(|dir| !dir.starts_with('/'));
+        let dir = join(file.project.dir, dir.unwrap_or_default());
+        is_path.then(|| super::file(script).within(&dir))
+    });
+    apps.collect()
+}
 
-/// See https://www.serverless.com/framework/docs/providers/aws/guide/serverless.yml.
-pub const SERVERLESS: Plugin = Plugin {
-    name: "serverless-framework",
-    enablers: &["serverless"],
-    config: &["serverless.{js,cjs,mjs,ts,cts,mts,yml,yaml}"],
-    resolve_config: Some(resolve_serverless),
-    ..super::PLUGIN
-};
-
-/// See https://github.com/oss-serverless/osls.
-pub const OSLS: Plugin = Plugin {
-    name: "osls",
-    enablers: &["osls"],
-    ..SERVERLESS
-};
-
-fn resolve_serverless(config: &Value, file: &ConfigFile) -> Vec<Input> {
+pub fn resolve_serverless(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let mut inputs = Vec::new();
     let functions = load_variable(config.get("functions"), file.dir());
     let groups = functions
@@ -251,26 +209,20 @@ fn load_variable<'v>(value: Option<&'v Value>, dir: &str) -> Cow<'v, Value> {
 }
 
 /// See https://sst.dev/docs/reference/config.
-pub const SST: Plugin = Plugin {
-    name: "sst",
-    enablers: &["sst"],
-    config: &["sst.config.ts"],
-    resolve_program: Some(|program, file| {
-        let mut finder = Handlers::default();
-        finder.visit_program(program);
-        // Most of it is in files next to it.
-        for source in std::mem::take(&mut finder.imports) {
-            let path = resolve_module(Path::new(&join(dirname(file.path), &source)));
-            let source = path.and_then(|path| std::fs::read_to_string(path).ok());
-            let _ = scan::parse(&source.unwrap_or_default(), SourceType::ts(), |program| {
-                finder.visit_program(program);
-            });
-        }
-        let handlers = finder.found.iter().filter(|handler| handler.contains('.'));
-        FromProgram::complete(handlers.map(|handler| to_handler(handler)).collect())
-    }),
-    ..super::PLUGIN
-};
+pub fn sst(program: &Program, file: &ConfigFile) -> Vec<Input> {
+    let mut finder = Handlers::default();
+    finder.visit_program(program);
+    // Most of it is in files next to it.
+    for source in std::mem::take(&mut finder.imports) {
+        let path = resolve_module(Path::new(&join(dirname(file.path), &source)));
+        let source = path.and_then(|path| std::fs::read_to_string(path).ok());
+        let _ = scan::parse(&source.unwrap_or_default(), SourceType::ts(), |program| {
+            finder.visit_program(program);
+        });
+    }
+    let handlers = finder.found.iter().filter(|handler| handler.contains('.'));
+    handlers.map(|handler| to_handler(handler)).collect()
+}
 
 /// Finds the functions in `{ handler: 'a.b' }`, `c.route('d', 'a.b')` and
 /// `c.subscribe('a.b')`.
@@ -318,79 +270,56 @@ impl<'a> Visit<'a> for Handlers {
 }
 
 /// See https://supabase.com/docs/guides/functions/function-configuration.
-pub const SUPABASE: Plugin = Plugin {
-    name: "supabase",
-    enablers: &["supabase", "@supabase/supabase-js"],
-    config: &["supabase/config.toml"],
-    production: &["supabase/functions/[a-zA-Z]*/index.ts"],
-    resolve_config: Some(|config, _| {
-        let entries = values(config.get("functions"));
-        let entries = entries.filter_map(|function| text(function, "entrypoint"));
-        let entries = entries.map(|path| file(path).production());
-        let patterns = SUPABASE
-            .production
-            .iter()
-            .map(|pattern| production(*pattern));
-        patterns.chain(entries).collect()
-    }),
-    ..super::PLUGIN
-};
+pub fn supabase(config: &Value, _: &ConfigFile) -> Vec<Input> {
+    let entries = values(config.get("functions"));
+    let entries = entries.filter_map(|function| text(function, "entrypoint"));
+    let entries = entries.map(|path| file(path).production());
+    let patterns = find("supabase")
+        .production
+        .iter()
+        .map(|pattern| production(*pattern));
+    patterns.chain(entries).collect()
+}
 
 /// See https://trigger.dev/docs/config/config-file.
-pub const TRIGGER_DEV: Plugin = Plugin {
-    name: "trigger-dev",
-    enablers: &["@trigger.dev/sdk"],
-    config: &["trigger.config.{js,cjs,mjs,ts,cts,mts}"],
-    production: &[
-        "**/trigger/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
-        TRIGGER_TESTS,
-    ],
-    resolve_program: Some(|program, _| {
-        let mut dirs = ast::collect_values(program, "dirs");
-        if dirs.is_empty() {
-            dirs.push("**/trigger".to_string());
-        }
-        let patterns = dirs
-            .iter()
-            .map(|dir| join(dir, "**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"));
-        let patterns = patterns.chain([TRIGGER_TESTS.to_string()]);
-        FromProgram::complete(patterns.map(production).collect())
-    }),
-    ..super::PLUGIN
-};
+pub fn trigger_dev(program: &Program, _: &ConfigFile) -> Vec<Input> {
+    let mut dirs = ast::collect_values(program, "dirs");
+    if dirs.is_empty() {
+        dirs.push("**/trigger".to_string());
+    }
+    let patterns = dirs
+        .iter()
+        .map(|dir| join(dir, "**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"));
+    let patterns = patterns.chain([TRIGGER_TESTS.to_string()]);
+    patterns.map(production).collect()
+}
 
-const TRIGGER_TESTS: &str = "!**/*.{test,spec}.{ts,mts,cts,js,mjs,cjs}";
+pub const TRIGGER_TESTS: &str = "!**/*.{test,spec}.{ts,mts,cts,js,mjs,cjs}";
 
-const API: [&str; 4] = [
+pub const API: [&str; 4] = [
     "api/**/*.{js,mjs,ts,tsx}",
     "!api/**/{_,.}*",
     "!api/**/{_,.}*/**",
     "!api/**/*.d.ts",
 ];
-const MIDDLEWARE: &str = "middleware.{js,ts}";
+pub const MIDDLEWARE: &str = "middleware.{js,ts}";
 
 /// See https://vercel.com/docs/project-configuration.
-pub const VERCEL: Plugin = Plugin {
-    name: "vercel",
-    enablers: &["@vercel/config", "@vercel/node", "vercel"],
-    is_enabled: Some(|project| project.has("vercel.json") || project.has("vercel.toml")),
-    config: &["vercel.{json,toml,js,mjs,cjs,ts,mts}"],
-    production: &[API[0], API[1], API[2], API[3], MIDDLEWARE],
-    resolve_config: Some(resolve_vercel),
-    // `export const config` in `vercel.ts`.
-    resolve_program: Some(
-        |program, file| match ast::exported(program, file, "config") {
-            Some(config) => FromProgram::complete(resolve_vercel(&config, file)),
-            None => FromProgram {
-                inputs: Vec::new(),
-                is_complete: false,
-            },
+pub fn vercel_code(program: &Program, file: &ConfigFile) -> FromCode {
+    match ast::exported(program, file, "config") {
+        Some(config) => FromCode::complete(resolve_vercel(&config, file)),
+        None => FromCode {
+            inputs: Vec::new(),
+            is_complete: false,
         },
-    ),
-    ..super::PLUGIN
-};
+    }
+}
 
-fn resolve_vercel(config: &Value, file: &ConfigFile) -> Vec<Input> {
+pub fn uses_vercel(project: &Project) -> bool {
+    project.has("vercel.json") || project.has("vercel.toml")
+}
+
+pub fn resolve_vercel(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let config = config.get("config").unwrap_or(config);
     let dir = file.project.dir;
     let mut inputs = file.optional_commands_in(dir, text(config, "ignoreCommand"));
@@ -436,21 +365,14 @@ fn resolve_vercel(config: &Value, file: &ConfigFile) -> Vec<Input> {
 }
 
 /// See https://developers.cloudflare.com/workers/wrangler/configuration.
-pub const WRANGLER: Plugin = Plugin {
-    name: "wrangler",
-    enablers: &["wrangler"],
-    config: &["wrangler.{json,jsonc,toml}"],
-    production: &["functions/**/*.{js,jsx,mjs,ts,tsx}"],
-    resolve_config: Some(|config, file| {
-        let main = match text(config, "main") {
-            Some(path) => super::file(path).production(),
-            None => production(WRANGLER.production[0]).within(file.dir()),
-        };
-        let build = config.get("build").unwrap_or(&Value::Null);
-        let dir = join(file.project.dir, text(build, "cwd").unwrap_or_default());
-        let mut inputs = file.optional_commands_in(&dir, text(build, "command"));
-        inputs.push(main);
-        inputs
-    }),
-    ..super::PLUGIN
-};
+pub fn wrangler(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    let main = match text(config, "main") {
+        Some(path) => super::file(path).production(),
+        None => production(find("wrangler").production[0]).within(file.dir()),
+    };
+    let build = config.get("build").unwrap_or(&Value::Null);
+    let dir = join(file.project.dir, text(build, "cwd").unwrap_or_default());
+    let mut inputs = file.optional_commands_in(&dir, text(build, "command"));
+    inputs.push(main);
+    inputs
+}
