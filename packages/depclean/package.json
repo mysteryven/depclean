@@ -12,6 +12,7 @@
     "test": "node scripts/test.js",
     "test:rust": "node scripts/test-rust.js",
     "compare": "node scripts/compare.mjs",
+    "compare:knip": "node scripts/compare-knip.mjs",
     "bench": "node scripts/bench.mjs"
   },
   "dependencies": {

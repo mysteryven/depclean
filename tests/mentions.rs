@@ -30,7 +30,7 @@ fn unused(file: &str, content: &str, deps: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn finds_packages_in_configuration() {
+fn finds_mentioned_packages() {
     let cases: &[(&str, &str, &[&str])] = &[
         (
             "vitest.config.ts",
@@ -75,4 +75,34 @@ fn finds_packages_in_configuration() {
         deps.push("not-used");
         assert_eq!(unused(file, content, &deps), ["not-used"], "{file}");
     }
+}
+
+#[test]
+fn workspaces_use_packages_of_the_root() {
+    let dir = env::temp_dir().join(format!("depclean-{}-workspaces", process::id()));
+    let files = [
+        (
+            "package.json",
+            r#"{ "workspaces": ["packages/*"], "dependencies": { "a": "*", "b": "*", "c": "*" } }"#,
+        ),
+        (
+            "packages/x/package.json",
+            r#"{ "dependencies": { "b": "*" } }"#,
+        ),
+        (
+            "packages/x/index.js",
+            "import 'a'; import 'b'; import 'not-declared'",
+        ),
+    ];
+    for (file, content) in files {
+        let path = dir.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    let args = [dir.to_string_lossy().into_owned(), "--json".to_string()];
+    let result = depclean::run(&args);
+    fs::remove_dir_all(&dir).unwrap();
+    let report: Value = serde_json::from_str(&result.unwrap().0).unwrap();
+    assert_eq!(report["dependencies"], json!(["b", "c"]));
+    assert_eq!(report["missing"], json!({}));
 }

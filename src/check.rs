@@ -11,6 +11,7 @@ use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use serde_json::{Map, Value};
 
 use crate::{
+    mentions::{self, Kind},
     options::Options,
     package::{is_core_module, keys, read_json, Packages},
     parsers::{describe_io_error, parse_file, Context, Parser},
@@ -69,10 +70,16 @@ pub fn check(root: &Path, options: &Options) -> Result<Report, String> {
     let mut report = Report::default();
     let ignorer = build_ignorer(root, options)?;
     let mut files = Vec::new();
-    walk(root, &ignorer, &mut files, &mut report.invalid_dirs);
+    let mut nested = Vec::new();
+    walk(
+        root,
+        &ignorer,
+        &mut files,
+        &mut nested,
+        &mut report.invalid_dirs,
+    );
 
     let checker = Checker {
-        root,
         deps: &all_deps,
         parsers: ParserMap::new(options)?,
         specials: match &options.specials {
@@ -87,30 +94,36 @@ pub fn check(root: &Path, options: &Options) -> Result<Report, String> {
         },
         detectors: match &options.detectors {
             Some(names) => Detectors::from_names(names),
-            None => Detectors::defaults(),
+            None => Detectors {
+                literals: options.specials.is_none(),
+                ..Detectors::defaults()
+            },
         },
+        // A list of detectors asks for these and no others, as in depcheck.
+        finds_mentions: options.specials.is_none(),
         imports: manifest.get("imports").cloned().unwrap_or_default(),
         packages: &packages,
     };
     let results: Vec<_> = files
         .par_iter()
-        .map(|file| checker.check_file(file))
+        .map(|file| checker.check_file(file, root))
         .collect();
 
     for (file, (using, error)) in files.iter().zip(results) {
-        let file = file.to_string_lossy();
         for name in using {
-            let paths = report
-                .using
-                .entry(name)
-                .or_insert_with(|| Value::Array(Vec::new()));
-            if let Value::Array(paths) = paths {
-                paths.push(file.as_ref().into());
-            }
+            add_use(&mut report.using, name, file);
         }
         if let Some(error) = error {
-            report.invalid_files.insert(file.into_owned(), error.into());
+            let file = file.to_string_lossy().into_owned();
+            report.invalid_files.insert(file, error.into());
         }
+    }
+
+    if checker.finds_mentions {
+        if manifest.get("workspaces").is_some() || root.join("pnpm-workspace.yaml").exists() {
+            checker.add_workspaces(nested, &ignorer, &mut report.using);
+        }
+        mentions::add_companions(&mut report.using, &all_deps);
     }
 
     let is_unused = |dep: &String| !report.using.contains_key(dep);
@@ -133,19 +146,52 @@ pub fn check(root: &Path, options: &Options) -> Result<Report, String> {
     Ok(report)
 }
 
+fn add_use(using: &mut Uses, name: String, file: &Path) {
+    let paths = using
+        .entry(name)
+        .or_insert_with(|| Value::Array(Vec::new()));
+    if let Value::Array(paths) = paths {
+        paths.push(file.to_string_lossy().into());
+    }
+}
+
 struct Checker<'a> {
-    root: &'a Path,
     deps: &'a [String],
     parsers: ParserMap,
     specials: Vec<Special>,
+    finds_mentions: bool,
     detectors: Detectors,
     imports: Value,
     packages: &'a Packages,
 }
 
 impl Checker<'_> {
+    /// Workspaces can use what the root declares. Whatever they declare
+    /// themselves is up to them, and so is what they are missing.
+    fn add_workspaces(&self, mut nested: Vec<PathBuf>, ignorer: &Gitignore, using: &mut Uses) {
+        while let Some(root) = nested.pop() {
+            let mut files = Vec::new();
+            walk(&root, ignorer, &mut files, &mut nested, &mut Map::new());
+            let manifest = read_json(&root.join("package.json")).unwrap_or_default();
+            let mut own = keys(&manifest, "dependencies");
+            own.extend(keys(&manifest, "devDependencies"));
+            let results: Vec<_> = files
+                .par_iter()
+                .map(|file| self.check_file(file, &root).0)
+                .collect();
+            for (file, names) in files.iter().zip(results) {
+                for name in names {
+                    if self.deps.contains(&name) && !own.contains(&name) {
+                        add_use(using, name, file);
+                    }
+                }
+            }
+        }
+    }
+
     /// Returns the packages the file uses, and an error if it is invalid.
-    fn check_file(&self, path: &Path) -> (Vec<String>, Option<String>) {
+    /// `root` is the directory of the package the file is in.
+    fn check_file(&self, path: &Path, root: &Path) -> (Vec<String>, Option<String>) {
         let context = Context {
             deps: self.deps,
             detectors: &self.detectors,
@@ -158,15 +204,22 @@ impl Checker<'_> {
             found.extend(parsed.found);
             error = parsed.error.or(error);
         }
-        match self.check_special(path) {
+        match self.check_special(path, root) {
             Ok(names) => found.extend(names),
             Err(message) => error = Some(message),
+        }
+
+        if let Some(kind) = Kind::of(path, root).filter(|_| self.finds_mentions) {
+            let source = fs::read(path).unwrap_or_default();
+            let source = String::from_utf8_lossy(&source);
+            let names = mentions::find(path, root, kind, &source, self.deps, self.packages);
+            found.extend(names);
         }
 
         // Using a package also uses the peer and optional dependencies it has.
         let implied: Vec<String> = found
             .iter()
-            .filter_map(|name| self.packages.find(name, self.root))
+            .filter_map(|name| self.packages.find(name, root))
             .flat_map(|package| {
                 let mut names = keys(&package.manifest, "peerDependencies");
                 names.extend(keys(&package.manifest, "optionalDependencies"));
@@ -186,7 +239,7 @@ impl Checker<'_> {
         (using, error)
     }
 
-    fn check_special(&self, path: &Path) -> Result<Vec<String>, String> {
+    fn check_special(&self, path: &Path, root: &Path) -> Result<Vec<String>, String> {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         if self.specials.is_empty() || !special::is_candidate(&name) {
             return Ok(Vec::new());
@@ -203,7 +256,7 @@ impl Checker<'_> {
         let file = special::File {
             path,
             name: &name,
-            root: self.root,
+            root,
             source: &source,
             manifest: manifest.as_ref(),
             scripts: &special::scripts(&name, &source, manifest.as_ref()),
@@ -321,11 +374,12 @@ fn build_ignorer(root: &Path, options: &Options) -> Result<Gitignore, String> {
 }
 
 /// Lists the files below `dir`, sorted. Follows symbolic links, and leaves out
-/// directories that are packages of their own.
+/// directories that are packages of their own, which go to `nested`.
 fn walk(
     dir: &Path,
     ignorer: &Gitignore,
     files: &mut Vec<PathBuf>,
+    nested: &mut Vec<PathBuf>,
     errors: &mut Map<String, Value>,
 ) {
     let mut fail = |path: &Path, operation, error| {
@@ -362,7 +416,11 @@ fn walk(
         }
         if file_type.is_file() {
             files.push(path);
-        } else if file_type.is_dir() && read_json(&path.join("package.json")).is_err() {
+        } else if file_type.is_dir() {
+            if read_json(&path.join("package.json")).is_ok() {
+                nested.push(path);
+                continue;
+            }
             // A link to a directory above it would never end.
             let is_loop = is_link
                 && fs::canonicalize(&path).is_ok_and(|target| {
@@ -374,6 +432,6 @@ fn walk(
         }
     }
     for dir in dirs {
-        walk(&dir, ignorer, files, errors);
+        walk(&dir, ignorer, files, nested, errors);
     }
 }
