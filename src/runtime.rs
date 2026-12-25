@@ -66,7 +66,7 @@ impl Runtime {
     pub fn process_path(&self, path: &Path, sender: &Sender<Vec<CompactStr>>) {
         if path
             .extension()
-            .map_or(false, |ext| JS_EXTENSIONS.contains(&ext.to_str().unwrap()))
+            .is_some_and(|ext| JS_EXTENSIONS.contains(&ext.to_str().unwrap()))
         {
             let used_deps = self.check_js_files(path);
             sender.send(used_deps).unwrap();

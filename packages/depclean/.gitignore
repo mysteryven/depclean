@@ -1,3 +1,4 @@
+/depclean.node*
 /node_modules
 /dist
 /.bench
