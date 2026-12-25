@@ -222,3 +222,14 @@ fn needs_no_installed_packages() {
         "{output}"
     );
 }
+
+#[test]
+fn directories_can_have_names_of_packages() {
+    let manifest = r#"{ "main": "a.js", "dependencies": { "directory-name": "1" } }"#;
+    let files = [
+        ("package.json", r#"{ "workspaces": ["*"] }"#),
+        ("directory-name/package.json", manifest),
+        ("directory-name/a.js", "import 'directory-name';"),
+    ];
+    assert_eq!(run("same-name", &files), (String::new(), 0));
+}
