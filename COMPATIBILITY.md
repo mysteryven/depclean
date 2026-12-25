@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 374 | 899 | 225 | 578 | 29.3% |
+| [Knip](https://knip.dev) 6.58.0 | 378 | 895 | 225 | 578 | 29.6% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs one of its plugins that depclean doesn't have yet.
@@ -957,13 +957,13 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | language | 9 | 3 | 0 | 0 | 75.0% |
 | namespaces | 12 | 3 | 0 | 0 | 80.0% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
-| plugin-config | 18 | 51 | 3 | 3 | 26.0% |
-| plugins | 37 | 660 | 1 | 41 | 5.3% |
+| plugin-config | 19 | 50 | 3 | 3 | 27.5% |
+| plugins | 38 | 659 | 1 | 41 | 5.4% |
 | re-exports | 27 | 1 | 0 | 18 | 96.4% |
 | resolution | 32 | 16 | 10 | 3 | 66.6% |
 | session | 0 | 2 | 2 | 66 | 0.0% |
 | tags-hints | 5 | 15 | 0 | 0 | 25.0% |
-| types | 21 | 5 | 0 | 0 | 80.7% |
+| types | 23 | 3 | 0 | 0 | 88.4% |
 | util | 0 | 0 | 0 | 318 | – |
 | workspaces | 25 | 19 | 28 | 4 | 56.8% |
 
@@ -2657,9 +2657,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Unused dependencies in npm scripts (strict)
 
 </details>
-<details><summary>❌ test/plugin-config/plugin-disable.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugin-config/plugin-disable.test.ts: 1 of 1</summary>
 
-- ❌ Disable plugin from dynamically added config file
+- ✅ Disable plugin from dynamically added config file
 
 </details>
 <details><summary>❌ test/plugin-config/plugin-entry-dir.test.ts: 10 of 41</summary>
@@ -4956,9 +4956,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the tsd plugin
 
 </details>
-<details><summary>❌ test/plugins/tsdown-cli.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/tsdown-cli.test.ts: 1 of 1</summary>
 
-- ❌ Discover tsdown CLI entries
+- ✅ Discover tsdown CLI entries
 - ➖ Parse tsdown CLI arguments
 
 </details>
@@ -6143,9 +6143,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Include or exclude tagged exports (include)
 
 </details>
-<details><summary>❌ test/types/basic.test.ts: 0 of 1</summary>
+<details><summary>✅ test/types/basic.test.ts: 1 of 1</summary>
 
-- ❌ Find @types/pkg that are obsolete, since pkg has types included
+- ✅ Find @types/pkg that are obsolete, since pkg has types included
 
 </details>
 <details><summary>✅ test/types/declaration-emit-inferred-router.test.ts: 1 of 1</summary>
@@ -6215,9 +6215,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find unused enum members (isIncludeEntryExports)
 
 </details>
-<details><summary>❌ test/types/skip-exports-analysis.test.ts: 0 of 3</summary>
+<details><summary>❌ test/types/skip-exports-analysis.test.ts: 1 of 3</summary>
 
-- ❌ ignore exports
+- ✅ ignore exports
 - ❌ ignore exports (isIncludeEntryExports)
 - ❌ ignore exports (production)
 

@@ -177,10 +177,28 @@ impl Args {
         })
     }
 
+    /// The values of options such as `--entry.name file`.
+    pub fn nested(&self, name: &str) -> Vec<&str> {
+        let options = self.options.keys().filter(|option| is_below(option, name));
+        let mut options: Vec<&String> = options.collect();
+        options.sort();
+        let values = options.into_iter().flat_map(|option| self.all(option));
+        values.collect()
+    }
+
+    pub fn has_nested(&self, name: &str) -> bool {
+        self.options.keys().any(|option| is_below(option, name))
+    }
+
     /// The last value of an option.
     pub fn get(&self, name: &str) -> Option<&str> {
         self.all(name).next_back()
     }
+}
+
+fn is_below(option: &str, name: &str) -> bool {
+    let rest = option.strip_prefix(name);
+    rest.is_some_and(|rest| rest.starts_with('.'))
 }
 
 #[cfg(test)]
