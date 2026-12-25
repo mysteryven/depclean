@@ -18,14 +18,19 @@ use super::{
     path::{dirname, extension, join, relative},
     shell::Word,
 };
-use crate::{package::keys, scan, value};
+use crate::{
+    package::{keys, read_json},
+    scan, value,
+};
 
 mod angular;
+mod apps;
 mod ast;
 mod babel;
 mod bun;
 mod bundlers;
 mod ci;
+mod codegen;
 mod commits;
 mod css;
 mod data;
@@ -39,17 +44,27 @@ pub mod markdown;
 mod node;
 mod package_managers;
 mod prettier;
+mod programs;
 mod run;
 mod tasks;
 pub mod testing;
 mod typescript;
 pub mod vite;
+mod web;
 
 pub use run::{run, Found};
 
 /// The plugins that do more than what `data.rs` has fields for.
 const RESOLVING: &[&Plugin] = &[
     &angular::PLUGIN,
+    &apps::CAPACITOR,
+    &apps::ELECTRON_BUILDER,
+    &apps::ELECTRON_FORGE,
+    &apps::EXPO,
+    &apps::EXPO_ROUTER,
+    &apps::METRO,
+    &apps::REACT_NATIVE,
+    &apps::TAURI,
     &babel::PLUGIN,
     &bun::PLUGIN,
     &bundlers::ESBUILD,
@@ -70,6 +85,17 @@ const RESOLVING: &[&Plugin] = &[
     &ci::GITHUB_ACTION,
     &ci::GITHUB_ACTIONS,
     &ci::TRAVIS,
+    &codegen::CONVEX,
+    &codegen::DRIZZLE,
+    &codegen::GRAPHQL_CODEGEN,
+    &codegen::GRAPHQL_CONFIG,
+    &codegen::KNEX,
+    &codegen::MIKRO_ORM,
+    &codegen::ORVAL,
+    &codegen::PAYLOAD,
+    &codegen::PRISMA,
+    &codegen::RELAY,
+    &codegen::SANITY,
     &commits::CHANGESETS,
     &commits::COMMITIZEN,
     &commits::COMMITLINT,
@@ -118,6 +144,17 @@ const RESOLVING: &[&Plugin] = &[
     &package_managers::PNPM,
     &package_managers::YARN,
     &prettier::PLUGIN,
+    &programs::BUF,
+    &programs::HARDHAT,
+    &programs::MCP,
+    &programs::NEST,
+    &programs::OCLIF,
+    &programs::PINO,
+    &programs::RAYCAST,
+    &programs::REMOTION,
+    &programs::STENCIL,
+    &programs::TYPEDOC,
+    &programs::WXT,
     &tasks::MISE,
     &tasks::MOONREPO,
     &tasks::NX,
@@ -151,6 +188,23 @@ const RESOLVING: &[&Plugin] = &[
     &vite::PWA_IN_NUXT,
     &vite::VITE,
     &vite::VITEST,
+    &web::ASTRO,
+    &web::ASTRO_OG_CANVAS,
+    &web::DOCUSAURUS,
+    &web::ELEVENTY,
+    &web::EMBER,
+    &web::GATSBY,
+    &web::LUNARIA,
+    &web::NEXT,
+    &web::NEXT_MDX,
+    &web::NUXT,
+    &web::QUASAR,
+    &web::QWIK,
+    &web::REACT_ROUTER,
+    &web::STARLIGHT,
+    &web::SVELTEKIT,
+    &web::TANSTACK_ROUTER,
+    &web::VUE,
 ];
 
 pub struct Plugin {
@@ -478,6 +532,22 @@ impl<'p> Project<'p> {
         commands::find(scripts, &context)
     }
 
+    /// The dependencies that a tool finds by what their `package.json` has. Those
+    /// that aren't installed only have their name to tell.
+    fn installed_for(&self, tool: &str, is_wanted: impl Fn(&Value) -> bool) -> Vec<String> {
+        let mut names = keys(self.manifest, "dependencies");
+        names.extend(keys(self.manifest, "devDependencies"));
+        names.retain(|name| {
+            let mut dirs = Path::new(self.dir).ancestors();
+            let manifest = dirs.find_map(|dir| {
+                let path = dir.join("node_modules").join(name).join("package.json");
+                read_json(&path).ok()
+            });
+            manifest.map_or(name.contains(tool), |manifest| is_wanted(&manifest))
+        });
+        names
+    }
+
     /// Whether a file or directory is there.
     pub fn has(&self, path: &str) -> bool {
         Path::new(&join(self.dir, path)).exists()
@@ -620,12 +690,17 @@ impl ConfigFile<'_> {
                 }
             }
         }
-        if plugin.resolve_config.is_some() && (plugin.needs_config)(self) {
-            for value in value::parse_variants(Path::new(self.path), &source, self.project.dir) {
-                for input in to_inputs(Some(&value)) {
-                    if !inputs.contains(&input) {
-                        inputs.push(input);
-                    }
+        let resolve_config = plugin.resolve_config;
+        if let Some(resolve) = resolve_config.filter(|_| (plugin.needs_config)(self)) {
+            let path = Path::new(self.path);
+            let mut values = value::parse_variants(path, &source, self.project.dir);
+            if values.is_empty() {
+                // The files that a tool finds by itself don't depend on its value.
+                values.push(Value::Null);
+            }
+            for input in values.iter().flat_map(|value| resolve(value, self)) {
+                if !inputs.contains(&input) {
+                    inputs.push(input);
                 }
             }
         }

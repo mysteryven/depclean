@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 815 | 389 | 294 | 578 | 67.6% |
+| [Knip](https://knip.dev) 6.58.0 | 930 | 271 | 294 | 581 | 77.4% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs one of its plugins that depclean doesn't have yet.
@@ -943,10 +943,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Group | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | cli | 3 | 59 | 150 | 0 | 4.8% |
-| compilers | 7 | 6 | 5 | 28 | 53.8% |
+| compilers | 9 | 4 | 5 | 28 | 69.2% |
 | dependencies | 64 | 3 | 3 | 3 | 95.5% |
 | e2e | 0 | 2 | 0 | 0 | 0.0% |
-| entry | 46 | 4 | 1 | 0 | 92.0% |
+| entry | 48 | 2 | 1 | 0 | 96.0% |
 | exports | 10 | 0 | 0 | 0 | 100.0% |
 | fix | 0 | 0 | 15 | 0 | – |
 | graph-explorer | 0 | 0 | 0 | 81 | – |
@@ -958,7 +958,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | namespaces | 15 | 0 | 0 | 0 | 100.0% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
 | plugin-config | 29 | 39 | 4 | 3 | 42.6% |
-| plugins | 386 | 254 | 58 | 41 | 60.3% |
+| plugins | 497 | 140 | 58 | 44 | 78.0% |
 | re-exports | 27 | 1 | 0 | 18 | 96.4% |
 | resolution | 40 | 7 | 11 | 3 | 85.1% |
 | session | 0 | 2 | 2 | 66 | 0.0% |
@@ -1393,10 +1393,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Compile reachable sources once, including async sources outside the project glob
 
 </details>
-<details><summary>❌ test/compilers/prisma.test.ts: 0 of 2</summary>
+<details><summary>✅ test/compilers/prisma.test.ts: 2 of 2</summary>
 
-- ❌ Built-in compiler for Prisma schema
-- ❌ Credit @prisma/client through the imported gitignored client in production
+- ✅ Built-in compiler for Prisma schema
+- ✅ Credit @prisma/client through the imported gitignored client in production
 - ➖ Credit a declared @prisma/client for the prisma-client-js generator
 
 </details>
@@ -1728,10 +1728,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Use main, bin and exports fields in package.json to find entry files
 
 </details>
-<details><summary>❌ test/entry/include-entry-exports-scripts.test.ts: 0 of 2</summary>
+<details><summary>✅ test/entry/include-entry-exports-scripts.test.ts: 2 of 2</summary>
 
-- ❌ Report unused exports in source files (skip for scripts and plugin entry files)
-- ❌ Skip unused exports in entry source files and scripts
+- ✅ Report unused exports in source files (skip for scripts and plugin entry files)
+- ✅ Skip unused exports in entry source files and scripts
 
 </details>
 <details><summary>✅ test/entry/include-entry-exports.test.ts: 2 of 2</summary>
@@ -2780,10 +2780,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 Find dependencies with the astro-markdoc plugin
 
 </details>
-<details><summary>❌ test/plugins/astro-og-canvas.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/astro-og-canvas.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies with the astro-og-canvas plugin
-- ❌ Find dependencies with the astro-og-canvas plugin (production)
+- ✅ Find dependencies with the astro-og-canvas plugin
+- ✅ Find dependencies with the astro-og-canvas plugin (production)
 
 </details>
 <details><summary>🚫 test/plugins/astro-self-closing-script.test.ts: 0 of 0</summary>
@@ -2870,11 +2870,11 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the Borp plugin
 
 </details>
-<details><summary>❌ test/plugins/buf.test.ts: 0 of 3</summary>
+<details><summary>✅ test/plugins/buf.test.ts: 3 of 3</summary>
 
-- ❌ Find Buf generator dependencies and entries (templates)
-- ❌ Find Buf generator dependencies and entries (v1)
-- ❌ Find Buf generator dependencies and entries (v2)
+- ✅ Find Buf generator dependencies and entries (templates)
+- ✅ Find Buf generator dependencies and entries (v1)
+- ✅ Find Buf generator dependencies and entries (v2)
 
 </details>
 <details><summary>✅ test/plugins/bumpp.test.ts: 1 of 1</summary>
@@ -2939,27 +2939,27 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the Bun plugin (path filters and chained commands)
 
 </details>
-<details><summary>❌ test/plugins/capacitor-allowlist.test.ts: 0 of 2</summary>
+<details><summary>❌ test/plugins/capacitor-allowlist.test.ts: 1 of 2</summary>
 
 - ❌ Respect platform-specific Capacitor plugin allowlists
-- ❌ Respect platform-specific Capacitor plugin allowlists (production)
+- ✅ Respect platform-specific Capacitor plugin allowlists (production)
 
 </details>
-<details><summary>❌ test/plugins/capacitor-path.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/capacitor-path.test.ts: 2 of 2</summary>
 
-- ❌ Find native projects at custom Capacitor platform paths
-- ❌ Find native projects at custom Capacitor platform paths (production)
+- ✅ Find native projects at custom Capacitor platform paths
+- ✅ Find native projects at custom Capacitor platform paths (production)
 
 </details>
-<details><summary>❌ test/plugins/capacitor-spm.test.ts: 0 of 2</summary>
+<details><summary>❌ test/plugins/capacitor-spm.test.ts: 1 of 2</summary>
 
-- ❌ Find dependencies with the Capacitor plugin (Swift Package Manager)
+- ✅ Find dependencies with the Capacitor plugin (Swift Package Manager)
 - ❌ Find dependencies with the Capacitor plugin (Swift Package Manager) (production)
 
 </details>
-<details><summary>❌ test/plugins/capacitor.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/capacitor.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Capacitor plugin
+- ✅ Find dependencies with the Capacitor plugin
 
 </details>
 <details><summary>❌ test/plugins/catalyst.test.ts: 0 of 1</summary>
@@ -2998,14 +2998,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the Commitizen plugin
 
 </details>
-<details><summary>❌ test/plugins/convex-custom-functions.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/convex-custom-functions.test.ts: 1 of 1</summary>
 
-- ❌ Use the Convex functions directory from convex.json
+- ✅ Use the Convex functions directory from convex.json
 
 </details>
-<details><summary>❌ test/plugins/convex.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/convex.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the convex plugin
+- ✅ Find dependencies with the convex plugin
 
 </details>
 <details><summary>✅ test/plugins/create-typescript-app.test.ts: 1 of 1</summary>
@@ -3094,9 +3094,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the dependency-cruiser plugin
 
 </details>
-<details><summary>❌ test/plugins/docusaurus-custom-theme.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/docusaurus-custom-theme.test.ts: 1 of 1</summary>
 
-- ❌ Ignore Docusaurus theme aliases without the classic theme
+- ✅ Ignore Docusaurus theme aliases without the classic theme
 
 </details>
 <details><summary>🚫 test/plugins/docusaurus.test.ts: 0 of 0</summary>
@@ -3111,39 +3111,39 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find Drizzle schemas in static, dynamic and JSON configs
 
 </details>
-<details><summary>❌ test/plugins/electron-builder-factory.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/electron-builder-factory.test.ts: 1 of 1</summary>
 
-- ❌ Find hooks from an async config factory with the electron-builder plugin
-
-</details>
-<details><summary>❌ test/plugins/electron-builder-package-json.test.ts: 0 of 1</summary>
-
-- ❌ Find dependencies with the electron-builder plugin (package.json)
+- ✅ Find hooks from an async config factory with the electron-builder plugin
 
 </details>
-<details><summary>❌ test/plugins/electron-builder.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/electron-builder-package-json.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the electron-builder plugin
-
-</details>
-<details><summary>❌ test/plugins/electron-forge-path.test.ts: 0 of 1</summary>
-
-- ❌ Find dependencies with the Electron Forge plugin (config path)
+- ✅ Find dependencies with the electron-builder plugin (package.json)
 
 </details>
-<details><summary>❌ test/plugins/electron-forge-webpack-typescript.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/electron-builder.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies and entry files with the Electron Forge plugin (webpack-typescript template)
-
-</details>
-<details><summary>❌ test/plugins/electron-forge-webpack.test.ts: 0 of 1</summary>
-
-- ❌ Find dependencies and entry files with the Electron Forge plugin (package.json)
+- ✅ Find dependencies with the electron-builder plugin
 
 </details>
-<details><summary>❌ test/plugins/electron-forge.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/electron-forge-path.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies and literal entry files with the Electron Forge plugin
+- ✅ Find dependencies with the Electron Forge plugin (config path)
+
+</details>
+<details><summary>✅ test/plugins/electron-forge-webpack-typescript.test.ts: 1 of 1</summary>
+
+- ✅ Find dependencies and entry files with the Electron Forge plugin (webpack-typescript template)
+
+</details>
+<details><summary>✅ test/plugins/electron-forge-webpack.test.ts: 1 of 1</summary>
+
+- ✅ Find dependencies and entry files with the Electron Forge plugin (package.json)
+
+</details>
+<details><summary>✅ test/plugins/electron-forge.test.ts: 1 of 1</summary>
+
+- ✅ Find dependencies and literal entry files with the Electron Forge plugin
 
 </details>
 <details><summary>✅ test/plugins/electron-vite-html.test.ts: 1 of 1</summary>
@@ -3161,24 +3161,24 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the Eleventy plugin (1)
 
 </details>
-<details><summary>❌ test/plugins/eleventy2.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/eleventy2.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Eleventy plugin (2)
-
-</details>
-<details><summary>❌ test/plugins/eleventy3.test.ts: 0 of 1</summary>
-
-- ❌ Find dependencies with the Eleventy plugin (3)
+- ✅ Find dependencies with the Eleventy plugin (2)
 
 </details>
-<details><summary>❌ test/plugins/eleventy4.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/eleventy3.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Eleventy plugin (4)
+- ✅ Find dependencies with the Eleventy plugin (3)
 
 </details>
-<details><summary>❌ test/plugins/eleventy5.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/eleventy4.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Eleventy plugin (5)
+- ✅ Find dependencies with the Eleventy plugin (4)
+
+</details>
+<details><summary>✅ test/plugins/eleventy5.test.ts: 1 of 1</summary>
+
+- ✅ Find dependencies with the Eleventy plugin (5)
 
 </details>
 <details><summary>✅ test/plugins/ember-template-lint.test.ts: 1 of 1</summary>
@@ -3285,41 +3285,41 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the eve plugin
 
 </details>
-<details><summary>❌ test/plugins/expo-router.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/expo-router.test.ts: 1 of 1</summary>
 
-- ❌ Find route entries with the Expo Router plugin
-
-</details>
-<details><summary>❌ test/plugins/expo.test.ts: 0 of 1</summary>
-
-- ❌ Find dependencies with the Expo plugin (1)
+- ✅ Find route entries with the Expo Router plugin
 
 </details>
-<details><summary>❌ test/plugins/expo2.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/expo.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Expo plugin (2)
-
-</details>
-<details><summary>❌ test/plugins/expo3.test.ts: 0 of 1</summary>
-
-- ❌ Find dependencies with the Expo plugin (3)
+- ✅ Find dependencies with the Expo plugin (1)
 
 </details>
-<details><summary>❌ test/plugins/expo4.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/expo2.test.ts: 1 of 1</summary>
 
-- ❌ Find Metro config in Expo project without direct Metro dependency
-
-</details>
-<details><summary>❌ test/plugins/expo5.test.ts: 0 of 1</summary>
-
-- ❌ Find dependencies with the Expo plugin (5)
+- ✅ Find dependencies with the Expo plugin (2)
 
 </details>
-<details><summary>❌ test/plugins/expressive-code.test.ts: 0 of 3</summary>
+<details><summary>✅ test/plugins/expo3.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the expressive-code plugin (Astro)
-- ❌ Find dependencies with the expressive-code plugin (Next.js)
-- ❌ Find dependencies with the expressive-code plugin (Starlight)
+- ✅ Find dependencies with the Expo plugin (3)
+
+</details>
+<details><summary>✅ test/plugins/expo4.test.ts: 1 of 1</summary>
+
+- ✅ Find Metro config in Expo project without direct Metro dependency
+
+</details>
+<details><summary>✅ test/plugins/expo5.test.ts: 1 of 1</summary>
+
+- ✅ Find dependencies with the Expo plugin (5)
+
+</details>
+<details><summary>✅ test/plugins/expressive-code.test.ts: 3 of 3</summary>
+
+- ✅ Find dependencies with the expressive-code plugin (Astro)
+- ✅ Find dependencies with the expressive-code plugin (Next.js)
+- ✅ Find dependencies with the expressive-code plugin (Starlight)
 
 </details>
 <details><summary>❌ test/plugins/fast.test.ts: 0 of 1</summary>
@@ -3355,20 +3355,20 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 Find dependencies with the Fumadocs plugin
 
 </details>
-<details><summary>❌ test/plugins/gatsby-config-mjs.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/gatsby-config-mjs.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Gatsby plugin (gatsby-config.mjs, gatsby-node.mjs)
-
-</details>
-<details><summary>❌ test/plugins/gatsby-no-plugins.test.ts: 0 of 1</summary>
-
-- ❌ Find production entries with the Gatsby plugin when gatsby-config has no plugins
+- ✅ Find dependencies with the Gatsby plugin (gatsby-config.mjs, gatsby-node.mjs)
 
 </details>
-<details><summary>❌ test/plugins/gatsby.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/gatsby-no-plugins.test.ts: 1 of 1</summary>
+
+- ✅ Find production entries with the Gatsby plugin when gatsby-config has no plugins
+
+</details>
+<details><summary>❌ test/plugins/gatsby.test.ts: 1 of 2</summary>
 
 - ❌ Find dependencies with the Gatsby plugin
-- ❌ Find dependencies with the Gatsby plugin (production)
+- ✅ Find dependencies with the Gatsby plugin (production)
 
 </details>
 <details><summary>✅ test/plugins/git-hooks.test.ts: 2 of 2</summary>
@@ -3419,45 +3419,45 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the GitHub Actions plugin when cwd has a trailing slash
 
 </details>
-<details><summary>❌ test/plugins/graphql-codegen-graphql-config.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/graphql-codegen-graphql-config.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the graphql-codegen plugin (graphql-config)
-
-</details>
-<details><summary>❌ test/plugins/graphql-codegen-graphql-config2.test.ts: 0 of 1</summary>
-
-- ❌ Find dependencies with the graphql-codegen plugin (graphql-config but not installed)
+- ✅ Find dependencies with the graphql-codegen plugin (graphql-config)
 
 </details>
-<details><summary>❌ test/plugins/graphql-codegen-near-operation-file.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/graphql-codegen-graphql-config2.test.ts: 1 of 1</summary>
 
-- ❌ Mark only the near-operation-file preset outputs as entries, not the documents directory
-
-</details>
-<details><summary>❌ test/plugins/graphql-codegen-output.test.ts: 0 of 1</summary>
-
-- ❌ Mark graphql-codegen generated outputs as entries
+- ✅ Find dependencies with the graphql-codegen plugin (graphql-config but not installed)
 
 </details>
-<details><summary>❌ test/plugins/graphql-codegen.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/graphql-codegen-near-operation-file.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies and literal outputs with the graphql-codegen plugin
-- ❌ Find dependencies from a graphql-codegen script config
-
-</details>
-<details><summary>❌ test/plugins/hardhat.test.ts: 0 of 1</summary>
-
-- ❌ Find dependencies with the Hardhat plugin
+- ✅ Mark only the near-operation-file preset outputs as entries, not the documents directory
 
 </details>
-<details><summary>❌ test/plugins/hardhat2.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/graphql-codegen-output.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Hardhat plugin (paths.tests)
+- ✅ Mark graphql-codegen generated outputs as entries
 
 </details>
-<details><summary>❌ test/plugins/hardhat3.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/graphql-codegen.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies with the Hardhat plugin (paths.tests string)
+- ✅ Find dependencies and literal outputs with the graphql-codegen plugin
+- ✅ Find dependencies from a graphql-codegen script config
+
+</details>
+<details><summary>✅ test/plugins/hardhat.test.ts: 1 of 1</summary>
+
+- ✅ Find dependencies with the Hardhat plugin
+
+</details>
+<details><summary>✅ test/plugins/hardhat2.test.ts: 1 of 1</summary>
+
+- ✅ Find dependencies with the Hardhat plugin (paths.tests)
+
+</details>
+<details><summary>✅ test/plugins/hardhat3.test.ts: 1 of 1</summary>
+
+- ✅ Find dependencies with the Hardhat plugin (paths.tests string)
 
 </details>
 <details><summary>✅ test/plugins/husky-legacy.test.ts: 1 of 1</summary>
@@ -3609,15 +3609,15 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the Karma plugin (plugin dependencies)
 
 </details>
-<details><summary>❌ test/plugins/knex-inline.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/knex-inline.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the knex plugin (inline calls)
+- ✅ Find dependencies with the knex plugin (inline calls)
 
 </details>
-<details><summary>❌ test/plugins/knex.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/knex.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies with the knex plugin
-- ❌ Find dependencies with the knex plugin (production)
+- ✅ Find dependencies with the knex plugin
+- ✅ Find dependencies with the knex plugin (production)
 
 </details>
 <details><summary>✅ test/plugins/kysely-codegen.test.ts: 2 of 2</summary>
@@ -3692,10 +3692,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the lost-pixel plugin
 
 </details>
-<details><summary>❌ test/plugins/lunaria.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/lunaria.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies and literal renderers with the lunaria core scenario
-- ❌ Find dependencies with the lunaria starlight integration scenario
+- ✅ Find dependencies and literal renderers with the lunaria core scenario
+- ✅ Find dependencies with the lunaria starlight integration scenario
 
 </details>
 <details><summary>❌ test/plugins/maestro.test.ts: 0 of 2</summary>
@@ -3741,9 +3741,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the Mastra plugin
 
 </details>
-<details><summary>❌ test/plugins/mcp.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/mcp.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the MCP plugin
+- ✅ Find dependencies with the MCP plugin
 
 </details>
 <details><summary>❌ test/plugins/mdx-content-mapper.test.ts: 0 of 2</summary>
@@ -3762,14 +3762,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the mdxlint plugin
 
 </details>
-<details><summary>❌ test/plugins/metro-defaults.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/metro-defaults.test.ts: 1 of 1</summary>
 
-- ❌ Ignore unresolved issues for Metro defaults
+- ✅ Ignore unresolved issues for Metro defaults
 
 </details>
-<details><summary>❌ test/plugins/metro-react-native.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/metro-react-native.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Metro plugin
+- ✅ Find dependencies with the Metro plugin
 
 </details>
 <details><summary>❌ test/plugins/metro.test.ts: 0 of 1</summary>
@@ -3777,10 +3777,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the Metro plugin
 
 </details>
-<details><summary>❌ test/plugins/mikro-orm.test.ts: 0 of 4</summary>
+<details><summary>❌ test/plugins/mikro-orm.test.ts: 2 of 4</summary>
 
-- ❌ Find MikroORM entities, migrations and default seeders in production
-- ❌ Ignore package.json MikroORM options without configPaths
+- ✅ Find MikroORM entities, migrations and default seeders in production
+- ✅ Ignore package.json MikroORM options without configPaths
 - ❌ Resolve MikroORM configuration factory members in arrays
 - ❌ Resolve package.json configPaths and await its configuration factory
 
@@ -3875,34 +3875,34 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the next-intl plugin
 
 </details>
-<details><summary>❌ test/plugins/next-mdx.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/next-mdx.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the @next/mdx plugin
-
-</details>
-<details><summary>❌ test/plugins/next-middleware.test.ts: 0 of 1</summary>
-
-- ❌ Support Next.js middleware
+- ✅ Find dependencies with the @next/mdx plugin
 
 </details>
-<details><summary>❌ test/plugins/next-mixed-routers.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/next-middleware.test.ts: 1 of 1</summary>
 
-- ❌ Support root pages directory combined with src/app directory
-
-</details>
-<details><summary>❌ test/plugins/next-page-extensions.test.ts: 0 of 1</summary>
-
-- ❌ Find dependencies with the Next.js plugin (custom pageExtensions)
+- ✅ Support Next.js middleware
 
 </details>
-<details><summary>❌ test/plugins/next-provided-modules.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/next-mixed-routers.test.ts: 1 of 1</summary>
 
-- ❌ Report an unused listed module that Next.js provides
+- ✅ Support root pages directory combined with src/app directory
 
 </details>
-<details><summary>❌ test/plugins/next-root-and-src.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/next-page-extensions.test.ts: 1 of 1</summary>
 
-- ❌ Ignore src directory entry patterns when root pages or app directory exists
+- ✅ Find dependencies with the Next.js plugin (custom pageExtensions)
+
+</details>
+<details><summary>✅ test/plugins/next-provided-modules.test.ts: 1 of 1</summary>
+
+- ✅ Report an unused listed module that Next.js provides
+
+</details>
+<details><summary>✅ test/plugins/next-root-and-src.test.ts: 1 of 1</summary>
+
+- ✅ Ignore src directory entry patterns when root pages or app directory exists
 
 </details>
 <details><summary>❌ test/plugins/next-subdirectory.test.ts: 0 of 2</summary>
@@ -3911,14 +3911,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Keep the default Next.js entries out of a subdirectory with an entry override
 
 </details>
-<details><summary>❌ test/plugins/next-turbopack-loaders.test.ts: 0 of 6</summary>
+<details><summary>❌ test/plugins/next-turbopack-loaders.test.ts: 3 of 6</summary>
 
 - ❌ Find Next.js Turbopack loaders, alias targets and config file paths (production: false)
-- ❌ Find Next.js Turbopack loaders, alias targets and config file paths (production: true)
+- ✅ Find Next.js Turbopack loaders, alias targets and config file paths (production: true)
 - ❌ Find Turbopack loaders in loaded shared Next.js config factories (production: false)
 - ❌ Find Turbopack loaders in loaded shared Next.js config factories (production: true)
-- ❌ Find alias targets in both conditional Turbopack branches (production: false)
-- ❌ Find alias targets in both conditional Turbopack branches (production: true)
+- ✅ Find alias targets in both conditional Turbopack branches (production: false)
+- ✅ Find alias targets in both conditional Turbopack branches (production: true)
 
 </details>
 <details><summary>❌ test/plugins/next.test.ts: 0 of 1</summary>
@@ -3988,16 +3988,16 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 Find dependencies and entries through generated definitions in .nuxt dir
 
 </details>
-<details><summary>❌ test/plugins/nuxt-config-extends.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/nuxt-config-extends.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies with the nuxt plugin (extends layer sources)
-- ❌ Find dependencies with the nuxt plugin (extends layer sources, production)
+- ✅ Find dependencies with the nuxt plugin (extends layer sources)
+- ✅ Find dependencies with the nuxt plugin (extends layer sources, production)
 
 </details>
-<details><summary>❌ test/plugins/nuxt-config.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/nuxt-config.test.ts: 1 of 1</summary>
 
 - 🚫 Find dependencies and literal module type imports with the nuxt plugin (config options)
-- ❌ Find dependencies with the nuxt plugin (string extends)
+- ✅ Find dependencies with the nuxt plugin (string extends)
 
 </details>
 <details><summary>🚫 test/plugins/nuxt-layers.test.ts: 0 of 0</summary>
@@ -4022,9 +4022,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 Find dependencies with the Nuxt plugin without a config file
 
 </details>
-<details><summary>❌ test/plugins/nuxtjs-i18n.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/nuxtjs-i18n.test.ts: 1 of 1</summary>
 
-- ❌ Recognize the vue-i18n config with the @nuxtjs/i18n plugin
+- ✅ Recognize the vue-i18n config with the @nuxtjs/i18n plugin
 
 </details>
 <details><summary>✅ test/plugins/nx-crystal.test.ts: 1 of 1</summary>
@@ -4054,15 +4054,15 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the nyc plugin
 
 </details>
-<details><summary>❌ test/plugins/oclif-commands.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/oclif-commands.test.ts: 1 of 1</summary>
 
-- ❌ Register oclif command files as entries
+- ✅ Register oclif command files as entries
 
 </details>
-<details><summary>❌ test/plugins/oclif.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/oclif.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies with the oclif plugin
-- ❌ Find dependencies with the oclif plugin (production)
+- ✅ Find dependencies with the oclif plugin
+- ✅ Find dependencies with the oclif plugin (production)
 
 </details>
 <details><summary>✅ test/plugins/openapi-ts.test.ts: 1 of 1</summary>
@@ -4079,9 +4079,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Treat public OpenClaw package entries as production entries
 
 </details>
-<details><summary>❌ test/plugins/orval.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/orval.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the orval plugin
+- ✅ Find dependencies with the orval plugin
 
 </details>
 <details><summary>✅ test/plugins/osls.test.ts: 1 of 1</summary>
@@ -4193,11 +4193,11 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find production entries from Parcel pages
 
 </details>
-<details><summary>❌ test/plugins/payload.test.ts: 0 of 3</summary>
+<details><summary>➖ test/plugins/payload.test.ts: 0 of 0</summary>
 
-- ❌ Find dependencies with the Payload CMS plugin
-- ❌ Ignore migration issues with the Payload CMS plugin
-- ❌ Mark importMap components as used with the Payload CMS plugin
+- ➖ Find dependencies with the Payload CMS plugin
+- ➖ Ignore migration issues with the Payload CMS plugin
+- ➖ Mark importMap components as used with the Payload CMS plugin
 
 </details>
 <details><summary>❌ test/plugins/pino.test.ts: 0 of 1</summary>
@@ -4329,9 +4329,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the Prettier plugin (string config to shared config in workspace)
 
 </details>
-<details><summary>❌ test/plugins/prisma-multi-file.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/prisma-multi-file.test.ts: 1 of 1</summary>
 
-- ❌ Find the multi-file schema relative to the Prisma config file
+- ✅ Find the multi-file schema relative to the Prisma config file
 
 </details>
 <details><summary>❌ test/plugins/prisma.test.ts: 0 of 1</summary>
@@ -4339,9 +4339,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies and literal --schema paths with the Prisma plugin
 
 </details>
-<details><summary>❌ test/plugins/prisma2.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/prisma2.test.ts: 1 of 1</summary>
 
-- ❌ Find default entries with the Prisma plugin
+- ✅ Find default entries with the Prisma plugin
 
 </details>
 <details><summary>✅ test/plugins/purgecss.test.ts: 2 of 2</summary>
@@ -4350,15 +4350,15 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the PurgeCSS PostCSS plugin
 
 </details>
-<details><summary>❌ test/plugins/quasar.test.ts: 0 of 2</summary>
+<details><summary>❌ test/plugins/quasar.test.ts: 1 of 2</summary>
 
-- ❌ Resolve literal extensionless boot entries with the quasar plugin
+- ✅ Resolve literal extensionless boot entries with the quasar plugin
 - ❌ Resolve literal extensionless boot entries with the quasar plugin (production)
 
 </details>
-<details><summary>❌ test/plugins/qwik.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/qwik.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Qwik plugin
+- ✅ Find dependencies with the Qwik plugin
 - 🚫 Find dependencies with the Qwik plugin (custom srcDir and routesDir\[\] with empty string)
 
 </details>
@@ -4367,9 +4367,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find Railway IaC entries and dependencies
 
 </details>
-<details><summary>❌ test/plugins/raycast.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/raycast.test.ts: 1 of 1</summary>
 
-- ❌ Treat Raycast commands and tools as entries from package.json
+- ✅ Treat Raycast commands and tools as entries from package.json
 
 </details>
 <details><summary>✅ test/plugins/react-cosmos.test.ts: 1 of 1</summary>
@@ -4384,45 +4384,45 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Keep templates of the react-email plugin that production code imports (production)
 
 </details>
-<details><summary>❌ test/plugins/react-native-ts.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/react-native-ts.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies with the React Native plugin and a TypeScript config
-- ❌ Find dependencies with the React Native plugin and a TypeScript config (production)
-
-</details>
-<details><summary>❌ test/plugins/react-native.test.ts: 0 of 2</summary>
-
-- ❌ Find dependencies with the React Native plugin
-- ❌ Find dependencies with the React Native plugin (production)
+- ✅ Find dependencies with the React Native plugin and a TypeScript config
+- ✅ Find dependencies with the React Native plugin and a TypeScript config (production)
 
 </details>
-<details><summary>❌ test/plugins/react-router-jsx-route.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/react-native.test.ts: 2 of 2</summary>
 
-- ❌ Load a JSX route module transitively imported by the react-router config
+- ✅ Find dependencies with the React Native plugin
+- ✅ Find dependencies with the React Native plugin (production)
 
 </details>
-<details><summary>❌ test/plugins/react-router.test.ts: 0 of 5</summary>
+<details><summary>✅ test/plugins/react-router-jsx-route.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies and literal route entries with the react-router plugin
-- ❌ Find dependencies with the react-router plugin \[with .jsx config and routes\]
+- ✅ Load a JSX route module transitively imported by the react-router config
+
+</details>
+<details><summary>❌ test/plugins/react-router.test.ts: 4 of 5</summary>
+
+- ✅ Find dependencies and literal route entries with the react-router plugin
+- ✅ Find dependencies with the react-router plugin \[with .jsx config and routes\]
 - ❌ Find dependencies with the react-router plugin \[with .mts and .mjs entries\]
-- ❌ Find dependencies with the react-router plugin \[with absolute paths\]
-- ❌ Find dependencies with the react-router plugin \[with custom server entry\]
+- ✅ Find dependencies with the react-router plugin \[with absolute paths\]
+- ✅ Find dependencies with the react-router plugin \[with custom server entry\]
 
 </details>
-<details><summary>❌ test/plugins/relay-package-json.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/relay-package-json.test.ts: 1 of 1</summary>
 
-- ❌ Find Relay artifacts configured in package.json
-
-</details>
-<details><summary>❌ test/plugins/relay.test.ts: 0 of 1</summary>
-
-- ❌ Find dependencies with the relay plugin
+- ✅ Find Relay artifacts configured in package.json
 
 </details>
-<details><summary>❌ test/plugins/relay2.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/relay.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the relay plugin
+- ✅ Find dependencies with the relay plugin
+
+</details>
+<details><summary>✅ test/plugins/relay2.test.ts: 1 of 1</summary>
+
+- ✅ Find dependencies with the relay plugin
 
 </details>
 <details><summary>✅ test/plugins/release-it-mjs.test.ts: 1 of 1</summary>
@@ -4480,11 +4480,11 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Do not enable Remix plugin for Remix 3 standalone packages
 
 </details>
-<details><summary>❌ test/plugins/remotion.test.ts: 0 of 3</summary>
+<details><summary>✅ test/plugins/remotion.test.ts: 3 of 3</summary>
 
-- ❌ Find custom entry points with Config.setEntryPoint in the Remotion plugin
-- ❌ Find dependencies and entries with the Remotion plugin
-- ❌ Find dependencies and entries with the Remotion plugin (production)
+- ✅ Find custom entry points with Config.setEntryPoint in the Remotion plugin
+- ✅ Find dependencies and entries with the Remotion plugin
+- ✅ Find dependencies and entries with the Remotion plugin (production)
 
 </details>
 <details><summary>✅ test/plugins/rolldown.test.ts: 1 of 1</summary>
@@ -4605,29 +4605,29 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the rstest plugin (2)
 
 </details>
-<details><summary>❌ test/plugins/sanity-app-default-entry.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/sanity-app-default-entry.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies with the Sanity plugin in an app without entry
-- ❌ Find dependencies with the Sanity plugin in an app without entry (production)
-
-</details>
-<details><summary>❌ test/plugins/sanity-app-define-application.test.ts: 0 of 2</summary>
-
-- ❌ Find dependencies with the Sanity plugin in an app with defineApplication
-- ❌ Find dependencies with the Sanity plugin in an app with defineApplication (production)
+- ✅ Find dependencies with the Sanity plugin in an app without entry
+- ✅ Find dependencies with the Sanity plugin in an app without entry (production)
 
 </details>
-<details><summary>❌ test/plugins/sanity-app.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/sanity-app-define-application.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies with the Sanity plugin in an app
-- ❌ Find dependencies with the Sanity plugin in an app (production)
+- ✅ Find dependencies with the Sanity plugin in an app with defineApplication
+- ✅ Find dependencies with the Sanity plugin in an app with defineApplication (production)
 
 </details>
-<details><summary>❌ test/plugins/sanity.test.ts: 0 of 3</summary>
+<details><summary>✅ test/plugins/sanity-app.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies with the Sanity plugin
-- ❌ Find dependencies with the Sanity plugin (production)
-- ❌ Replace the default Sanity entries with an entry override
+- ✅ Find dependencies with the Sanity plugin in an app
+- ✅ Find dependencies with the Sanity plugin in an app (production)
+
+</details>
+<details><summary>✅ test/plugins/sanity.test.ts: 3 of 3</summary>
+
+- ✅ Find dependencies with the Sanity plugin
+- ✅ Find dependencies with the Sanity plugin (production)
+- ✅ Replace the default Sanity entries with an entry override
 
 </details>
 <details><summary>❌ test/plugins/semantic-release.test.ts: 1 of 2</summary>
@@ -4793,7 +4793,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve SvelteKit ./$types in a monorepo despite an ancestor tsconfig (#1778)
 
 </details>
-<details><summary>❌ test/plugins/sveltekit.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/sveltekit.test.ts: 1 of 1</summary>
 
 - 🚫 Find dependencies with the SvelteKit plugin (config in vite.config takes precedence over svelte.config.js)
 - 🚫 Find dependencies with the SvelteKit plugin (config in vite.config)
@@ -4802,7 +4802,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 Find dependencies with the SvelteKit plugin (development)
 - 🚫 Find dependencies with the SvelteKit plugin (production)
 - 🚫 Find dependencies with the SvelteKit plugin (svelte.config.js next to SvelteKitPWA from @vite-pwa/sveltekit v1)
-- ❌ Find dependencies with the SvelteKit plugin (tsconfig extends generated $app/tsconfig)
+- ✅ Find dependencies with the SvelteKit plugin (tsconfig extends generated $app/tsconfig)
 
 </details>
 <details><summary>✅ test/plugins/svgo.test.ts: 1 of 1</summary>
@@ -4860,10 +4860,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the Tailwind plugin (5)
 
 </details>
-<details><summary>❌ test/plugins/tanstack-router-virtual.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/tanstack-router-virtual.test.ts: 2 of 2</summary>
 
-- ❌ Find the virtual route config file with the tanstack-router plugin
-- ❌ Find the virtual route config file with the tanstack-router plugin (production)
+- ✅ Find the virtual route config file with the tanstack-router plugin
+- ✅ Find the virtual route config file with the tanstack-router plugin (production)
 
 </details>
 <details><summary>❌ test/plugins/tanstack-router-vite-config.test.ts: 0 of 1</summary>
@@ -4881,15 +4881,15 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find the generated route tree from the tanstack-router Vite plugin options
 
 </details>
-<details><summary>❌ test/plugins/tanstack-router.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/tanstack-router.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies and literal generated entries with the tanstack-router plugin
-- ❌ Find dependencies and literal generated entries with the tanstack-router plugin (production)
+- ✅ Find dependencies and literal generated entries with the tanstack-router plugin
+- ✅ Find dependencies and literal generated entries with the tanstack-router plugin (production)
 
 </details>
-<details><summary>❌ test/plugins/tanstack-start.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/tanstack-start.test.ts: 1 of 1</summary>
 
-- ❌ Find router entry in TanStack Start app without router dependency
+- ✅ Find router entry in TanStack Start app without router dependency
 
 </details>
 <details><summary>✅ test/plugins/taskfile-includes.test.ts: 1 of 1</summary>
@@ -4908,10 +4908,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with custom taskfile path patterns
 
 </details>
-<details><summary>❌ test/plugins/tauri.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/tauri.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies with the tauri plugin
-- ❌ Find dependencies with the tauri plugin (Tauri.toml)
+- ✅ Find dependencies with the tauri plugin
+- ✅ Find dependencies with the tauri plugin (Tauri.toml)
 
 </details>
 <details><summary>✅ test/plugins/temporal.test.ts: 2 of 2</summary>
@@ -5004,9 +5004,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the turbo plugin in a workspace (config.mts is an entry, a non-root plopfile is not)
 
 </details>
-<details><summary>❌ test/plugins/typedoc.test.ts: 2 of 3</summary>
+<details><summary>✅ test/plugins/typedoc.test.ts: 3 of 3</summary>
 
-- ❌ Find dependencies and literal entry files with the typedoc plugin
+- ✅ Find dependencies and literal entry files with the typedoc plugin
 - ✅ Find dependencies in extended configs with the typedoc plugin
 - ✅ Find dependencies with the typedoc plugin (--options arg)
 
@@ -5420,11 +5420,11 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 Support compiler functions in config (vue + webpack)
 
 </details>
-<details><summary>❌ test/plugins/vue.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/vue.test.ts: 1 of 1</summary>
 
 - 🚫 Detect \<script src\> and \<style src\> in .vue SFCs
 - 🚫 Detect imports from \<style lang="scss\|less\|stylus"\> in .vue SFCs
-- ❌ Find vue.config.cjs (vue)
+- ✅ Find vue.config.cjs (vue)
 - 🚫 Support compiler functions in config (vue)
 
 </details>

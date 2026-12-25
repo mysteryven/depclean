@@ -71,6 +71,12 @@ pub const PLUGINS: &[Plugin] = &[
         ..PLUGIN
     },
     Plugin {
+        name: "fumadocs",
+        enablers: &["fumadocs-core", "fumadocs-mdx", "fumadocs-ui"],
+        entry: &["source.config.{js,ts,mjs}", "content/**/*.mdx"],
+        ..PLUGIN
+    },
+    Plugin {
         name: "i18next-parser",
         enablers: &["i18next-parser"],
         entry: &["i18next-parser.config.{js,mjs,json,ts,yaml,yml}"],
@@ -187,6 +193,12 @@ pub const PLUGINS: &[Plugin] = &[
         name: "steiger",
         enablers: &["steiger"],
         entry: &[".steigerrc", ".config/steigerrc", ".steigerrc.{json,yaml,yml,js,ts,cjs,mjs}", "steiger.config.{js,ts,cjs,mjs}", ".config/steigerrc.{json,yaml,yml,js,ts,cjs,mjs}"],
+        ..PLUGIN
+    },
+    Plugin {
+        name: "svelte",
+        enablers: &["svelte"],
+        entry: &["svelte.config.js", "vite.config.{js,mjs,ts,cjs,mts,cts}"],
         ..PLUGIN
     },
     Plugin {

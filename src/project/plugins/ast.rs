@@ -230,6 +230,19 @@ pub fn method_options(program: &Program, file: &ConfigFile, method: &str) -> Vec
     collect(program, file, Wanted::Method(method))
 }
 
+/// All strings in the code.
+pub fn all_strings(program: &Program) -> Vec<String> {
+    struct Strings(Vec<String>);
+    impl<'a> Visit<'a> for Strings {
+        fn visit_string_literal(&mut self, literal: &StringLiteral<'a>) {
+            self.0.extend(literal.value.as_str().map(String::from));
+        }
+    }
+    let mut strings = Strings(Vec::new());
+    strings.visit_program(program);
+    strings.0
+}
+
 enum Wanted<'w> {
     Call(&'w dyn Fn(&str) -> bool),
     Method(&'w str),
