@@ -1,6 +1,6 @@
 //! What the arguments of some tools mean.
 
-use crate::knip::{
+use crate::project::{
     args::{self, Args, Options},
     shell::Word,
 };
@@ -19,7 +19,7 @@ enum Started {
 
 #[derive(Clone, Copy)]
 pub struct Tool {
-    /// The name of Knip's plugin for it.
+    /// What the configuration calls it.
     plugin: &'static str,
     strings: &'static [&'static [&'static str]],
     booleans: &'static [&'static str],

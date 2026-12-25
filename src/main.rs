@@ -16,7 +16,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let result = pool.map_err(|error| error.to_string()).and_then(|pool| {
         pool.install(|| match args.split_first() {
-            Some((mode, args)) if mode == "--knip" => depclean::knip::run(args),
+            Some((mode, args)) if mode == "--knip" => depclean::project::run(args),
             _ => {
                 let (output, has_issue) = depclean::run(&args)?;
                 Ok((output, if has_issue { FAILURE } else { 0 }))

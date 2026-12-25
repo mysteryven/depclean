@@ -36,7 +36,7 @@ fn reads_scripts() {
         fs::write(path, content).unwrap();
     }
     let args = ["--directory", &*dir.to_string_lossy(), "--reporter=json"].map(String::from);
-    let result = depclean::knip::run(&args);
+    let result = depclean::project::run(&args);
     fs::remove_dir_all(&dir).unwrap();
     let report: Value = serde_json::from_str(&result.unwrap().0).unwrap();
     let symbols = |kind: &str| -> Vec<&str> {

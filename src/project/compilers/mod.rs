@@ -117,8 +117,8 @@ const BUILT_IN: &[Rule] = &[
     ),
 ];
 
-/// Those of Knip's plugins, by the name of the plugin. The first one for an
-/// extension applies.
+/// Those that belong to a tool. The configuration can turn them off by its name.
+/// The first one for an extension applies.
 const FROM_PLUGINS: &[(&str, Rule)] = &[
     ("astro", rule(&[".astro"], Compiler::Astro, &["astro"])),
     (

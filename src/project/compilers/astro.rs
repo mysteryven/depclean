@@ -17,7 +17,7 @@ pub fn compile(text: &str) -> String {
     let mut code = frontmatter.map_or(String::new(), |found| found[1].to_string());
     // Astro reads the type of the properties.
     if PROPS.is_match(&code) && text.contains("Astro.props") {
-        code += "\ntype __knip_astro_props = Props;";
+        code += "\ntype __astro_props = Props;";
     }
     let template = &text[end..];
     let parts = [
@@ -55,7 +55,7 @@ mod tests {
 <script>import './a'</script><script src=\"./b.ts\"></script>
 <script src=\"./no.ts\" is:inline></script><script src={c} /><script src='//d.e/f.js' />";
         let expected = "interface Props { a: B }\nconst { a } = Astro.props;
-type __knip_astro_props = Props;\nimport './a'\nimport \"./b.ts\";";
+type __astro_props = Props;\nimport './a'\nimport \"./b.ts\";";
         assert_eq!(compile(source), expected);
     }
 }

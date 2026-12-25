@@ -48,7 +48,7 @@ fn finds_unused_files() {
     let run = |more: &[&str]| {
         let dir = dir.to_string_lossy();
         let args = [&["--directory", &*dir, "--reporter=json"], more].concat();
-        depclean::knip::run(&args.into_iter().map(String::from).collect::<Vec<_>>())
+        depclean::project::run(&args.into_iter().map(String::from).collect::<Vec<_>>())
     };
     let result = run(&[]);
     let cycles = run(&["--cycles"]);

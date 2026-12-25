@@ -1,5 +1,6 @@
-//! Finds unused files, exports and dependencies the way [Knip](https://knip.dev) does. This is a port of
-//! parts of Knip, which is under the ISC license:
+//! Finds unused files, exports and dependencies of a project by following its
+//! imports. This is a port of parts of [Knip](https://knip.dev), which is under
+//! the ISC license:
 //!
 //! Copyright 2022-2026 Lars Kappert
 //!

@@ -1,4 +1,4 @@
-//! Knip's configuration, and the workspaces it applies to.
+//! The configuration, and the workspaces it applies to.
 
 use std::{collections::BTreeMap, fs, path::Path, sync::LazyLock};
 
