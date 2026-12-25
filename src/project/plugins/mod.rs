@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use oxc_ast::ast::Program;
+use oxc_ast::ast::{Expression, Program};
 use oxc_span::SourceType;
 use serde_json::Value;
 
@@ -24,8 +24,10 @@ mod angular;
 mod ast;
 mod babel;
 mod bun;
+mod bundlers;
 mod ci;
 mod commits;
+mod css;
 mod data;
 mod deploy;
 pub mod eslint;
@@ -40,6 +42,7 @@ mod prettier;
 mod run;
 mod tasks;
 mod typescript;
+pub mod vite;
 
 pub use run::{run, Found};
 
@@ -101,6 +104,31 @@ const RESOLVING: &[&Plugin] = &[
     &tasks::TURBO,
     &tasks::WIREIT,
     &typescript::PLUGIN,
+    &vite::ELECTRON,
+    &vite::PWA_IN_NUXT,
+    &vite::VITE,
+    &vite::VITEST,
+    // Tools that build the code.
+    &bundlers::ESBUILD,
+    &bundlers::NITRO,
+    &bundlers::PARCEL,
+    &bundlers::PRECONSTRUCT,
+    &bundlers::ROLLDOWN,
+    &bundlers::ROLLUP,
+    &bundlers::RSBUILD,
+    &bundlers::RSLIB,
+    &bundlers::RSPACK,
+    &bundlers::RSPRESS,
+    &bundlers::SWC,
+    &bundlers::TSDOWN,
+    &bundlers::TSUP,
+    &bundlers::UNBUILD,
+    &bundlers::WEBPACK,
+    &css::ICONS,
+    &css::PANDA_CSS,
+    &css::POSTCSS,
+    &css::SVGR,
+    &css::UNOCSS,
 ];
 
 pub struct Plugin {
@@ -304,6 +332,11 @@ impl<'p> Project<'p> {
         settings.is_some_and(|settings| settings.get("entry").is_some())
     }
 
+    /// The names in `dependencies` or the like.
+    pub fn listed(&self, kind: &str) -> Vec<String> {
+        keys(self.manifest, kind)
+    }
+
     pub fn is_listed(&self, name: &str) -> bool {
         let mut kinds = ["dependencies", "devDependencies"].into_iter();
         kinds.any(|kind| {
@@ -452,6 +485,8 @@ fn runs(manifest: &Value, is_wanted: &dyn Fn(&str, &[Word]) -> bool) -> bool {
 pub struct ConfigFile<'c> {
     pub project: &'c Project<'c>,
     pub path: &'c str,
+    /// Another configuration file names it.
+    pub is_nested: bool,
 }
 
 impl ConfigFile<'_> {
@@ -504,6 +539,11 @@ impl ConfigFile<'_> {
         inputs
     }
 
+    /// The value of an expression in this file, if it's constant.
+    fn evaluate(&self, program: &Program, expression: &Expression) -> Option<Value> {
+        value::evaluate(program, Path::new(self.path), self.project.dir, expression)
+    }
+
     fn resolve(&self, plugin: &Plugin) -> Vec<Input> {
         let to_inputs = |value: Option<&Value>| match (plugin.resolve_config, value) {
             (Some(resolve), Some(value)) if !value.is_null() => resolve(value, self),
@@ -541,8 +581,13 @@ impl ConfigFile<'_> {
             }
         }
         if plugin.resolve_config.is_some() && (plugin.needs_config)(self) {
-            let value = value::parse_config_with_unknown(Path::new(self.path), &source);
-            inputs.extend(to_inputs(value.as_ref()));
+            for value in value::parse_variants(Path::new(self.path), &source, self.project.dir) {
+                for input in to_inputs(Some(&value)) {
+                    if !inputs.contains(&input) {
+                        inputs.push(input);
+                    }
+                }
+            }
         }
         inputs
     }
@@ -601,4 +646,22 @@ fn names(value: Option<&Value>) -> Vec<&str> {
     items
         .filter_map(|item| item.as_str().or_else(|| item.get(0)?.as_str()))
         .collect()
+}
+
+/// The items of a list, or the only one, which doesn't have to be in a list.
+fn one_or_more(value: &Value) -> &[Value] {
+    match value {
+        Value::Array(items) => items,
+        value => std::slice::from_ref(value),
+    }
+}
+
+/// The strings in a value, such as `a` or `{ b: [a] }`.
+fn texts(value: Option<&Value>) -> Vec<&str> {
+    match value {
+        Some(Value::String(text)) => vec![text],
+        Some(Value::Array(items)) => items.iter().flat_map(|item| texts(Some(item))).collect(),
+        Some(Value::Object(map)) => map.values().flat_map(|item| texts(Some(item))).collect(),
+        _ => Vec::new(),
+    }
 }

@@ -82,7 +82,7 @@ fn to_relative(specifier: &str) -> String {
     }
 }
 
-fn has_scheme(url: &str) -> bool {
+pub fn has_scheme(url: &str) -> bool {
     let scheme = url.split_once(':').map_or("", |(scheme, _)| scheme);
     let is_part = |char: char| char.is_ascii_alphanumeric() || "+.-".contains(char);
     scheme.starts_with(|char: char| char.is_ascii_alphabetic()) && scheme.chars().all(is_part)

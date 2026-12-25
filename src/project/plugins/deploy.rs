@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     package::resolve_module,
-    project::path::{dirname, extension, join},
+    path::{dirname, extension, join},
     scan,
     value::{self, strings},
 };
@@ -238,7 +238,8 @@ fn load_variable<'v>(value: Option<&'v Value>, dir: &str) -> Cow<'v, Value> {
     };
     let path = join(dir, path.trim());
     let source = std::fs::read_to_string(&path).unwrap_or_default();
-    let mut content = value::parse_config_with_unknown(Path::new(&path), &source);
+    let values = value::parse_variants(Path::new(&path), &source, dir);
+    let mut content = values.into_iter().next();
     if let Some(key) = rest.strip_prefix(':') {
         let key = key.split([' ', ',', '}']).next().unwrap_or(key);
         let mut keys = key.split('.');

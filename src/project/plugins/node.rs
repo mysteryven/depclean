@@ -2,7 +2,7 @@ use super::{runs, Input, Plugin, Project};
 use crate::project::shell::Word;
 
 /// See https://nodejs.org/api/test.html#running-tests-from-the-command-line.
-const TESTS: &[&str] = &[
+pub const TESTS: &[&str] = &[
     "**/*{.,-,_}test.{cjs,mjs,js,cts,mts,ts}",
     "**/test-*.{cjs,mjs,js,cts,mts,ts}",
     "**/test.{cjs,mjs,js,cts,mts,ts}",

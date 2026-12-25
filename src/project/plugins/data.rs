@@ -10,6 +10,11 @@ pub const PLUGINS: &[Plugin] = &[
         ..PLUGIN
     },
     Plugin {
+        name: "babel-node",
+        enablers: &["@babel/node"],
+        ..PLUGIN
+    },
+    Plugin {
         name: "bumpp",
         enablers: &["bumpp"],
         entry: &["package.json", ".bumprc", ".config/bumprc", ".bumprc.{json,jsonc,json5,yaml,yml,js,ts,mjs,cjs,mts,cts,toml}", "bump.config.{js,ts,mjs,cjs,mts,cts}", ".config/bumprc.{json,jsonc,json5,yaml,yml,js,ts,mjs,cjs,mts,cts,toml}"],
@@ -55,6 +60,11 @@ pub const PLUGINS: &[Plugin] = &[
         ..PLUGIN
     },
     Plugin {
+        name: "execa",
+        enablers: &["execa"],
+        ..PLUGIN
+    },
+    Plugin {
         name: "expressive-code",
         enablers: &["astro-expressive-code", "rehype-expressive-code", "@astrojs/starlight"],
         entry: &["ec.config.{js,mjs,cjs,ts}"],
@@ -97,6 +107,11 @@ pub const PLUGINS: &[Plugin] = &[
         ..PLUGIN
     },
     Plugin {
+        name: "nano-spawn",
+        enablers: &["nano-spawn"],
+        ..PLUGIN
+    },
+    Plugin {
         name: "next-intl",
         enablers: &["next-intl"],
         production: &["{src/,}i18n/request.{js,jsx,ts,tsx}"],
@@ -124,6 +139,11 @@ pub const PLUGINS: &[Plugin] = &[
         name: "oxfmt",
         enablers: &["oxfmt"],
         entry: &["**/.oxfmtrc.json", "**/.oxfmtrc.jsonc", "**/oxfmt.config.{ts,mts}"],
+        ..PLUGIN
+    },
+    Plugin {
+        name: "playwright-test",
+        enablers: &["playwright-test"],
         ..PLUGIN
     },
     Plugin {
@@ -182,6 +202,12 @@ pub const PLUGINS: &[Plugin] = &[
         ..PLUGIN
     },
     Plugin {
+        name: "tailwind",
+        enablers: &["tailwindcss", "@tailwindcss/vite", "@tailwindcss/webpack", "@tailwindcss/postcss", "@tailwindcss/cli"],
+        entry: &["tailwind.config.{js,cjs,mjs,ts,cts,mts}"],
+        ..PLUGIN
+    },
+    Plugin {
         name: "temporal",
         enablers: &["@temporalio/worker"],
         production: &["src/workflows{,/index}.{js,cjs,mjs,ts,cts,mts}"],
@@ -193,8 +219,29 @@ pub const PLUGINS: &[Plugin] = &[
         ..PLUGIN
     },
     Plugin {
+        name: "unplugin-auto-import",
+        enablers: &["unplugin-auto-import"],
+        ..PLUGIN
+    },
+    Plugin {
+        name: "unplugin-vue-components",
+        enablers: &["unplugin-vue-components"],
+        ..PLUGIN
+    },
+    Plugin {
         name: "unplugin-vue-i18n",
         enablers: &["@intlify/unplugin-vue-i18n"],
+        ..PLUGIN
+    },
+    Plugin {
+        name: "unplugin-vue-markdown",
+        enablers: &["unplugin-vue-markdown"],
+        ..PLUGIN
+    },
+    Plugin {
+        name: "unplugin-vue-router",
+        enablers: &["unplugin-vue-router"],
+        production: &["src/pages/**/*.{vue,md}"],
         ..PLUGIN
     },
     Plugin {
@@ -225,6 +272,11 @@ pub const PLUGINS: &[Plugin] = &[
         name: "vitepress",
         enablers: &["vitepress"],
         entry: &[".vitepress/config.{js,ts,mjs,mts,cjs,cts}", ".vitepress/config/index.{js,ts,mjs,mts,cjs,cts}", ".vitepress/theme/index.{js,ts,mjs,mts}", r"**/*\[*\]*.paths.{js,ts,mjs,mts}", r"**/*\[*\]*/**/*.paths.{js,ts,mjs,mts}"],
+        ..PLUGIN
+    },
+    Plugin {
+        name: "zx",
+        enablers: &["zx"],
         ..PLUGIN
     },
 ];

@@ -1,7 +1,7 @@
 //! Finds the imports of files that aren't JavaScript, such as stylesheets. What a
 //! compiler returns is TypeScript with the same imports.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
 
@@ -11,6 +11,7 @@ use super::{
     path::{extension, relative},
 };
 
+mod html;
 mod prisma;
 mod styles;
 
@@ -199,6 +200,8 @@ pub struct Reader<'w> {
     first: HashMap<&'w str, Compiler>,
     /// Those that have a compiler.
     pub extensions: Vec<&'w str>,
+    /// Pages that a tool starts with. Others aren't read.
+    pages: HashSet<String>,
 }
 
 impl<'w> Reader<'w> {
@@ -219,19 +222,30 @@ impl<'w> Reader<'w> {
             workspaces,
             first,
             extensions,
+            pages: HashSet::new(),
         }
+    }
+
+    pub fn add_pages<'f>(&mut self, files: impl Iterator<Item = &'f String>) {
+        let pages = files.filter(|file| extension(file) == ".html");
+        self.pages.extend(pages.cloned());
     }
 
     /// Whether the file can have imports.
     pub fn accepts(&self, file: &str) -> bool {
         let extension = extension(file);
-        EXTENSIONS.contains(&extension) || self.first.contains_key(extension)
+        EXTENSIONS.contains(&extension)
+            || self.first.contains_key(extension)
+            || self.pages.contains(file)
     }
 
     /// Returns nothing if the code is invalid.
     pub fn read(&self, file: &str, source: &str) -> Option<Module> {
         let extension = extension(file);
         let Some(first) = self.first.get(extension) else {
+            if self.pages.contains(file) {
+                return imports::find(&format!("{file}.ts"), &html::compile(source));
+            }
             return imports::find(file, source);
         };
         let mut workspaces = self.workspaces.iter();

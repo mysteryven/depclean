@@ -3,7 +3,7 @@
 use serde_json::{Map, Value};
 
 use super::{file, items, text, values, ConfigFile, Input, Plugin};
-use crate::{project::path::is_in_node_modules, value::strings};
+use crate::{path::is_in_node_modules, value::strings};
 
 pub const PLUGIN: Plugin = Plugin {
     name: "angular",

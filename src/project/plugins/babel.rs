@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 use super::{is_internal, names, ConfigFile, Input, Plugin};
-use crate::project::path::is_in_node_modules;
+use crate::path::is_in_node_modules;
 
 const DECORATORS: &str = "decorator-transforms";
 

@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 use super::{is_internal, ConfigFile, Input, Plugin};
-use crate::{project::path::extension, value::strings};
+use crate::{path::extension, value::strings};
 
 pub const PLUGIN: Plugin = Plugin {
     name: "prettier",
