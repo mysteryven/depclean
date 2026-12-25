@@ -1,17 +1,11 @@
 <h1 align="center">🧼 DepClean</h1>
 
-A Rust version of [depcheck]. It supports analyze ESM and require statement in your JS family files currently.
-
-```js
-["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx"]
-```
+A Rust version of [depcheck], built on [oxc]. It finds unused and missing dependencies, and aims to be a drop-in replacement: the options, the output and the exit codes are the same.
 
 [depcheck] is a really awesome tool, you definitely should check it out first!
 
-This project is developed out of personal interest and currently in the prototype stage. 
-
-I want to
- improve my Rust skill by investigating the feasibility of using [oxc]. If more people like it, I will continue to develop and enhance it, ideally to be a drop-in replacement for [depcheck]! 
+> [!NOTE]
+> The version on npm is still the first prototype. What is described here is on the `main` branch and not released yet.
 
 ## Quick Start
 
@@ -32,12 +26,28 @@ pnpm install depclean
 ## Usage
 
 ```sh
-Usage: depclean [--path=ARG]
+depclean [DIRECTORY] [OPTIONS]
+```
 
-Available options:
-        --path=ARG  The path to run this command, will use the current directory if absent.
-    -h, --help      Prints help information
-    -V, --version   Prints version information
+`depclean --help` lists the options. They can also be set in `.depcheckrc` or under `depcheck` in `package.json`, as in depcheck.
+
+It reads JavaScript, JSX, TypeScript, Vue, Svelte, CoffeeScript, Sass, GraphQL, `tsconfig.json` and Storybook files.
+
+## Differences from depcheck
+
+- It doesn't run configuration files such as `.eslintrc.js`, but works out their value from the code. It may miss packages in a configuration that is computed.
+- Custom parsers and detectors written in JavaScript aren't supported.
+- It accepts valid TypeScript that depcheck reports as invalid, such as `<a>b` in a `.ts` file. If a file really is invalid, dependencies it seems to import still count as used.
+- Of the detectors for configuration files, `bin`, `eslint`, `gatsby` and `mocha` are available. The others are being ported.
+
+## Development
+
+```sh
+cargo build --release
+cd packages/depclean # depcheck's own implementation and tests
+npm ci --ignore-scripts
+npm run test:rust    # depcheck's command line tests against the binary
+npm run build && npm run compare # both implementations on whole projects
 ```
 
 ## Credits

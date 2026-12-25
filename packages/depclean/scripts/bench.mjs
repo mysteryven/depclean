@@ -1,6 +1,7 @@
-// Times the built CLI against depcheck 1.4.7 on pinned real-world projects and
+// Times the Rust binary against depcheck 1.4.7 on pinned real-world projects and
 // prints a Markdown table for the PR description.
 //
+//   cargo build --release
 //   npm run bench            all projects
 //   npm run bench -- express only the named ones
 import { execFile, spawnSync } from 'node:child_process';
@@ -22,7 +23,9 @@ const PROJECTS = [
 ];
 
 const BASELINE = join(root, 'node_modules/depcheck/bin/depcheck.js');
-const SUBJECT = join(root, 'bin/depcheck.js');
+const SUBJECT = process.env.DEPCLEAN_BINARY ?? join(root, '../../target/release/depclean');
+// The detectors ported so far, so that both sides do the same work.
+const SPECIALS = '--specials=bin,eslint,gatsby,mocha';
 
 async function fetchProject({ repo, commit, subdir = '' }) {
   const dir = join(cache, `${repo.split('/')[1]}-${commit.slice(0, 12)}`);
@@ -38,15 +41,15 @@ async function fetchProject({ repo, commit, subdir = '' }) {
   return join(dir, subdir);
 }
 
-function time(cli, dir) {
+function time(command, dir) {
   const start = performance.now();
-  const { status, stdout, stderr } = spawnSync(process.execPath, [cli, dir, '--json'], {
+  const { status, stdout, stderr } = spawnSync(command[0], [...command.slice(1), dir, '--json', SPECIALS], {
     encoding: 'utf8',
     maxBuffer: 1 << 30,
   });
   const elapsed = performance.now() - start;
   // 255 is depcheck's "issues found" exit code.
-  if (status !== 0 && status !== 255) throw new Error(`${cli} failed on ${dir}\n${stderr}`);
+  if (status !== 0 && status !== 255) throw new Error(`${command.join(' ')} failed on ${dir}\n${stderr}`);
   JSON.parse(stdout); // a crash is also reported as 255, but prints no JSON
   return { elapsed, stdout };
 }
@@ -65,7 +68,7 @@ const projects = PROJECTS.filter((p) => !only.length || only.includes(p.name));
 const dirs = await Promise.all(projects.map(fetchProject));
 
 console.log(`${cpus()[0].model}, Node ${process.version}, median wall time\n`);
-console.log('| project | depcheck 1.4.7 | this branch | speedup |');
+console.log('| project | depcheck 1.4.7 | depclean | speedup |');
 console.log('| --- | ---: | ---: | ---: |');
 projects.forEach(({ name, runs }, i) => {
   const baseline = [];
@@ -74,8 +77,8 @@ projects.forEach(({ name, runs }, i) => {
   // drift affects both sides equally.
   spawnSync('git', ['-C', dirs[i], 'grep', '-q', '--all-match', '-e', 'depclean-warm-up']);
   for (let n = 0; n < runs; n += 1) {
-    baseline.push(time(BASELINE, dirs[i]).elapsed);
-    subject.push(time(SUBJECT, dirs[i]).elapsed);
+    baseline.push(time([process.execPath, BASELINE], dirs[i]).elapsed);
+    subject.push(time([SUBJECT], dirs[i]).elapsed);
   }
   const [before, after] = [median(baseline), median(subject)];
   console.log(`| ${name} | ${format(before)} | ${format(after)} | ${(before / after).toFixed(2)}x |`);

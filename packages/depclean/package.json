@@ -8,10 +8,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "build:native": "node scripts/build-native.mjs",
-    "build": "npm run build:native && babel src -d dist && node -r @babel/register build/component.js > dist/component.json",
+    "build": "babel src -d dist && node -r @babel/register build/component.js > dist/component.json",
     "test": "node scripts/test.js",
-    "parity": "node scripts/parity.js",
+    "test:rust": "node scripts/test-rust.js",
+    "compare": "node scripts/compare.mjs",
     "bench": "node scripts/bench.mjs"
   },
   "dependencies": {

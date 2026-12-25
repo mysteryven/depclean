@@ -1,21 +1,37 @@
-use std::path::PathBuf;
+use std::{
+    env,
+    io::{self, Write},
+    process::ExitCode,
+};
 
-use bpaf::Bpaf;
-use depclean::DepClean;
+/// depcheck exits with -1.
+const FAILURE: u8 = 255;
 
-#[derive(Clone, Debug, Bpaf)]
-#[bpaf(options, version)]
-struct DepCleanOptions {
-    /// The path to run this command, will use the current directory if absent.
-    path: Option<PathBuf>,
-}
-
-fn main() {
-    let opts = dep_clean_options().run();
-    let mut checker = DepClean::new();
-    if let Some(path) = opts.path {
-        checker.run_with_path(&path);
-    } else {
-        checker.run();
+fn main() -> ExitCode {
+    // The parser is recursive, so give deeply nested code more room than the
+    // 2 MiB default. Only the part that gets used takes up memory.
+    let pool = rayon::ThreadPoolBuilder::new()
+        .stack_size(256 * 1024 * 1024)
+        .build();
+    let args: Vec<String> = env::args().skip(1).collect();
+    let result = pool
+        .map_err(|error| error.to_string())
+        .and_then(|pool| pool.install(|| depclean::run(&args)));
+    match result {
+        Ok((output, has_issue)) => {
+            // Nothing is left to do if the reader is gone.
+            if !output.is_empty() {
+                let _ = writeln!(io::stdout(), "{output}");
+            }
+            if has_issue {
+                ExitCode::from(FAILURE)
+            } else {
+                ExitCode::SUCCESS
+            }
+        }
+        Err(message) => {
+            eprintln!("{message}");
+            ExitCode::from(FAILURE)
+        }
     }
 }

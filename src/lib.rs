@@ -1,122 +1,76 @@
-use std::{env::current_dir, path::Path, sync::Arc};
+//! Finds unused and missing dependencies of JavaScript projects. A port of
+//! [depcheck](https://github.com/depcheck/depcheck).
 
-use colorful::Colorful;
-use dependencies::{PackageJSONBuilder, PkgManager};
-use fxhash::FxHashSet;
-use oxc_span::CompactStr;
-use rayon::iter::{ParallelBridge, ParallelIterator};
-use runtime::Runtime;
-use walk::Walk;
+use std::path::Path;
 
-mod checkers;
-mod dependencies;
-mod runtime;
-mod walk;
+mod check;
+mod options;
+mod package;
+mod parsers;
+mod scan;
+mod special;
+mod value;
+mod vue;
 
-use checkers::Checker;
+pub use check::{check, Report};
+pub use options::{Command, Options, HELP};
 
-type Atom = CompactStr;
-
-#[derive(Debug, Default)]
-pub struct DepClean {
-    runtime: Arc<Runtime>,
+/// Runs the command line interface. Returns what to print and whether there is
+/// an issue.
+pub fn run(args: &[String]) -> Result<(String, bool), String> {
+    let options = match Options::read(args)? {
+        Command::Help => return Ok((HELP.to_string(), false)),
+        Command::Version => return Ok((env!("CARGO_PKG_VERSION").to_string(), false)),
+        Command::Check(options) => options,
+    };
+    let dir = &options.dir;
+    let root = std::path::absolute(dir).map_err(|error| error.to_string())?;
+    if !root.exists() {
+        return Err(format!("Path {dir} does not exist"));
+    }
+    if !root.join("package.json").exists() {
+        return Err(format!("Path {dir} does not contain a package.json file"));
+    }
+    let report = check(&root, &options)?;
+    Ok((format_report(&report, &options, &root), report.has_issue()))
 }
 
-impl DepClean {
-    pub fn new() -> Self {
-        Self {
-            runtime: Arc::new(Runtime {}),
-        }
+fn format_report(report: &Report, options: &Options, root: &Path) -> String {
+    if options.json {
+        return report.to_json().to_string();
     }
-
-    /// Return all used dependencies below root path.
-    ///
-    /// # Panics
-    /// if package.json not found in the root directory
-    pub fn check(&mut self, paths: &FxHashSet<Box<Path>>) -> FxHashSet<CompactStr> {
-        let (sender, receiver) = std::sync::mpsc::channel::<Vec<CompactStr>>();
-
-        paths
-            .iter()
-            .par_bridge()
-            .for_each_with(self.runtime.clone(), |runtime, path| {
-                runtime.process_path(path, &sender);
-            });
-
-        drop(sender);
-
-        receiver.into_iter().flatten().collect::<FxHashSet<_>>()
-    }
-
-    /// Run the checker in the current directory.
-    pub fn run(&mut self) {
-        let root_path = match current_dir() {
-            Ok(p) => p,
-            Err(e) => {
-                eprintln!("{e}");
-                return;
-            }
-        };
-        self.run_with_path(&root_path);
-    }
-
-    pub fn run_with_path(&mut self, path: &Path) {
-        let package_json_path = path.join("package.json");
-        if !package_json_path.exists() {
-            let text = "Didn't find package.json in the current directory, did you run this command in the right place?".red();
-            eprintln!("{text}");
-            std::process::exit(1);
-        }
-
-        let text = "Start checking...\n".dark_gray();
-        println!("{text}");
-
-        let mut builder = PackageJSONBuilder::new();
-        builder.with_package_json(&package_json_path);
-        let mut package_json_container = builder.build();
-        let start = std::time::Instant::now();
-        let paths: FxHashSet<Box<Path>> = Walk::new(path).paths().into_iter().collect();
-
-        let used_deps = self.check(&paths);
-        package_json_container.compute_unused_deps(&used_deps);
-        let unused_deps = package_json_container.unused_dependencies();
-        let elapsed = start.elapsed().as_millis();
-        let time_text = format!("Checked {} file(s) in {}ms.", paths.len(), elapsed).dark_gray();
-
-        if unused_deps.is_empty() {
-            println!("No unused dependency.");
-            println!("\n{time_text}");
-            std::process::exit(0);
-        }
-
-        let dep_text = if unused_deps.len() > 1 {
-            let title = format!("Found {} unused dependencies:\n", unused_deps.len(),);
-            let body = unused_deps
-                .iter()
-                .map(|dep| format!("  - {}", dep))
-                .collect::<Vec<_>>()
-                .join("\n");
-            format!("{title}\n{body}")
+    if !report.has_issue() {
+        return if options.quiet {
+            ""
         } else {
-            format!(
-                r#""{}" is unused in your project."#,
-                unused_deps.iter().next().unwrap()
-            )
-        };
-
-        // decide which package manager to use
-        let footer = format!(
-            "\nTo clean your codebase, run `{} {}` ",
-            PkgManager::new_from_path(path).get_uninstall_cmd(),
-            unused_deps
-                .iter()
-                .map(|dep| dep.as_str())
-                .collect::<Vec<_>>()
-                .join(" ")
-        )
-        .green();
-
-        println!("{dep_text}\n\n{}\n{}", time_text, footer);
-        std::process::exit(1);
+            "No depcheck issue"
+        }
+        .to_string();
     }
+    let root = root.to_string_lossy();
+    let missing = report.missing.iter().map(|(name, files)| {
+        let file = files.get(0).and_then(|file| file.as_str()).unwrap_or("");
+        match options.oneline {
+            true => name.clone(),
+            false => format!("{name}: {}", file.replacen(root.as_ref(), ".", 1)),
+        }
+    });
+    let sections = [
+        ("Unused dependencies", report.dependencies.clone()),
+        ("Unused devDependencies", report.dev_dependencies.clone()),
+        ("Missing dependencies", missing.collect()),
+    ];
+    let mut lines = Vec::new();
+    for (caption, names) in sections {
+        if names.is_empty() {
+            continue;
+        }
+        lines.push(caption.to_string());
+        if options.oneline {
+            lines.push(names.join(" "));
+        } else {
+            lines.extend(names.iter().map(|name| format!("* {name}")));
+        }
+    }
+    lines.join("\n")
 }
