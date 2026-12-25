@@ -22,6 +22,8 @@ It exits with 1 if it finds any, so in CI it only takes one line after installin
 - run: depclean
 ```
 
+On GitHub, the lines of unused dependencies are marked in the pull request.
+
 Workspaces work too. A package counts as used if code imports it, or if a script, a configuration file, a style or another package needs it.
 
 ## Installation

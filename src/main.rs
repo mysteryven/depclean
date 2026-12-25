@@ -14,9 +14,10 @@ fn main() -> ExitCode {
         .stack_size(256 * 1024 * 1024)
         .build();
     let args: Vec<String> = env::args().skip(1).collect();
+    let repository = repository_on_github();
     let result = pool
         .map_err(|error| error.to_string())
-        .and_then(|pool| pool.install(|| depclean::run(&args)));
+        .and_then(|pool| pool.install(|| depclean::run_on_github(&args, repository.as_deref())));
     match result {
         Ok((output, code)) => {
             // Nothing is left to do if the reader is gone.
@@ -32,6 +33,14 @@ fn main() -> ExitCode {
             ExitCode::from(FAILURE)
         }
     }
+}
+
+/// The directory of the repository, in a workflow of GitHub.
+fn repository_on_github() -> Option<String> {
+    env::var("GITHUB_ACTIONS")
+        .ok()
+        .filter(|value| value == "true")?;
+    env::var("GITHUB_WORKSPACE").ok()
 }
 
 /// Whether a person sees the output, there or in the log of CI.

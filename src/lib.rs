@@ -44,6 +44,12 @@ const DEPCHECK_ISSUE: u8 = 255;
 
 /// Runs the command line interface. Returns what to print, and the exit code.
 pub fn run(args: &[String]) -> Result<(String, u8), String> {
+    run_on_github(args, None)
+}
+
+/// The same in a workflow of GitHub, which shows issues next to the code.
+/// `repository` is its directory.
+pub fn run_on_github(args: &[String], repository: Option<&str>) -> Result<(String, u8), String> {
     let has = |names: [&str; 2]| args.iter().any(|arg| names.contains(&arg.as_str()));
     if has(["-h", "--help"]) {
         return Ok((HELP.to_string(), 0));
@@ -53,7 +59,7 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
     }
     match options::is_for_depcheck(args)? {
         true => run_as_depcheck(args),
-        false => project::run(args),
+        false => project::run(args, repository),
     }
 }
 
