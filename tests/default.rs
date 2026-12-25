@@ -196,3 +196,29 @@ fn finds_settings_without_use() {
     );
     assert_eq!((output.code, quiet.notes), (0, String::new()));
 }
+
+#[test]
+fn needs_no_installed_packages() {
+    let manifest = r#"{
+        "main": "a.js",
+        "scripts": { "a": "run-s b c", "b": "attw --pack" },
+        "dependencies": { "http-errors": "1", "unused": "1" },
+        "devDependencies": { "npm-run-all2": "1", "@arethetypeswrong/cli": "1" }
+    }"#;
+    let files = [
+        ("package.json", manifest),
+        // The root can be in the list too.
+        ("pnpm-workspace.yaml", "packages: ['.', 'b']"),
+        ("a.js", "import 'http-errors';"),
+        ("b/package.json", "{}"),
+    ];
+    let (output, _) = run("not-installed", &files);
+    let lines = output
+        .lines()
+        .filter(|line| line.contains(" package.json:4"));
+    let found: Vec<&str> = lines.collect();
+    assert!(
+        matches!(found[..], [line] if line.starts_with("  unused  ")),
+        "{output}"
+    );
+}
