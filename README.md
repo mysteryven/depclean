@@ -1,27 +1,16 @@
 <h1 align="center">🧼 DepClean</h1>
 
-A Rust version of [depcheck], built on [oxc]. It finds unused and missing dependencies, and aims to be a drop-in replacement: the options, the output and the exit codes are the same.
+Finds unused and missing dependencies in JavaScript and TypeScript projects, fast. Written in Rust on top of [oxc].
 
-[depcheck] is a really awesome tool, you definitely should check it out first!
-
-> [!NOTE]
-> The version on npm is still the first prototype. What is described here is on the `main` branch and not released yet.
-
-## Quick Start
-
-```sh
-npx depclean@latest
-```
-
-![CleanShot 2024-08-15 at 09 12 14@2x](https://github.com/user-attachments/assets/cbc59b9c-c247-4cb7-98d3-88e49a572c14)
-
+It is a drop-in replacement for [depcheck]: the options, the output and the exit codes are the same. It also knows how current tools name packages in their configuration, and is on its way to cover what [Knip] does.
 
 ## Installation
 
 ```sh
-npm install depclean  
-pnpm install depclean
+cargo install --locked --git https://github.com/mysteryven/depclean   # needs Rust 1.97
 ```
+
+The `depclean` package on npm is an early prototype, and doesn't have what is described here yet.
 
 ## Usage
 
@@ -58,7 +47,7 @@ For unused dependencies alone, depclean and Knip give the same result in 441 of 
 ```sh
 # We use just: https://github.com/casey/just
 git submodule update --init   # Knip, for its tests and fixtures
-(cd packages/depclean && npm ci --ignore-scripts)   # depcheck, the reference
+(cd packages/depclean && npm ci --ignore-scripts)   # depcheck and Knip, the references
 
 just build
 just test jest   # one of depcheck's suites against the binary
@@ -68,8 +57,9 @@ just verify      # everything
 
 ## Credits
 
-- [depcheck]
-- [oxc]
+- [depcheck], which this started as a port of. Its test suite is in `packages/depclean`.
+- [Knip], whose test cases and fixtures this is checked against
+- [oxc], which parses the code
 
 ## LICENSE
 
