@@ -38,7 +38,11 @@ pub struct Symbol {
 
 impl Issue {
     pub fn to_json(&self) -> Value {
-        let position = |position: &Position| json!({ "pos": position.offset, "line": position.line, "col": position.column });
+        let position = |position: &Position| match position.line {
+            // It is about the whole file, or nowhere to be found.
+            0 => json!({}),
+            _ => json!({ "pos": position.offset, "line": position.line, "col": position.column }),
+        };
         let mut value = position(&self.position);
         value["symbol"] = json!(self.symbol);
         value["symbolType"] = json!(self.symbol_kind);
@@ -62,7 +66,7 @@ impl Issue {
 }
 
 /// Every type of issue with what they are called in the report.
-pub const KINDS: [(&str, &str); 10] = [
+pub const KINDS: [(&str, &str); 12] = [
     ("files", "Unused files"),
     ("unresolved", "Unresolved imports"),
     ("exports", "Unused exports"),
@@ -72,19 +76,19 @@ pub const KINDS: [(&str, &str); 10] = [
     ("enumMembers", "Unused exported enum members"),
     ("namespaceMembers", "Unused exported namespace members"),
     ("duplicates", "Duplicate exports"),
+    ("catalog", "Unused catalog entries"),
+    ("catalogReferences", "Unresolved catalog references"),
     ("cycles", "Circular dependencies"),
 ];
 
 /// Knip has these too.
-const UNSUPPORTED: [&str; 8] = [
+const UNSUPPORTED: [&str; 6] = [
     "subpaths",
     "dependencies",
     "devDependencies",
     "optionalPeerDependencies",
     "unlisted",
     "binaries",
-    "catalog",
-    "catalogReferences",
 ];
 
 /// What `--exports` is short for.
@@ -186,8 +190,8 @@ impl Settings {
     }
 
     pub fn needs_exports(&self) -> bool {
-        let others = ["files", "unresolved", "cycles"];
-        self.kinds.iter().any(|kind| !others.contains(kind))
+        let add_ons = ["nsExports", "nsTypes"];
+        EXPORTS.iter().chain(&add_ons).any(|kind| self.has(kind))
     }
 
     pub fn is_ignored(&self, tags: &Tags) -> bool {

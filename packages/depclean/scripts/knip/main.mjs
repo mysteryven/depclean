@@ -15,10 +15,12 @@ const KINDS = [
   'namespaceMembers',
   'duplicates',
   'unresolved',
+  'catalog',
+  'catalogReferences',
   'cycles',
   ...DEPENDENCIES,
 ];
-const UNSUPPORTED = ['subpaths', 'optionalPeerDependencies', 'binaries', 'catalog', 'catalogReferences'];
+const UNSUPPORTED = ['subpaths', 'optionalPeerDependencies', 'binaries'];
 
 const withUnsupported = (object, included, none) => {
   for (const type of UNSUPPORTED) {

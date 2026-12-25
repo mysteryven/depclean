@@ -18,6 +18,7 @@ use self::{
 
 use crate::package::read_json;
 
+mod catalog;
 mod comments;
 mod config;
 mod cycles;
@@ -29,6 +30,7 @@ mod graph;
 mod imports;
 mod issues;
 mod lines;
+mod manifest;
 mod path;
 mod resolve;
 mod tsconfig;
@@ -165,7 +167,10 @@ fn to_text(report: &Report) -> String {
                         Some(parent) => format!("{parent}.{symbol}"),
                         None => symbol.clone(),
                     };
-                    format!("{name}  {file}:{}:{}", position.line, position.column)
+                    match position.line {
+                        0 => format!("{name}  {file}"),
+                        line => format!("{name}  {file}:{line}:{}", position.column),
+                    }
                 }
             }
         });

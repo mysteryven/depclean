@@ -195,6 +195,21 @@ fn is_package(specifier: &str) -> bool {
     }
 }
 
+/// The name of the package in a specifier such as `a/b` or `a@1`.
+pub fn package_of(specifier: &str) -> Option<&str> {
+    if !is_package(specifier.strip_prefix('~').unwrap_or(specifier)) {
+        return None;
+    }
+    let start = match specifier.starts_with('@') {
+        true => specifier
+            .find('/')
+            .map_or(specifier.len(), |slash| slash + 1),
+        false => 0,
+    };
+    let end = specifier[start..].find(['/', '@']);
+    Some(&specifier[..end.map_or(specifier.len(), |end| start + end)])
+}
+
 /// Whether tools load the file, and not a JavaScript runtime.
 fn is_foreign(specifier: &str) -> bool {
     const EXTENSIONS: &[&str] = &[
