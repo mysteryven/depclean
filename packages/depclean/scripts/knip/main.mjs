@@ -2,6 +2,7 @@
 // the form of Knip's.
 import path from 'node:path';
 import { run } from './binary.mjs';
+import { checkOption } from './scope.mjs';
 
 const KINDS = [
   'files',
@@ -51,7 +52,9 @@ const OPTIONS = {
 function toArgs({ createdFrom: options }) {
   return Object.entries({ ...options, ...options.args }).flatMap(([name, value]) => {
     const isSet = value !== undefined && value !== false;
-    if (!isSet || HARMLESS.includes(name)) return [];
+    if (name !== 'gitignore' ? !isSet : value !== false) return [];
+    if (HARMLESS.includes(name)) return [];
+    checkOption(name);
     if (!OPTIONS[name]) throw new Error(`depclean has no option like ${name}`);
     return OPTIONS[name](value);
   });

@@ -58,12 +58,19 @@ async function knipCases() {
       { cwd: copy, env: { ...process.env, KNIP_DIR: copy, DEPCLEAN_RUNS: runs, NO_COLOR: '1' } },
     );
     if (!stdout) throw new Error(`Knip's tests didn't run: ${stderr}`);
-    const parse = (text) => text.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+    const parse = (text) =>
+      text
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line));
     const key = ({ file, name }) => `${path.relative(copy, path.resolve(copy, file))}\n${name}`;
-    const usesBinary = new Set(parse(readFileSync(runs, 'utf8')).filter((test) => test.runs).map(key));
+    const started = parse(readFileSync(runs, 'utf8'));
+    const usesBinary = new Set(started.filter((test) => test.runs).map(key));
+    const isOutside = new Set(started.filter((test) => test.outside.length).map(key));
     return parse(stdout).map((test) => {
       const [file, name] = key(test).split('\n', 2);
       let status = test.passed ? 'passed' : 'failed';
+      if (!test.passed && isOutside.has(key(test))) status = 'outside';
       if (test.passed && !usesBinary.has(key(test))) status = 'internal';
       if (test.skipped) status = 'skipped';
       return { file, name, status };
@@ -82,10 +89,11 @@ function groupBy(cases, key) {
   return [...groups].sort(([a], [b]) => (a < b ? -1 : 1));
 }
 
-const HEADER = ['passed', 'failed', 'not applicable', 'pass rate'];
+const HEADER = ['passed', 'failed', 'out of scope', 'not applicable', 'pass rate'];
 const cells = (cases) => {
-  const [passed, failed] = [count(cases, 'passed'), count(cases, 'failed')];
-  return [passed, failed, cases.length - passed - failed, percentage(passed, passed + failed)];
+  const [passed, failed, outside] = ['passed', 'failed', 'outside'].map((status) => count(cases, status));
+  const rest = cases.length - passed - failed - outside;
+  return [passed, failed, outside, rest, percentage(passed, passed + failed)];
 };
 const table = (title, rows) =>
   [
@@ -94,7 +102,7 @@ const table = (title, rows) =>
     ...rows.map(([name, cases]) => `| ${[name, ...cells(cases)].join(' | ')} |`),
   ].join('\n');
 
-const ICONS = { passed: '✅', failed: '❌', internal: '➖', skipped: '➖' };
+const ICONS = { passed: '✅', failed: '❌', outside: '🚫', internal: '➖', skipped: '➖' };
 const escape = (text) => text.replace(/\s+/g, ' ').replace(/[\\`*_[\]<>|~]/g, '\\$&');
 
 function details(cases) {
@@ -103,7 +111,7 @@ function details(cases) {
       const [passed, failed] = cells(tests);
       const sorted = tests.toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
       const lines = sorted.map((test) => `- ${ICONS[test.status]} ${escape(test.name)}`);
-      const icon = failed ? '❌' : passed ? '✅' : '➖';
+      const icon = failed ? '❌' : passed ? '✅' : count(tests, 'outside') ? '🚫' : '➖';
       return `<details><summary>${icon} ${file}: ${passed} of ${passed + failed}</summary>\n\n${lines.join('\n')}\n\n</details>`;
     })
     .join('\n');
@@ -111,7 +119,10 @@ function details(cases) {
 
 const [depcheck, knipTests] = await Promise.all([depcheckCases(), knipCases()]);
 const summary = table('Test cases of', [
-  [`[depcheck](https://github.com/depcheck/depcheck) ${versionOf(path.join(scripts, '../node_modules/depcheck'))}`, depcheck],
+  [
+    `[depcheck](https://github.com/depcheck/depcheck) ${versionOf(path.join(scripts, '../node_modules/depcheck'))}`,
+    depcheck,
+  ],
   [`[Knip](https://knip.dev) ${versionOf(knip)}`, knipTests],
 ]);
 
@@ -124,7 +135,8 @@ The unmodified test cases of depcheck and Knip, run against the \`depclean\` bin
 ${summary}
 
 - ✅ passed
-- ❌ failed. For Knip this is mostly because the case checks something that depclean doesn't report yet, such as unused files and exports.
+- ❌ failed. For Knip this is mostly because the case needs one of its plugins that depclean doesn't have yet.
+- 🚫 out of scope: depclean does what Knip does with its default configuration, or with \`--production\`. The case fails, and needs another option of Knip, such as \`--fix\`, \`--trace\` or \`--workspace\`. The list is in \`packages/depclean/scripts/knip/scope.mjs\`. It doesn't count towards the pass rate.
 - ➖ not applicable: the case is skipped upstream, or passes without starting depclean because it only tests Knip's own functions. It doesn't count towards the pass rate.
 
 ## depcheck
