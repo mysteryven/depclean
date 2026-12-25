@@ -19,13 +19,6 @@ pub struct PackageJSONContainer {
 }
 
 impl PackageJSONContainer {
-    pub fn new() -> Self {
-        Self {
-            dependencies: FxHashSet::default(),
-            unused_dependencies: FxHashSet::default(),
-        }
-    }
-
     pub fn unused_dependencies(&self) -> &FxHashSet<CompactStr> {
         &self.unused_dependencies
     }

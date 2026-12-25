@@ -59,8 +59,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+      - uses: Boshen/setup-rust@main
+        with:
+          cache-key: native
       - run: npm ci --ignore-scripts
+      - run: npm run build:native
       - run: npm test
+      - run: npm run parity
       - run: git diff --exit-code
 
   typos:
