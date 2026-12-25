@@ -8,8 +8,9 @@ use oxc_semantic::{NodeId, Semantic, SymbolId};
 use oxc_span::{GetSpan, SourceType};
 
 use super::{
-    comments,
-    exports::{self, Export, Position},
+    comments::{self, Tags},
+    exports::{self, Export},
+    lines::{Lines, Position},
     path::is_declaration,
 };
 use crate::scan;
@@ -77,8 +78,37 @@ impl Use {
 #[derive(Debug)]
 pub struct Import {
     pub specifier: String,
+    pub position: Position,
+    /// The first name that isn't only a type, or the specifier.
+    pub first: Position,
     pub kind: Kind,
     pub uses: Vec<Use>,
+    pub is_type_only: bool,
+    /// From `import()`.
+    pub is_dynamic: bool,
+    /// Nothing is wrong if there is no such file.
+    pub is_optional: bool,
+    pub tags: Tags,
+}
+
+impl Import {
+    pub fn name_of_kind(&self) -> &'static str {
+        if self.is_dynamic {
+            return "dynamicImport";
+        }
+        match self.uses.first() {
+            None => "sideEffectImport",
+            Some(Use::ReExport { name, .. }) if name == STAR => "reExportStar",
+            Some(Use::ReExportNamespace(_)) => "reExportNS",
+            Some(Use::ReExport { alias, .. }) => match alias {
+                Some(_) => "reExportAs",
+                None => "reExport",
+            },
+            Some(Use::Namespace(_)) => "importNS",
+            Some(Use::Named { alias: Some(_), .. }) => "importAs",
+            _ => "import",
+        }
+    }
 }
 
 #[derive(Default)]
@@ -97,15 +127,22 @@ pub fn find(path: &str, source: &str) -> Option<Module> {
     let source_type = source_type.with_jsx(is_script || source_type.is_jsx());
     let read = |semantic: &Semantic| read(semantic, is_script);
     let found = scan::parse_with_nodes(source, source_type, read);
-    found.or_else(|| match is_script && !is_declaration(path) {
+    let found = found.or_else(|| match is_script && !is_declaration(path) {
         // Flow is mostly valid TypeScript.
         true => scan::parse_with_nodes(source, SourceType::ts(), read),
         false => None,
+    });
+    found.map(|mut module| {
+        for import in &mut module.imports {
+            import.is_type_only |= is_declaration(path);
+        }
+        module
     })
 }
 
-pub fn find_in(source: &str, source_type: SourceType) -> Vec<Import> {
-    let found = scan::parse_with_nodes(source, source_type, |semantic| read(semantic, false));
+pub fn find_in(source: &str) -> Vec<Import> {
+    let read = |semantic: &Semantic| read(semantic, false);
+    let found = scan::parse_with_nodes(source, SourceType::ts(), read);
     found.unwrap_or_default().imports
 }
 
@@ -117,9 +154,7 @@ fn read(semantic: &Semantic, is_script: bool) -> Module {
     finder.find_uses();
     let start = program.body.first();
     let start = start.map_or(u32::MAX, |first| first.span().start);
-    let source = semantic.source_text();
-    let noted = comments::find_imports(source, semantic.comments(), start);
-    finder.imports.extend(noted);
+    comments::find_imports(&mut finder, start);
     module.imports = finder.imports;
     module
 }
@@ -146,6 +181,7 @@ struct Alias {
 
 pub struct Finder<'s, 'a> {
     pub semantic: &'s Semantic<'a>,
+    pub lines: Lines<'s>,
     pub imports: Vec<Import>,
     pub bindings: HashMap<SymbolId, Binding>,
     aliases: Vec<Alias>,
@@ -160,6 +196,7 @@ impl<'s, 'a> Finder<'s, 'a> {
     fn new(semantic: &'s Semantic<'a>) -> Self {
         let mut finder = Self {
             semantic,
+            lines: Lines::new(semantic.source_text()),
             imports: Vec::new(),
             bindings: HashMap::new(),
             aliases: Vec::new(),
@@ -186,13 +223,30 @@ impl<'s, 'a> Finder<'s, 'a> {
         finder
     }
 
-    pub fn add(&mut self, specifier: Option<&str>, kind: Kind, uses: Vec<Use>) -> usize {
+    pub fn add(
+        &mut self,
+        specifier: Option<&str>,
+        offset: u32,
+        kind: Kind,
+        uses: Vec<Use>,
+    ) -> usize {
+        let position = self.lines.position(offset);
         self.imports.push(Import {
             specifier: specifier.unwrap_or_default().to_string(),
+            position,
+            first: position,
             kind,
             uses,
+            is_type_only: kind == Kind::Augment,
+            is_dynamic: false,
+            is_optional: false,
+            tags: Tags::new(),
         });
         self.imports.len() - 1
+    }
+
+    fn tags(&self, start: u32) -> Tags {
+        comments::find_tags(self.semantic.source_text(), self.semantic.comments(), start)
     }
 
     pub fn add_use(&mut self, import: usize, used: Use) {
@@ -252,14 +306,35 @@ impl<'s, 'a> Finder<'s, 'a> {
                         Some(name) => Use::ReExportNamespace(name.name().to_string()),
                         None => Use::re_export(STAR, STAR),
                     };
-                    self.add(export.source.value.as_str(), Kind::Import, vec![used]);
+                    let source = &export.source;
+                    let index = self.add(
+                        source.value.as_str(),
+                        source.span.start,
+                        Kind::Import,
+                        vec![used],
+                    );
+                    self.imports[index].is_type_only = export.export_kind.is_type();
+                    if export.exported.is_some() {
+                        self.imports[index].first = self.lines.position(export.span.start);
+                    }
+                    self.imports[index].tags = self.tags(export.span.start);
                 }
                 AstKind::ExportFromDeclaration(export) => {
                     let uses = export.specifiers.iter().map(|specifier| {
                         Use::re_export(&specifier.local.name(), &specifier.exported.name())
                     });
                     let uses = uses.collect();
-                    self.add(export.source.value.as_str(), Kind::Import, uses);
+                    let source = &export.source;
+                    let index =
+                        self.add(source.value.as_str(), source.span.start, Kind::Import, uses);
+                    let mut names = export.specifiers.iter();
+                    let first = names.find(|name| !name.export_kind.is_type());
+                    self.read_first(
+                        index,
+                        first.map(|name| name.span.start),
+                        export.export_kind.is_type()
+                            || first.is_none() && !export.specifiers.is_empty(),
+                    );
                 }
                 AstKind::TSImportEqualsDeclaration(import) => {
                     if let TSModuleReference::ExternalModuleReference(module) =
@@ -267,7 +342,9 @@ impl<'s, 'a> Finder<'s, 'a> {
                     {
                         let uses = vec![Use::import("default", &import.id.name)];
                         let specifier = module.expression.value.as_str();
-                        let index = self.add(specifier, Kind::Import, uses);
+                        let index =
+                            self.add(specifier, module.expression.span.start, Kind::Import, uses);
+                        self.imports[index].is_type_only = import.import_kind.is_type();
                         self.bind(&import.id, index, "default", false);
                     }
                 }
@@ -283,12 +360,20 @@ impl<'s, 'a> Finder<'s, 'a> {
                             uses.push(Use::Member(names[0].clone()));
                         }
                     }
-                    self.add(import.source.value.as_str(), Kind::Import, uses);
+                    let source = &import.source;
+                    let index =
+                        self.add(source.value.as_str(), source.span.start, Kind::Import, uses);
+                    self.imports[index].is_type_only = true;
                 }
                 AstKind::TSExternalModuleDeclaration(module) => {
                     let names = augmentations(module);
                     let uses = names.iter().map(|name| Use::named(name)).collect();
-                    self.add(module.id.value.as_str(), Kind::Augment, uses);
+                    self.add(
+                        module.id.value.as_str(),
+                        module.id.span.start,
+                        Kind::Augment,
+                        uses,
+                    );
                 }
                 AstKind::ImportExpression(import) => self.read_dynamic(node.id(), import),
                 AstKind::CallExpression(call) => self.read_call(node.id(), call),
@@ -298,11 +383,39 @@ impl<'s, 'a> Finder<'s, 'a> {
         }
     }
 
+    fn read_first(&mut self, import: usize, first: Option<u32>, is_type_only: bool) {
+        if let Some(offset) = first {
+            self.imports[import].first = self.lines.position(offset);
+        }
+        self.imports[import].is_type_only = is_type_only;
+    }
+
     fn read_import(&mut self, import: &ImportDeclaration, is_top: bool) {
-        let index = self.add(import.source.value.as_str(), Kind::Import, Vec::new());
+        let source = &import.source;
+        let index = self.add(
+            source.value.as_str(),
+            source.span.start,
+            Kind::Import,
+            Vec::new(),
+        );
         if !is_top {
+            self.imports[index].is_type_only = true;
             return self.add_use(index, Use::opaque());
         }
+        self.imports[index].tags = self.tags(import.span.start);
+        let mut names = import.specifiers.iter().flatten();
+        let first = names.find(|name| {
+            !matches!(name, ImportDeclarationSpecifier::ImportSpecifier(name) if name.import_kind.is_type())
+        });
+        let has_names = import
+            .specifiers
+            .as_ref()
+            .is_some_and(|names| !names.is_empty());
+        self.read_first(
+            index,
+            first.map(|name| name.local().span.start),
+            import.import_kind.is_type() || first.is_none() && has_names,
+        );
         for specifier in import.specifiers.iter().flatten() {
             let (name, local) = match specifier {
                 ImportDeclarationSpecifier::ImportSpecifier(specifier) => {
@@ -326,7 +439,13 @@ impl<'s, 'a> Finder<'s, 'a> {
         let Some(specifier) = expression_text(&import.source) else {
             return;
         };
-        let index = self.add(Some(specifier), Kind::Import, Vec::new());
+        let index = self.add(
+            Some(specifier),
+            import.source.span().start,
+            Kind::Import,
+            Vec::new(),
+        );
+        self.imports[index].is_dynamic = true;
         let nodes = self.semantic.nodes();
         let (mut child, mut parent) = (id, nodes.parent_id(id));
         let is_awaited = matches!(nodes.kind(parent), AstKind::AwaitExpression(_));
@@ -447,6 +566,7 @@ impl<'s, 'a> Finder<'s, 'a> {
 
     fn read_call(&mut self, id: NodeId, call: &CallExpression) {
         let first = call.arguments.first();
+        let start = first.map_or(call.span.start, |first| first.span().start);
         let Some(specifier) = first.and_then(argument_text) else {
             // `fork(path.join(__dirname, "a.js"))`
             let is_start = matches!(
@@ -455,7 +575,7 @@ impl<'s, 'a> Finder<'s, 'a> {
             );
             if let Some(path) = first.and_then(path_in_dir) {
                 if self.has_child_process && is_start {
-                    self.add(Some(&path), Kind::Entry, Vec::new());
+                    self.add(Some(&path), start, Kind::Entry, Vec::new());
                 }
             }
             return;
@@ -464,11 +584,11 @@ impl<'s, 'a> Finder<'s, 'a> {
         match &call.callee {
             Expression::Identifier(name) if name.name == "require" => {
                 if call.arguments.len() == 1 {
-                    self.read_require(id, specifier);
+                    self.read_require(id, specifier, start);
                 }
             }
             Expression::Identifier(name) if name.name == "register" && self.has_module => {
-                self.add(specifier, Kind::Entry, Vec::new());
+                self.add(specifier, start, Kind::Entry, Vec::new());
             }
             Expression::StaticMemberExpression(member) if member.property.name == "resolve" => {
                 let is_resolver = match &member.object {
@@ -476,49 +596,53 @@ impl<'s, 'a> Finder<'s, 'a> {
                     object => matches!(object, Expression::ImportMeta(_)),
                 };
                 if is_resolver {
-                    self.add(specifier, Kind::Entry, Vec::new());
+                    self.add(specifier, start, Kind::Entry, Vec::new());
                 }
             }
             Expression::StaticMemberExpression(member) if member.property.name == "register" => {
                 let is_module = matches!(&member.object, Expression::Identifier(object) if object.name == "module");
                 if is_module && self.has_module {
-                    self.add(specifier, Kind::Entry, Vec::new());
+                    self.add(specifier, start, Kind::Entry, Vec::new());
                 }
             }
             _ => {}
         }
     }
 
-    fn read_require(&mut self, id: NodeId, specifier: Option<&str>) {
-        let index = self.add(specifier, Kind::Import, vec![Use::named("default")]);
+    fn read_require(&mut self, id: NodeId, specifier: Option<&str>, start: u32) {
+        let index = self.add(specifier, start, Kind::Import, vec![Use::named("default")]);
         let nodes = self.semantic.nodes();
         let mut parent = nodes.parent_id(id);
         while is_assertion(nodes.kind(parent)) {
             parent = nodes.parent_id(parent);
         }
         match nodes.kind(parent) {
-            AstKind::VariableDeclarator(declarator) => match &declarator.id {
-                BindingPattern::BindingIdentifier(local) => {
-                    self.add_use(index, Use::import("default", &local.name));
-                }
-                BindingPattern::ObjectPattern(pattern) => {
-                    for property in &pattern.properties {
-                        let Some(name) = key_name(&property.key) else {
-                            continue;
-                        };
-                        let local = match &property.value {
-                            BindingPattern::BindingIdentifier(local) => local.name.as_str(),
-                            _ => &name,
-                        };
-                        self.add_use(index, Use::import(&name, local));
+            AstKind::VariableDeclarator(declarator) => {
+                let declaration = nodes.parent_kind(parent).span();
+                self.imports[index].tags = self.tags(declaration.start);
+                match &declarator.id {
+                    BindingPattern::BindingIdentifier(local) => {
+                        self.add_use(index, Use::import("default", &local.name));
                     }
-                    let rest = pattern.rest.as_ref().map(|rest| &rest.argument);
-                    if let Some(BindingPattern::BindingIdentifier(local)) = rest {
-                        self.add_use(index, Use::Namespace(local.name.to_string()));
+                    BindingPattern::ObjectPattern(pattern) => {
+                        for property in &pattern.properties {
+                            let Some(name) = key_name(&property.key) else {
+                                continue;
+                            };
+                            let local = match &property.value {
+                                BindingPattern::BindingIdentifier(local) => local.name.as_str(),
+                                _ => &name,
+                            };
+                            self.add_use(index, Use::import(&name, local));
+                        }
+                        let rest = pattern.rest.as_ref().map(|rest| &rest.argument);
+                        if let Some(BindingPattern::BindingIdentifier(local)) = rest {
+                            self.add_use(index, Use::Namespace(local.name.to_string()));
+                        }
                     }
+                    _ => {}
                 }
-                _ => {}
-            },
+            }
             AstKind::StaticMemberExpression(member) => {
                 // `exports.a = require("b").c` only passes it on.
                 let is_passed_on = matches!(
@@ -543,16 +667,19 @@ impl<'s, 'a> Finder<'s, 'a> {
             return;
         };
         let first = new.arguments.first();
+        let start = first.map_or(new.span.start, |first| first.span().start);
         // `new URL("./a.js", import.meta.url)`
         let is_url = matches!(new.arguments.get(1), Some(Argument::StaticMemberExpression(base))
             if base.property.name == "url" && matches!(base.object, Expression::ImportMeta(_)));
         if callee.name == "URL" && is_url {
             if let Some(specifier) = first.and_then(argument_text) {
-                self.add(Some(specifier), Kind::Entry, Vec::new());
+                let index = self.add(Some(specifier), start, Kind::Entry, Vec::new());
+                self.imports[index].is_optional = true;
+                self.imports[index].tags = self.tags(new.span.start);
             }
         } else if callee.name == "Worker" && self.has_worker {
             if let Some(path) = first.and_then(path_in_dir) {
-                self.add(Some(&path), Kind::Entry, Vec::new());
+                self.add(Some(&path), start, Kind::Entry, Vec::new());
             }
         }
     }

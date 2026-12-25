@@ -941,7 +941,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 
 | Group | passed | failed | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: |
-| cli | 2 | 210 | 0 | 0.9% |
+| cli | 0 | 212 | 0 | 0.0% |
 | compilers | 0 | 18 | 28 | 0.0% |
 | dependencies | 1 | 69 | 3 | 1.4% |
 | e2e | 0 | 2 | 0 | 0.0% |
@@ -952,7 +952,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | ignore | 0 | 20 | 0 | 0.0% |
 | ignore-exports-used-in-file | 0 | 16 | 0 | 0.0% |
 | imports | 1 | 26 | 5 | 3.7% |
-| infra | 11 | 25 | 0 | 30.5% |
+| infra | 13 | 23 | 0 | 36.1% |
 | language | 0 | 12 | 0 | 0.0% |
 | namespaces | 0 | 15 | 0 | 0.0% |
 | other | 5 | 11 | 8 | 31.2% |
@@ -987,12 +987,12 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Read a nested .gitignore outside the workspace directories of a monorepo
 
 </details>
-<details><summary>❌ test/cli/cli-include.test.ts: 2 of 4</summary>
+<details><summary>❌ test/cli/cli-include.test.ts: 0 of 4</summary>
 
 - ❌ knip --include file,dep
-- ✅ knip --include files --include dependencies
+- ❌ knip --include files --include dependencies
 - ❌ knip --include files --include deps
-- ✅ knip --include files,dependencies
+- ❌ knip --include files,dependencies
 
 </details>
 <details><summary>❌ test/cli/cli-max-issues.test.ts: 0 of 1</summary>
@@ -2370,9 +2370,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Warm cache runs leave an unchanged cache untouched and store pristine analysis nodes
 
 </details>
-<details><summary>❌ test/infra/git-branch-file.test.ts: 0 of 1</summary>
+<details><summary>✅ test/infra/git-branch-file.test.ts: 1 of 1</summary>
 
-- ❌ Ignore Git branch files and unresolved imports of Git metadata
+- ✅ Ignore Git branch files and unresolved imports of Git metadata
 
 </details>
 <details><summary>❌ test/infra/gitignore-mixed-patterns.test.ts: 0 of 1</summary>
@@ -2442,9 +2442,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Does not report symlinked paths of used files as unused files
 
 </details>
-<details><summary>❌ test/infra/rerun.test.ts: 0 of 1</summary>
+<details><summary>✅ test/infra/rerun.test.ts: 1 of 1</summary>
 
-- ❌ Repeated runs in one process see added import targets without a cache
+- ✅ Repeated runs in one process see added import targets without a cache
 
 </details>
 <details><summary>❌ test/infra/zero-config.test.ts: 0 of 1</summary>

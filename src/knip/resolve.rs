@@ -1,6 +1,6 @@
 //! Finds the file that a specifier means.
 
-use std::{fs, path::Path};
+use std::path::Path;
 
 use oxc_resolver::{ResolveOptions, Resolver as OxcResolver, TsconfigDiscovery};
 use serde_json::Value;
@@ -22,6 +22,17 @@ pub struct Scope {
     pub source_maps: Vec<SourceMap>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// A file of the project.
+    File(String),
+    /// Only has types, so just imports of types can use it.
+    Declaration(String),
+    /// In a package, built in, or made by a tool.
+    Elsewhere,
+    Missing,
+}
+
 pub struct Resolver {
     main: OxcResolver,
     /// For packages that only have a `browser` condition.
@@ -38,12 +49,10 @@ impl Resolver {
             let others = [".d.ts", ".d.mts", ".d.cts", ".json", ".jsonc"];
             ResolveOptions {
                 extensions: texts(&[EXTENSIONS, &others].concat()),
-                extension_alias: vec![
-                    (".js".into(), texts(&[".js", ".ts", ".tsx", ".d.ts"])),
-                    (".jsx".into(), texts(&[".jsx", ".tsx"])),
-                    (".mjs".into(), texts(&[".mjs", ".mts", ".d.mts"])),
-                    (".cjs".into(), texts(&[".cjs", ".cts", ".d.cts"])),
-                ],
+                extension_alias: ALIASES
+                    .iter()
+                    .map(|(extension, others)| (extension.to_string(), texts(others)))
+                    .collect(),
                 condition_names: texts(&["require", "import", condition, "default"]),
                 node_path: false,
                 tsconfig,
@@ -62,22 +71,30 @@ impl Resolver {
         scopes.find(|scope| relative(&scope.dir, path).is_some())
     }
 
-    /// Returns nothing for what isn't a file of the project.
-    pub fn resolve(&self, specifier: &str, file: &str) -> Option<String> {
-        let specifier = clean(specifier);
+    pub fn resolve(&self, original: &str, file: &str) -> Target {
+        let specifier = clean(original);
         if is_core_module(specifier) {
-            return None;
+            return Target::Elsewhere;
         }
+        let mut declaration = None;
         let found = self
             .find(specifier, file)
             .or_else(|| self.find_alias(specifier, file))
             .map(|path| self.source_of(&path).unwrap_or(path))
-            .or_else(|| self.find_in_workspace(specifier, file))
+            .or_else(|| self.find_in_workspace(specifier, file, &mut declaration))
             .or_else(|| {
                 let path = join(dirname(file), specifier);
-                Path::new(&path).is_file().then_some(path)
-            })?;
-        (!is_in_node_modules(&found)).then_some(found)
+                Path::new(&path).exists().then_some(path)
+            });
+        match found {
+            Some(path) if is_in_node_modules(&path) => Target::Elsewhere,
+            Some(path) => Target::File(path),
+            None if declaration.is_some() => Target::Declaration(declaration.unwrap_or_default()),
+            None if original.starts_with("http") || has_protocol(original) => Target::Elsewhere,
+            None if is_package(specifier) => Target::Elsewhere,
+            None if is_foreign(specifier) => Target::Elsewhere,
+            None => Target::Missing,
+        }
     }
 
     fn find(&self, specifier: &str, file: &str) -> Option<String> {
@@ -124,7 +141,12 @@ impl Resolver {
 
     /// Workspaces can import each other without being installed, and `imports`
     /// can name output that isn't there.
-    fn find_in_workspace(&self, specifier: &str, file: &str) -> Option<String> {
+    fn find_in_workspace(
+        &self,
+        specifier: &str,
+        file: &str,
+        declaration: &mut Option<String>,
+    ) -> Option<String> {
         let (scope, map, key);
         if specifier.starts_with('#') {
             scope = self.scope(file)?;
@@ -136,13 +158,60 @@ impl Resolver {
             (map, key) = (&scope.exports, format!(".{}", &specifier[name.len()..]));
         }
         let (target, rest) = find_export(map, &key)?;
-        let target = first_target(target)?.replace('*', rest);
-        let path = join(&scope.dir, &target);
-        let is_file = || fs::metadata(&path).is_ok_and(|file| file.is_file());
-        self.source_of(&path)
-            .or_else(|| is_file().then(|| path.clone()))
+        if rest.split('/').any(|part| part == "..") {
+            return None;
+        }
+        let to_path = |target: &str| join(&scope.dir, &target.replace('*', rest));
+        let source = first_target(target).and_then(|target| self.source_of(&to_path(target)));
+        source.or_else(|| {
+            let mut targets = Vec::new();
+            all_targets(target, &mut targets);
+            let mut paths = targets.into_iter().map(to_path);
+            let found = paths.find(|path| {
+                let extension = extension(path);
+                let is_module = EXTENSIONS.contains(&extension) || extension.starts_with(".json");
+                is_module && !is_declaration(path) && Path::new(path).is_file()
+            });
+            let first = first_target(target).map(to_path);
+            let is_types = |path: &String| is_declaration(path) && Path::new(path).is_file();
+            *declaration = first.filter(is_types);
+            found
+        })
     }
 }
+
+fn has_protocol(specifier: &str) -> bool {
+    let protocol = specifier.split_once(':').map(|(name, _)| name);
+    protocol.is_some_and(|name| matches!(name, "node" | "virtual" | "cloudflare" | "uno"))
+}
+
+/// Whether it looks like the name of a package, and not like a path or an alias.
+fn is_package(specifier: &str) -> bool {
+    let mut chars = specifier.chars();
+    match (chars.next(), chars.next()) {
+        (Some('@'), Some(char)) => char.is_ascii_alphanumeric() || matches!(char, '.' | '_' | '~'),
+        (Some(char), next) => char.is_ascii_alphanumeric() && next != Some(':'),
+        _ => false,
+    }
+}
+
+/// Whether tools load the file, and not a JavaScript runtime.
+fn is_foreign(specifier: &str) -> bool {
+    const EXTENSIONS: &[&str] = &[
+        ".avif", ".css", ".eot", ".gif", ".html", ".ico", ".jpeg", ".jpg", ".json", ".less",
+        ".mp3", ".otf", ".png", ".sass", ".scss", ".sh", ".styl", ".stylus", ".svg", ".ttf",
+        ".webp", ".woff", ".woff2", ".yaml", ".yml",
+    ];
+    EXTENSIONS.contains(&extension(specifier))
+}
+
+/// What the extension of an import can stand for.
+pub const ALIASES: [(&str, &[&str]); 4] = [
+    (".js", &[".js", ".ts", ".tsx", ".d.ts"]),
+    (".jsx", &[".jsx", ".tsx"]),
+    (".mjs", &[".mjs", ".mts", ".d.mts"]),
+    (".cjs", &[".cjs", ".cts", ".d.cts"]),
+];
 
 pub fn without_extension(path: &str) -> &str {
     let extensions = [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"];
@@ -200,6 +269,19 @@ fn first_target(target: &Value) -> Option<&str> {
     }
 }
 
+/// The targets of all conditions, except for types.
+fn all_targets<'v>(target: &'v Value, found: &mut Vec<&'v str>) {
+    match target {
+        Value::String(target) => found.push(target),
+        Value::Array(targets) => targets.iter().for_each(|target| all_targets(target, found)),
+        Value::Object(conditions) => {
+            let conditions = conditions.iter().filter(|(name, _)| *name != "types");
+            conditions.for_each(|(_, target)| all_targets(target, found));
+        }
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -211,6 +293,16 @@ mod tests {
         assert_eq!(clean("!!raw!./a"), "raw");
         assert_eq!(clean("./a?raw"), "./a");
         assert_eq!(clean("#a#b"), "#a");
+    }
+
+    #[test]
+    fn knows_packages() {
+        assert!(["a", "@a/b", "@a", "a/b.js"]
+            .iter()
+            .all(|name| is_package(name)));
+        assert!(!["@/a", "~/a", "./a", "#a", "c:/a"]
+            .iter()
+            .any(|name| is_package(name)));
     }
 
     #[test]
