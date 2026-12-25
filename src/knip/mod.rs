@@ -1,4 +1,4 @@
-//! Finds unused files the way [Knip](https://knip.dev) does. This is a port of
+//! Finds unused files and exports the way [Knip](https://knip.dev) does. This is a port of
 //! parts of Knip, which is under the ISC license:
 //!
 //! Copyright 2022-2026 Lars Kappert
@@ -7,37 +7,50 @@
 //! purpose with or without fee is hereby granted, provided that the above
 //! copyright notice and this permission notice appear in all copies.
 
-use std::{fs, path::Path};
+use std::{collections::BTreeMap, fs, path::Path};
 
-use serde_json::json;
+use serde_json::{json, Value};
+
+use self::{
+    files::Report,
+    issues::{Issue, Settings, KINDS},
+};
 
 use crate::package::read_json;
 
-// Reporting unused exports comes next.
 mod comments;
 mod config;
-#[allow(dead_code)]
 mod exports;
 mod files;
 mod glob;
-#[allow(dead_code)]
+mod graph;
 mod imports;
+mod issues;
 mod path;
 mod resolve;
 mod tsconfig;
 
 pub const HELP: &str = "Usage: depclean --knip [OPTIONS]
 
-Finds unused files, with the configuration of Knip.
+Finds unused files and exports, with the configuration of Knip.
 
 Options:
   --directory DIR          The project (default: the current directory)
+  --include TYPES          Only report these types of issues, such as files,exports
+  --exclude TYPES          Leave out these types of issues
+  --include-entry-exports  Report unused exports of entry files too
+  --tags TAGS              Only report exports with a tag, or without it for -TAG
   --reporter NAME          How to print the result: symbols (default) or json
   --no-exit-code           Always exit with 0
   -h, --help               Show this help";
 
+#[derive(Default)]
 struct Options {
     dir: String,
+    include: Vec<String>,
+    exclude: Vec<String>,
+    tags: Vec<String>,
+    includes_entries: bool,
     is_json: bool,
     has_exit_code: bool,
 }
@@ -46,8 +59,8 @@ struct Options {
 pub fn run(args: &[String]) -> Result<(String, u8), String> {
     let mut options = Options {
         dir: ".".to_string(),
-        is_json: false,
         has_exit_code: true,
+        ..Options::default()
     };
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -62,6 +75,10 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
         match name {
             "-h" | "--help" => return Ok((HELP.to_string(), 0)),
             "--directory" => options.dir = value()?,
+            "--include" => options.include.push(value()?),
+            "--exclude" => options.exclude.push(value()?),
+            "--tags" => options.tags.push(value()?),
+            "--include-entry-exports" => options.includes_entries = true,
             "--reporter" => {
                 options.is_json = match value()?.as_str() {
                     "json" => true,
@@ -85,22 +102,60 @@ pub fn run(args: &[String]) -> Result<(String, u8), String> {
         .map_err(|error| format!("Unable to find package.json ({error})"))?;
     let config = config::Config::read(&root, &manifest)?;
     let workspaces = config.workspaces(&root, manifest);
-    let files = files::find_unused(&root, &config, &workspaces);
-
-    let output = if options.is_json {
-        let count = files.unused.len();
-        let counters = json!({
-            "files": count,
-            "processed": files.analyzed + count,
-            "total": files.total,
-        });
-        json!({ "files": files.unused, "counters": counters }).to_string()
-    } else if files.unused.is_empty() {
-        String::new()
-    } else {
-        let title = format!("Unused files ({})", files.unused.len());
-        [title, files.unused.join("\n")].join("\n")
+    let Options {
+        include,
+        exclude,
+        tags,
+        includes_entries,
+        ..
+    } = &options;
+    let settings = Settings::new(&config, include, exclude, tags, *includes_entries)?;
+    let report = files::find_issues(&root, &config, &workspaces, &settings);
+    let has_issue = !report.issues.is_empty() && options.has_exit_code;
+    let output = match options.is_json {
+        true => to_json(&report),
+        false => to_text(&report),
     };
-    let has_issue = !files.unused.is_empty() && options.has_exit_code;
     Ok((output, has_issue.into()))
+}
+
+fn to_json(report: &Report) -> String {
+    let mut issues: BTreeMap<&str, BTreeMap<&str, Vec<Value>>> = BTreeMap::new();
+    let mut counters = BTreeMap::new();
+    for issue in &report.issues {
+        let files = issues.entry(issue.kind).or_default();
+        files.entry(&issue.file).or_default().push(issue.to_json());
+        *counters.entry(issue.kind).or_insert(0) += 1;
+    }
+    let files = counters.get("files").unwrap_or(&0);
+    counters.insert("processed", report.analyzed + files);
+    counters.insert("total", report.total);
+    json!({ "issues": issues, "counters": counters }).to_string()
+}
+
+fn to_text(report: &Report) -> String {
+    let sections = KINDS.iter().filter_map(|(kind, title)| {
+        let issues = report.issues.iter().filter(|issue| issue.kind == *kind);
+        let lines = issues.map(|issue| {
+            let Issue {
+                file,
+                symbol,
+                position,
+                ..
+            } = issue;
+            match *kind {
+                "files" => file.clone(),
+                _ => {
+                    let name = match &issue.parent {
+                        Some(parent) => format!("{parent}.{symbol}"),
+                        None => symbol.clone(),
+                    };
+                    format!("{name}  {file}:{}:{}", position.line, position.column)
+                }
+            }
+        });
+        let lines: Vec<String> = lines.collect();
+        (!lines.is_empty()).then(|| format!("{title} ({})\n{}", lines.len(), lines.join("\n")))
+    });
+    sections.collect::<Vec<_>>().join("\n")
 }

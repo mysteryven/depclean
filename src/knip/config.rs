@@ -37,6 +37,8 @@ pub struct Workspace {
     pub entry: Vec<String>,
     pub project: Vec<String>,
     pub paths: Map<String, Value>,
+    /// The configuration, with the one of the root for what it doesn't have.
+    settings: Map<String, Value>,
     /// Whether to report files that only `exports` names.
     pub reports_subpaths: bool,
     /// Patterns for other workspaces in this one, which it leaves alone.
@@ -74,17 +76,39 @@ impl Config {
         list(self.raw.get(key)).unwrap_or_default()
     }
 
-    /// The files to leave out of the report, relative to the root.
-    pub fn ignored_files(&self, workspaces: &[Workspace]) -> Vec<String> {
-        let mut patterns = Vec::new();
-        for key in ["ignore", "ignoreFiles"] {
-            patterns.extend(self.list(key));
-            for Workspace { name, .. } in workspaces {
-                let ignored = list(self.for_workspace(name).get(key)).unwrap_or_default();
-                patterns.extend(ignored.iter().map(|pattern| in_dir(name, pattern)));
-            }
+    /// The patterns for files to leave out, relative to the root.
+    pub fn ignored(&self, workspaces: &[Workspace], key: &str) -> Vec<String> {
+        let mut patterns = self.list(key);
+        for Workspace { name, .. } in workspaces {
+            let ignored = list(self.for_workspace(name).get(key)).unwrap_or_default();
+            patterns.extend(ignored.iter().map(|pattern| in_dir(name, pattern)));
         }
         patterns
+    }
+
+    /// The types of issues to leave out for a pattern, relative to the root.
+    pub fn ignored_issues(&self, workspaces: &[Workspace]) -> Vec<(String, Vec<String>)> {
+        let mut found = Vec::new();
+        let mut add = |dir: &str, ignored: Option<&Value>| {
+            for (pattern, kinds) in ignored.and_then(Value::as_object).into_iter().flatten() {
+                let kinds = list(Some(kinds)).unwrap_or_default();
+                found.push((in_dir(dir, pattern), kinds));
+            }
+        };
+        add(".", self.raw.get("ignoreIssues"));
+        for Workspace { name, .. } in workspaces {
+            add(name, self.for_workspace(name).get("ignoreIssues"));
+        }
+        found
+    }
+
+    /// How severe each type of issue is, such as `off`.
+    pub fn rules(&self) -> Vec<(String, String)> {
+        let rules = self.raw.get("rules").and_then(Value::as_object);
+        let rules = rules.into_iter().flatten();
+        rules
+            .filter_map(|(kind, rule)| Some((kind.clone(), rule.as_str()?.to_string())))
+            .collect()
     }
 
     fn workspace_keys(&self) -> impl Iterator<Item = &String> {
@@ -158,6 +182,7 @@ impl Config {
                 }),
                 project: list(config.get("project"))
                     .unwrap_or_else(|| vec![format!("**/*.{{{extensions}}}!")]),
+                settings: self.raw.clone().into_iter().chain(config.clone()).collect(),
                 reports_subpaths: {
                     let key = "includeSubpathExports";
                     let value = config.get(key).or(self.raw.get(key));
@@ -176,6 +201,10 @@ impl Config {
 }
 
 impl Workspace {
+    pub fn setting(&self, key: &str) -> Option<&Value> {
+        self.settings.get(key)
+    }
+
     /// Makes the patterns relative to the root of the project.
     pub fn globs<S: AsRef<str>>(&self, patterns: impl IntoIterator<Item = S>) -> Globs {
         let patterns = patterns.into_iter();

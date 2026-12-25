@@ -22,13 +22,13 @@ depclean [DIRECTORY] [OPTIONS]
 
 It reads JavaScript, JSX, TypeScript, Vue, Svelte, CoffeeScript, Sass, GraphQL, `tsconfig.json` and Storybook files.
 
-### Unused files
+### Unused files and exports
 
 ```sh
-depclean --knip [--directory DIR] [--reporter json]
+depclean --knip [--directory DIR] [--include files,exports,types] [--reporter json]
 ```
 
-This finds files that nothing uses, with the rules and the configuration of [Knip]. It is new: entry files that Knip gets from its plugins, scripts and compilers aren't known yet, so it can report files that are in use.
+This finds files, exports, types, enum members and namespace members that nothing uses, and duplicate exports, with the rules and the configuration of [Knip]. It is new: entry files that Knip gets from its plugins, scripts and compilers aren't known yet, so it can report files and exports that are in use.
 
 ## Compatibility
 
@@ -36,10 +36,12 @@ This finds files that nothing uses, with the rules and the configuration of [Kni
 | Test cases of | passed | failed | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 18 | 1511 | 547 | 1.1% |
+| [Knip](https://knip.dev) 6.58.0 | 28 | 1501 | 547 | 1.8% |
 <!-- /compat -->
 
-[COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. Most of Knip's fail because depclean doesn't report unused exports yet, and doesn't have Knip's plugins.
+[COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. Most of Knip's fail because they check every type of issue at once, and depclean doesn't report all of them yet. It also doesn't have Knip's plugins.
+
+For unused exports alone, depclean and Knip give the same result in 415 of Knip's 428 other fixtures.
 
 For unused dependencies alone, depclean and Knip give the same result in 447 of Knip's 602 plugin fixtures. It reports 191 dependencies as unused that Knip doesn't, and Knip reports 70 that depclean doesn't.
 

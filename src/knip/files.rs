@@ -1,31 +1,43 @@
-//! Finds files that nothing uses.
+//! Finds the files of a project, and which of them are in use.
 
-use std::{collections::HashSet, fs, sync::Mutex};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    fs,
+    sync::Mutex,
+};
 
 use ignore::{WalkBuilder, WalkState};
-use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator, ParallelIterator};
+use rayon::iter::{
+    IndexedParallelIterator, IntoParallelIterator, IntoParallelRefIterator, ParallelIterator,
+};
 use serde_json::Value;
 
 use super::{
     config::{Config, Workspace, EXTENSIONS},
+    exports::Position,
     glob::{escape, Glob, Globs},
-    imports,
+    graph::{Graph, Node},
+    imports::{self, Module},
+    issues::{self, Ignored, Issue, Settings},
     path::{extension, is_declaration, join, relative, to_text},
     resolve::{without_extension, Resolver, Scope},
     tsconfig::{self, SourceMap, TsConfig},
 };
 
-#[derive(Debug, Default)]
-pub struct Files {
-    /// Relative to the root, sorted.
-    pub unused: Vec<String>,
+pub struct Report {
+    pub issues: Vec<Issue>,
     /// How many files are in use.
     pub analyzed: usize,
     /// How many files the project has.
     pub total: usize,
 }
 
-pub fn find_unused(root: &str, config: &Config, workspaces: &[Workspace]) -> Files {
+pub fn find_issues(
+    root: &str,
+    config: &Config,
+    workspaces: &[Workspace],
+    settings: &Settings,
+) -> Report {
     let files = list_files(root);
     let mut entries: HashSet<String> = config.file.iter().cloned().collect();
     let mut project = HashSet::new();
@@ -43,22 +55,88 @@ pub fn find_unused(root: &str, config: &Config, workspaces: &[Workspace]) -> Fil
     project.extend(entries.iter().cloned());
 
     let resolver = Resolver::new(scopes);
-    let used = follow(entries, &mut project, &resolver);
-    let mut unused: Vec<String> = project
+    let modules = follow(&mut entries, &mut project, &resolver);
+    let used: HashMap<&String, usize> = modules.keys().zip(0..).collect();
+    let unused: Vec<&String> = project
         .par_iter()
-        .filter(|file| !used.contains(*file) && !is_ambient(file))
-        .filter_map(|file| relative(root, file).map(String::from))
+        .filter(|file| !used.contains_key(file) && !is_ambient(file))
         .collect();
-    let analyzed = used.intersection(&project).count();
+    let analyzed = project
+        .iter()
+        .filter(|file| used.contains_key(file))
+        .count();
     let total = analyzed + unused.len();
-    let is_ignored = Globs::new(config.ignored_files(workspaces)).or_everything_else();
-    unused.retain(|file| !is_ignored.matches(file));
-    unused.sort();
-    Files {
+
+    let is_ignored = Ignored::new(config, workspaces);
+    let mut issues: Vec<Issue> = Vec::new();
+    if settings.kinds.contains("files") {
+        let unused = unused.into_iter().filter_map(|file| relative(root, file));
+        issues.extend(unused.map(|file| Issue {
+            kind: "files",
+            file: file.to_string(),
+            symbol: file.to_string(),
+            parent: None,
+            symbol_kind: "unknown",
+            position: Position::default(),
+            symbols: Vec::new(),
+        }));
+    }
+    if settings.needs_exports() {
+        let mut deepest: Vec<&Workspace> = workspaces.iter().collect();
+        deepest.sort_by_key(|workspace| std::cmp::Reverse(workspace.dir.len()));
+        let paths: Vec<String> = modules.keys().cloned().collect();
+        let graph = connect(modules, &entries);
+        let found = paths.par_iter().enumerate().flat_map_iter(|(index, path)| {
+            let mut workspaces = deepest.iter();
+            let workspace = workspaces.find(|workspace| relative(&workspace.dir, path).is_some());
+            let file = relative(root, path);
+            let found = workspace.zip(file).map(|(workspace, file)| {
+                issues::find_in_file(&graph, index, file, workspace, settings)
+            });
+            found.unwrap_or_default()
+        });
+        issues.extend(found.collect::<Vec<_>>());
+    }
+    issues.retain(|issue| !is_ignored.has(issue.kind, &issue.file));
+    issues.sort_by(|a, b| (&a.file, a.position).cmp(&(&b.file, b.position)));
+    Report {
+        issues,
         analyzed,
         total,
-        unused,
     }
+}
+
+/// A module, and the file that each of its imports resolves to.
+struct Followed {
+    module: Module,
+    targets: Vec<Option<String>>,
+}
+
+fn connect(modules: BTreeMap<String, Followed>, entries: &HashSet<String>) -> Graph {
+    let index: HashMap<String, usize> = modules.keys().cloned().zip(0..).collect();
+    let mut links = Vec::new();
+    let nodes = modules.into_iter().map(|(path, mut followed)| {
+        let imports = std::mem::take(&mut followed.module.imports);
+        let imports = imports.into_iter().zip(followed.targets);
+        links.push(imports.filter_map(|(import, target)| Some((index[&target?], import.uses))));
+        Node {
+            is_entry: entries.contains(&path),
+            module: followed.module,
+            links: None,
+        }
+    });
+    let mut graph = Graph {
+        nodes: nodes.collect(),
+    };
+    for (by, imports) in links.into_iter().enumerate() {
+        for (target, uses) in imports {
+            graph.add_import(target);
+            for used in uses {
+                graph.add(target, used, by);
+            }
+        }
+    }
+    graph
 }
 
 struct Found {
@@ -107,39 +185,43 @@ fn read_workspace(root: &str, workspace: &Workspace, files: &[String]) -> Found 
 
 /// Follows the imports, one level at a time.
 fn follow(
-    entries: HashSet<String>,
+    entries: &mut HashSet<String>,
     project: &mut HashSet<String>,
     resolver: &Resolver,
-) -> HashSet<String> {
-    let mut used = entries.clone();
-    let mut level: Vec<String> = entries.into_iter().collect();
+) -> BTreeMap<String, Followed> {
+    let mut seen = entries.clone();
+    let mut modules = BTreeMap::new();
+    let mut level: Vec<String> = entries.iter().cloned().collect();
     while !level.is_empty() {
-        let found: Vec<(String, imports::Kind)> = level
-            .into_par_iter()
-            .flat_map_iter(|file| {
-                let source = fs::read(&file).unwrap_or_default();
-                let imports = imports::find(&file, &String::from_utf8_lossy(&source));
-                let found = imports.unwrap_or_default().imports.into_iter();
-                let found = found.filter_map(|import| {
-                    let path = resolver.resolve(&import.specifier, &file)?;
-                    EXTENSIONS
-                        .contains(&extension(&path))
-                        .then_some((path, import.kind))
-                });
-                found.collect::<Vec<_>>()
-            })
-            .collect();
+        let found = level.into_par_iter().map(|file| {
+            let source = fs::read(&file).unwrap_or_default();
+            let module = imports::find(&file, &String::from_utf8_lossy(&source));
+            let module = module.unwrap_or_default();
+            let targets = module.imports.iter().map(|import| {
+                let path = resolver.resolve(&import.specifier, &file)?;
+                EXTENSIONS.contains(&extension(&path)).then_some(path)
+            });
+            let targets = targets.collect();
+            (file, Followed { module, targets })
+        });
         level = Vec::new();
-        for (file, kind) in found {
-            if kind == imports::Kind::Entry {
-                project.insert(file.clone());
+        for (file, followed) in found.collect::<Vec<_>>() {
+            for (import, target) in followed.module.imports.iter().zip(&followed.targets) {
+                let Some(target) = target else {
+                    continue;
+                };
+                if import.kind == imports::Kind::Entry {
+                    project.insert(target.clone());
+                    entries.insert(target.clone());
+                }
+                if seen.insert(target.clone()) {
+                    level.push(target.clone());
+                }
             }
-            if used.insert(file.clone()) {
-                level.push(file);
-            }
+            modules.insert(file, followed);
         }
     }
-    used
+    modules
 }
 
 /// Declares globals, so nothing has to import it.

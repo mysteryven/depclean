@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 18 | 1511 | 547 | 1.1% |
+| [Knip](https://knip.dev) 6.58.0 | 28 | 1501 | 547 | 1.8% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case checks something that depclean doesn't report yet, such as unused files and exports.
@@ -941,21 +941,21 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 
 | Group | passed | failed | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: |
-| cli | 1 | 211 | 0 | 0.4% |
+| cli | 2 | 210 | 0 | 0.9% |
 | compilers | 0 | 18 | 28 | 0.0% |
 | dependencies | 1 | 69 | 3 | 1.4% |
 | e2e | 0 | 2 | 0 | 0.0% |
-| entry | 0 | 51 | 0 | 0.0% |
-| exports | 0 | 10 | 0 | 0.0% |
+| entry | 1 | 50 | 0 | 1.9% |
+| exports | 2 | 8 | 0 | 20.0% |
 | fix | 0 | 15 | 0 | 0.0% |
 | graph-explorer | 0 | 0 | 81 | – |
 | ignore | 0 | 20 | 0 | 0.0% |
 | ignore-exports-used-in-file | 0 | 16 | 0 | 0.0% |
-| imports | 0 | 27 | 5 | 0.0% |
+| imports | 1 | 26 | 5 | 3.7% |
 | infra | 11 | 25 | 0 | 30.5% |
 | language | 0 | 12 | 0 | 0.0% |
 | namespaces | 0 | 15 | 0 | 0.0% |
-| other | 0 | 16 | 8 | 0.0% |
+| other | 5 | 11 | 8 | 31.2% |
 | plugin-config | 1 | 72 | 2 | 1.3% |
 | plugins | 0 | 702 | 37 | 0.0% |
 | re-exports | 1 | 27 | 18 | 3.5% |
@@ -987,12 +987,12 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Read a nested .gitignore outside the workspace directories of a monorepo
 
 </details>
-<details><summary>❌ test/cli/cli-include.test.ts: 0 of 4</summary>
+<details><summary>❌ test/cli/cli-include.test.ts: 2 of 4</summary>
 
 - ❌ knip --include file,dep
-- ❌ knip --include files --include dependencies
+- ✅ knip --include files --include dependencies
 - ❌ knip --include files --include deps
-- ❌ knip --include files,dependencies
+- ✅ knip --include files,dependencies
 
 </details>
 <details><summary>❌ test/cli/cli-max-issues.test.ts: 0 of 1</summary>
@@ -1314,12 +1314,12 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ knip --version
 
 </details>
-<details><summary>❌ test/cli/config-preprocessor.test.ts: 1 of 8</summary>
+<details><summary>❌ test/cli/config-preprocessor.test.ts: 0 of 8</summary>
 
 - ❌ knip --preprocessor overrides config preprocessor
 - ❌ knip --strict with preprocessor in a workspace
 - ❌ knip --strict with preprocessor in config
-- ✅ knip exits without error when a preprocessor clears the hints
+- ❌ knip exits without error when a preprocessor clears the hints
 - ❌ knip with multiple preprocessors in config
 - ❌ knip with preprocessor in a workspace
 - ❌ knip with preprocessor in config
@@ -1844,12 +1844,12 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Keep a production project pattern that is also listed without the production marker
 
 </details>
-<details><summary>❌ test/entry/public-enum-members.test.ts: 0 of 4</summary>
+<details><summary>❌ test/entry/public-enum-members.test.ts: 1 of 4</summary>
 
 - ❌ Keep entry-exported enum members public with nsExports enabled
 - ❌ Keep entry-exported enum members public with nsTypes enabled
 - ❌ Keep internally unused enum members public when re-exported from an entry
-- ❌ Report public enum members when entry exports are included
+- ✅ Report public enum members when entry exports are included
 
 </details>
 <details><summary>❌ test/entry/self-reference-from-plugin.test.ts: 0 of 3</summary>
@@ -1881,11 +1881,11 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Report type of referenced default exports
 
 </details>
-<details><summary>❌ test/exports/duplicate-exports-alias.test.ts: 0 of 3</summary>
+<details><summary>❌ test/exports/duplicate-exports-alias.test.ts: 2 of 3</summary>
 
 - ❌ Ignore duplicate exports with @alias (JSDoc)
-- ❌ Report an alias of a default-only export as duplicate
-- ❌ Report an alias or a default export before the named export
+- ✅ Report an alias of a default-only export as duplicate
+- ✅ Report an alias or a default export before the named export
 
 </details>
 <details><summary>❌ test/exports/export-spread.test.ts: 0 of 1</summary>
@@ -2298,9 +2298,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Inline dynamic import loaders consume only the default export of modules that have one
 
 </details>
-<details><summary>❌ test/imports/namespace-arrays.test.ts: 0 of 1</summary>
+<details><summary>✅ test/imports/namespace-arrays.test.ts: 1 of 1</summary>
 
-- ❌ Treat namespace imports in array literals as opaque references
+- ✅ Treat namespace imports in array literals as opaque references
 
 </details>
 <details><summary>❌ test/imports/namespace-jsx.test.ts: 0 of 1</summary>
@@ -6051,28 +6051,28 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Suppressed issues keep their position, so an editor can render them
 
 </details>
-<details><summary>❌ test/suppressions-workspaces.test.ts: 0 of 4</summary>
+<details><summary>❌ test/suppressions-workspaces.test.ts: 1 of 4</summary>
 
 - ❌ --suppress-all -W accumulates across workspaces
 - ❌ --suppress-all without workspace filter covers both workspaces
-- ❌ Pruning after fix in one workspace preserves the other
+- ✅ Pruning after fix in one workspace preserves the other
 - ❌ Pruning in a workspace-scoped run leaves other workspaces untouched
 
 </details>
-<details><summary>❌ test/suppressions.test.ts: 0 of 12</summary>
+<details><summary>❌ test/suppressions.test.ts: 4 of 12</summary>
 
-- ❌ --suppress-all with --include merges with existing
+- ✅ --suppress-all with --include merges with existing
 - ❌ A consumer can rename its namespace alias without invalidating a suppression
 - ❌ Baseline: fixture produces expected issues without suppressions
 - ❌ Keep the declaring enum and namespace in member suppressions
-- ❌ Regular run auto-prunes stale suppressions
-- ❌ Regular run detects no change when suppressions match
+- ✅ Regular run auto-prunes stale suppressions
+- ✅ Regular run detects no change when suppressions match
 - ❌ Suppress type exports by their own names
 - ❌ applySuppressions filters matching issues
 - ❌ applySuppressions skips warn-level issue types
 - ❌ generateSuppressions creates correct structure
 - ❌ generateSuppressions skips warn-level issue types
-- ❌ generateSuppressions with --include only includes that type
+- ✅ generateSuppressions with --include only includes that type
 - ➖ mergeSuppressions combines two suppressions objects
 - ➖ mergeSuppressions preserves existing symbol metadata
 - ➖ mergeSuppressions preserves until on new symbols
