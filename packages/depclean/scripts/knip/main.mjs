@@ -2,6 +2,7 @@
 // the form of Knip's.
 import path from 'node:path';
 import { run } from './binary.mjs';
+import { checkOption } from './scope.mjs';
 
 const KINDS = [
   'files',
@@ -24,7 +25,7 @@ const KINDS = [
   'binaries',
 ];
 // These make no difference without the feature they are about.
-const HARMLESS = ['args', 'cwd', 'gitignore', 'isShowProgress', 'noSuppressions'];
+const HARMLESS = ['args', 'cwd', 'isShowProgress', 'noSuppressions'];
 
 const toList = (value) => [value].flat().map(String);
 const toInclude = (value) => ['--include', toList(value).join()];
@@ -49,10 +50,11 @@ const OPTIONS = {
 
 // Ignoring an option could make a test pass that isn't about what it says.
 function toArgs({ createdFrom: options }) {
-  if (options.gitignore === false) throw new Error('depclean always respects .gitignore');
   return Object.entries({ ...options, ...options.args }).flatMap(([name, value]) => {
     const isSet = value !== undefined && value !== false;
-    if (!isSet || HARMLESS.includes(name)) return [];
+    if (name !== 'gitignore' ? !isSet : value !== false) return [];
+    if (HARMLESS.includes(name)) return [];
+    checkOption(name);
     if (!OPTIONS[name]) throw new Error(`depclean has no option like ${name}`);
     return OPTIONS[name](value);
   });
