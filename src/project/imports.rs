@@ -563,18 +563,30 @@ impl<'s, 'a> Finder<'s, 'a> {
             && !properties.any(|property| property.is_spread());
         is_plain
             && matches!(member.property.name.as_str(), "mock" | "doMock")
-            && matches!(object.name.as_str(), "vi" | "rs" | "rstest")
-            && self.is_from(object, &["vitest", "@rstest/core"])
+            && self.is_test_api(object)
     }
 
-    /// Whether a name is an import from one of these modules.
-    fn is_from(&self, name: &IdentifierReference, modules: &[&str]) -> bool {
+    /// Whether a name is an import of what mocks modules in Vitest or Rstest.
+    fn is_test_api(&self, name: &IdentifierReference) -> bool {
         let scoping = self.semantic.scoping();
         let symbol = scoping.get_reference(name.reference_id()).symbol_id();
-        let declaration = symbol.map(|symbol| scoping.symbol_declaration(symbol));
-        let import = declaration.map(|id| self.semantic.nodes().parent_kind(id));
-        matches!(import, Some(AstKind::ImportDeclaration(import))
-            if import.source.value.as_str().is_some_and(|name| modules.contains(&name)))
+        let Some(id) = symbol.map(|symbol| scoping.symbol_declaration(symbol)) else {
+            return false;
+        };
+        let nodes = self.semantic.nodes();
+        let AstKind::ImportSpecifier(specifier) = nodes.kind(id) else {
+            return false;
+        };
+        let AstKind::ImportDeclaration(import) = nodes.parent_kind(id) else {
+            return false;
+        };
+        matches!(
+            (
+                import.source.value.as_str(),
+                specifier.imported.name().as_str()
+            ),
+            (Some("vitest"), "vi") | (Some("@rstest/core"), "rs" | "rstest")
+        )
     }
 
     fn read_member_of(&mut self, import: usize, name: &str) {

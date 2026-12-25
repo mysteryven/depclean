@@ -5,7 +5,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::{
-    ast::{method_options, values_of},
+    ast::{exported, method_options, values_of},
     babel, is_internal, names, one_or_more, vite, ConfigFile, FromProgram, Input, Plugin, PLUGIN,
 };
 use crate::{
@@ -25,8 +25,7 @@ fn entries<'p>(patterns: impl IntoIterator<Item = &'p str>) -> Vec<Input> {
     patterns.into_iter().map(Input::entry).collect()
 }
 
-/// Entry files that tests don't use, with their full path.
-fn in_dir(dir: &str, pattern: &str) -> Input {
+pub fn in_dir(dir: &str, pattern: &str) -> Input {
     Input::entry(match pattern.strip_prefix('!') {
         Some(pattern) => format!("!{}", join(dir, pattern)),
         None => join(dir, pattern),
@@ -60,6 +59,18 @@ pub fn mocha_reporter(name: &str) -> Option<Input> {
     (!is_built_in).then(|| Input::module(name))
 }
 
+/// The pattern for tests in a directory.
+pub fn mocha_files<'e>(extensions: impl IntoIterator<Item = &'e str>) -> String {
+    let extensions = extensions.into_iter().flat_map(|names| names.split(','));
+    let extensions = extensions.map(|name| name.trim_start_matches('.'));
+    let extensions: Vec<&str> = extensions.collect();
+    match extensions[..] {
+        [] => "*.{js,cjs,mjs}".to_string(),
+        [extension] => format!("*.{extension}"),
+        _ => format!("*.{{{}}}", extensions.join(",")),
+    }
+}
+
 pub const MOCHA: Plugin = Plugin {
     name: "mocha",
     enablers: &["mocha"],
@@ -68,16 +79,9 @@ pub const MOCHA: Plugin = Plugin {
     resolve_config: Some(|config, file| {
         let dir = file.project.dir;
         let list = |key| strings(config.get(key));
-        let extensions = list("extension").into_iter();
-        let extensions = extensions.flat_map(|names| names.split(','));
-        let extensions = extensions.map(|name| name.trim_start_matches('.'));
-        let mut extensions = extensions.collect::<Vec<_>>().join(",");
-        if extensions.is_empty() {
-            extensions = "js,cjs,mjs".to_string();
-        }
         let is_recursive = config.get("recursive") == Some(&Value::Bool(true));
         let below = if is_recursive { "**/" } else { "" };
-        let files = format!("{below}*.{{{extensions}}}");
+        let files = format!("{below}{}", mocha_files(list("extension")));
 
         let specs = list("spec").into_iter().map(|path| {
             let is_dir = Path::new(&join(dir, path)).is_dir();
@@ -152,7 +156,8 @@ pub const AVA: Plugin = Plugin {
 
 /// What a command in a configuration file uses. The program can be a global one.
 fn run_in(file: &ConfigFile, command: &str, dir: &str) -> Vec<Input> {
-    let inputs = file.commands([command]).into_iter().map(|mut input| {
+    let inputs = file.project.commands_in(dir, [command], file.path);
+    let inputs = inputs.into_iter().map(|mut input| {
         input.is_optional |= input.kind == Kind::Binary;
         input.dir.get_or_insert_with(|| dir.to_string());
         input
@@ -360,7 +365,13 @@ fn find_in_karma(config: &Value, file: &ConfigFile) -> Vec<Input> {
     });
     let mut inputs: Vec<Input> = frameworks.collect();
     match config.get("plugins") {
-        Some(plugins) => inputs.extend(strings(Some(plugins)).into_iter().map(Input::module)),
+        Some(plugins) => {
+            let plugins = strings(Some(plugins)).into_iter();
+            inputs.extend(plugins.map(|name| match is_internal(name) {
+                true => Input::module(name),
+                false => Input::package(name),
+            }));
+        }
         None => {
             let names = file.project.listed("devDependencies").into_iter();
             let names = names.filter(|name| name.starts_with("karma-"));
@@ -465,43 +476,48 @@ pub const WEBDRIVER_IO: Plugin = Plugin {
     name: "webdriver-io",
     enablers: &["@wdio/cli"],
     config: &["wdio.conf.{js,cjs,mjs,ts,cts,mts}"],
-    resolve_config: Some(|config, file| {
-        let Some(config) = config.get("config") else {
-            return Vec::new();
-        };
-        let suites = config.get("suites").and_then(Value::as_object);
-        let suites = suites.into_iter().flat_map(|suites| suites.values());
-        let specs = config.get("specs").into_iter().chain(suites);
-        let specs = specs
-            .flat_map(one_or_more)
-            .flat_map(|specs| strings(Some(specs)));
-        let mut inputs: Vec<Input> = specs.map(|path| in_dir(file.dir(), path)).collect();
-        let runner = text(config, "/runner").or_else(|| text(config, "/runner/0"));
-        let kinds = [
-            ("framework", strings(config.get("framework"))),
-            ("runner", vec![runner.unwrap_or("local")]),
-            ("reporter", names(config.get("reporters"))),
-            ("service", names(config.get("services"))),
-        ];
-        for (kind, names) in kinds {
-            let names = names.into_iter();
-            let names = names.filter(|name| !name.starts_with("file://") && !is_internal(name));
-            inputs.extend(names.map(|name| {
-                if name.starts_with('@') {
-                    return Input::package(name);
-                }
-                let name = name.to_lowercase();
-                let community = format!("wdio-{name}-{kind}");
-                Input::package(match file.project.is_listed(&community) {
-                    true => community,
-                    false => format!("@wdio/{name}-{kind}"),
-                })
-            }));
+    resolve_program: Some(|program, file| {
+        let config = exported(program, file, "config");
+        FromProgram {
+            inputs: config.map_or(Vec::new(), |config| find_in_webdriver(&config, file)),
+            is_complete: true,
         }
-        inputs
     }),
     ..PLUGIN
 };
+
+fn find_in_webdriver(config: &Value, file: &ConfigFile) -> Vec<Input> {
+    let suites = config.get("suites").and_then(Value::as_object);
+    let suites = suites.into_iter().flat_map(|suites| suites.values());
+    let specs = config.get("specs").into_iter().chain(suites);
+    let specs = specs
+        .flat_map(one_or_more)
+        .flat_map(|specs| strings(Some(specs)));
+    let mut inputs: Vec<Input> = specs.map(|path| in_dir(file.dir(), path)).collect();
+    let runner = text(config, "/runner").or_else(|| text(config, "/runner/0"));
+    let kinds = [
+        ("framework", strings(config.get("framework"))),
+        ("runner", vec![runner.unwrap_or("local")]),
+        ("reporter", names(config.get("reporters"))),
+        ("service", names(config.get("services"))),
+    ];
+    for (kind, names) in kinds {
+        let names = names.into_iter();
+        let names = names.filter(|name| !name.starts_with("file://") && !is_internal(name));
+        inputs.extend(names.map(|name| {
+            if name.starts_with('@') {
+                return Input::package(name);
+            }
+            let name = name.to_lowercase();
+            let community = format!("wdio-{name}-{kind}");
+            Input::package(match file.project.is_listed(&community) {
+                true => community,
+                false => format!("@wdio/{name}-{kind}"),
+            })
+        }));
+    }
+    inputs
+}
 
 pub const TSD: Plugin = Plugin {
     name: "tsd",
@@ -536,6 +552,13 @@ pub const NYC: Plugin = Plugin {
 
 const BORP_TESTS: &str = "**/*.test.{js,mjs,cjs,ts,mts,cts}";
 
+/// The module of `./a.js:out.txt`.
+pub fn borp_reporter(name: &str) -> Option<Input> {
+    let name = name.split(':').next().unwrap_or(name);
+    let is_built_in = ["spec", "tap", "dot", "junit", "lcov", "gh"].contains(&name);
+    (!is_built_in).then(|| Input::module(name))
+}
+
 pub const BORP: Plugin = Plugin {
     name: "borp",
     enablers: &["borp"],
@@ -547,10 +570,7 @@ pub const BORP: Plugin = Plugin {
             None => vec![Input::entry(BORP_TESTS)],
         };
         let reporters = strings(config.get("reporters")).into_iter();
-        let reporters = reporters.filter_map(|name| name.split(':').next());
-        let built_in = ["spec", "tap", "dot", "junit", "lcov", "gh"];
-        let reporters = reporters.filter(|name| !built_in.contains(name));
-        inputs.extend(reporters.map(Input::module));
+        inputs.extend(reporters.filter_map(borp_reporter));
         inputs
     }),
     ..PLUGIN
@@ -828,13 +848,20 @@ fn find_in_rstest(config: &Value, root: &str, top: &str, file: &ConfigFile) -> V
             None => vec![RSTEST_TESTS],
         };
         patterns.push(RSTEST_MOCKS);
-        let patterns = patterns.into_iter();
-        inputs.extend(patterns.map(|pattern| in_dir(root, &to_root(pattern))));
         let excluded = config.get("exclude");
         let excluded = excluded.map(|own| own.get("patterns").unwrap_or(own));
         let excluded = strings(excluded).into_iter();
-        let excluded = excluded.map(|pattern| format!("!{}", join(root, &to_root(pattern))));
-        inputs.extend(excluded.map(Input::entry));
+        let excluded = excluded.map(|pattern| format!("!{pattern}"));
+        let patterns = patterns.into_iter().map(String::from).chain(excluded);
+        let patterns: Vec<String> = patterns.map(|pattern| to_root(&pattern)).collect();
+        // Other projects can have the files that this one excludes.
+        match patterns.iter().any(|pattern| pattern.starts_with('!')) {
+            true => {
+                let files = file.project.glob(root, &patterns).into_iter();
+                inputs.extend(files.map(|path| Input::new(Kind::File, path)));
+            }
+            false => inputs.extend(patterns.iter().map(|pattern| in_dir(root, pattern))),
+        }
     }
     let environment = config.get("testEnvironment");
     let environment = environment.and_then(|own| own.as_str().or_else(|| text(own, "/name")));

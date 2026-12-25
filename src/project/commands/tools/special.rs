@@ -188,14 +188,7 @@ fn vitest(args: &Args, context: &Context) -> Vec<Input> {
 }
 
 fn mocha(args: &Args, context: &Context) -> Vec<Input> {
-    let extensions = args.all("extension").flat_map(|names| names.split(','));
-    let extensions = extensions.map(|name| name.strip_prefix('.').unwrap_or(name));
-    let extensions: Vec<&str> = extensions.collect();
-    let suffix = match extensions[..] {
-        [] => "*.{js,cjs,mjs}".to_string(),
-        [extension] => format!("*.{extension}"),
-        _ => format!("*.{{{}}}", extensions.join(",")),
-    };
+    let suffix = testing::mocha_files(args.all("extension"));
     let rest = args.rest.iter().filter(|arg| !arg.starts_with('-'));
     let files = args.positionals.iter().chain(rest).map(String::as_str);
     let files = files.chain(args.all("spec")).chain(args.all("file"));
@@ -732,6 +725,87 @@ pub fn find(binary: &str) -> Option<Tool> {
                 path.map(|path| config("webdriver-io", path))
                     .into_iter()
                     .collect()
+            },
+            ..TOOL
+        },
+        "borp" => Tool {
+            plugin: "borp",
+            booleans: &[
+                "coverage",
+                "watch",
+                "only",
+                "no-timeout",
+                "expose-gc",
+                "check-coverage",
+                "coverage-html",
+            ],
+            aliases: &[
+                ("coverage", &["C"]),
+                ("watch", &["w"]),
+                ("only", &["o"]),
+                ("reporter", &["r"]),
+                ("pattern", &["p"]),
+                ("ignore", &["i"]),
+                ("timeout", &["t"]),
+                ("concurrency", &["c"]),
+                ("coverage-exclude", &["X"]),
+            ],
+            others: |args, _| {
+                let files = args.positionals.iter().map(String::as_str);
+                let files = files.chain(args.all("pattern")).map(entry);
+                let reporters = args.all("reporter").filter_map(testing::borp_reporter);
+                files.chain(reporters).collect()
+            },
+            ..TOOL
+        },
+        "jasmine" => Tool {
+            plugin: "jasmine",
+            booleans: &["color", "fail-fast", "list-not-applicable", "no-color"],
+            config: &["config"],
+            modules: &["require", "reporter"],
+            others: |args, _| {
+                let commands = ["init", "examples", "help", "version"];
+                let files = args.positionals.iter().map(String::as_str);
+                // The rest are for environment variables.
+                let files = files.filter(|arg| !commands.contains(arg) && !arg.contains('='));
+                files.map(entry).collect()
+            },
+            ..TOOL
+        },
+        "rstest" => Tool {
+            plugin: "rstest",
+            others: |args, _| {
+                let environment = args.get("testEnvironment").filter(|name| *name != "node");
+                environment.map(package).into_iter().collect()
+            },
+            ..CONFIGURED
+        },
+        "web-test-runner" | "wtr" => Tool {
+            plugin: "web-test-runner",
+            strings: &[&["files"]],
+            booleans: &[
+                "coverage",
+                "debug",
+                "help",
+                "manual",
+                "node-resolve",
+                "open",
+                "playwright",
+                "preserve-symlinks",
+                "puppeteer",
+                "static-logging",
+                "update-snapshots",
+                "watch",
+            ],
+            config: &["config"],
+            others: |args, context| {
+                let files = args.positionals.iter().chain(&args.rest);
+                let files = files.map(String::as_str).chain(args.all("files"));
+                let files = files.map(|path| testing::in_dir(&context.dir, path));
+                let launcher = ["puppeteer", "playwright"].into_iter();
+                let launcher = launcher.filter(|name| args.has(name));
+                let launcher = launcher.map(|name| package(format!("@web/test-runner-{name}")));
+                files.chain(launcher).collect()
             },
             ..TOOL
         },

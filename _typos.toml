@@ -5,3 +5,5 @@ extend-exclude = ["packages/depclean/test/", "third_party/", "COMPATIBILITY.md",
 [default.extend-words]
 # Short for pnpm.
 pn = "pn"
+# A test runner.
+evalite = "evalite"

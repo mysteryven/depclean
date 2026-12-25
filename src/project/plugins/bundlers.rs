@@ -5,7 +5,7 @@ use oxc_ast::ast::Program;
 use serde_json::Value;
 
 use super::{
-    ast::{instance_options, values_of},
+    ast::values_of,
     babel, is_internal, names, one_or_more, texts,
     vite::{find_aliases, root_alias},
     ConfigFile, FromProgram, Input, Plugin, Project, PLUGIN,
@@ -284,7 +284,6 @@ pub const WEBPACK: Plugin = Plugin {
     name: "webpack",
     enablers: &["webpack", "webpack-cli"],
     config: &["webpack.config.{js,ts,mjs,cjs,mts,cts}"],
-    resolve_program: Some(provided),
     resolve_config: Some(|config, file| {
         let mut inputs = find_in_webpack(config, file);
         inputs.push(Input::package("webpack-cli").optional(true));
@@ -315,26 +314,19 @@ pub const RSPACK: Plugin = Plugin {
     ..WEBPACK
 };
 
-/// `new ProvidePlugin({ $: "jquery" })` adds imports to the code.
-fn provided(program: &Program, file: &ConfigFile) -> FromProgram {
-    let options = instance_options(program, file, "ProvidePlugin");
-    let modules = options.iter().filter_map(Value::as_object);
-    let modules = modules.flat_map(|modules| modules.values());
-    let modules = modules.filter_map(|module| strings(Some(module)).first().copied());
-    FromProgram {
-        inputs: modules
-            .map(|name| Input::module(name).production())
-            .collect(),
-        is_complete: false,
-    }
-}
-
 fn find_in_webpack(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let mut inputs = Vec::new();
     for config in one_or_more(config) {
         for rule in rules_of(config.pointer("/module/rules")) {
             inputs.extend(find_loaders(rule));
         }
+        // `new ProvidePlugin({ $: "jquery" })` adds imports to the code.
+        let plugins = config.get("plugins").map_or(&[][..], one_or_more).iter();
+        let provided = plugins.filter_map(|plugin| plugin.get("ProvidePlugin")?.as_object());
+        let provided = provided.flat_map(|modules| modules.values());
+        let provided = provided.filter_map(|module| strings(Some(module)).first().copied());
+        inputs.extend(provided.map(|name| Input::module(name).production()));
+
         let context = config.get("context").and_then(Value::as_str);
         let dir = join(file.project.dir, context.unwrap_or("."));
         let mut entries = entries_of(config.get("entry"));
@@ -419,7 +411,6 @@ pub const RSBUILD: Plugin = Plugin {
     name: "rsbuild",
     enablers: &["@rsbuild/core"],
     config: &["rsbuild*.config.{mjs,ts,js,cjs,mts,cts}"],
-    resolve_program: Some(provided),
     resolve_config: Some(|config, file| {
         let root = config.get("root").and_then(Value::as_str);
         let root = join(file.project.dir, root.unwrap_or("."));

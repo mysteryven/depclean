@@ -599,6 +599,17 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                 };
                 Some(join(&join(cwd, dirname(base)), path).into())
             }
+            // An object with the arguments, by the name of the class.
+            Expression::NewExpression(new) => {
+                self.limits.variant?;
+                let name = match &new.callee {
+                    Expression::Identifier(name) => name.name.as_str(),
+                    Expression::StaticMemberExpression(member) => member.property.name.as_str(),
+                    _ => return None,
+                };
+                let options = self.arguments(&new.arguments, depth).into_iter().next();
+                Some(json!({ name: options.flatten() }))
+            }
             Expression::StaticMemberExpression(member) => {
                 let name = member.property.name.as_str();
                 if matches!(&member.object, Expression::ImportMeta(_)) {
@@ -698,7 +709,12 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                 let is_object = |name: &str| matches!(&callee.object, Expression::Identifier(object) if object.name == name);
                 match callee.property.name.as_str() {
                     // A path into the package.
-                    "resolve" if is_object("require") => return arguments().into_iter().next(),
+                    "resolve"
+                        if is_object("require")
+                            || matches!(callee.object, Expression::ImportMeta(_)) =>
+                    {
+                        return arguments().into_iter().next()
+                    }
                     "filter" | "sort" | "reverse" => return self.evaluate(&callee.object, depth),
                     "concat" => {
                         let object = self.evaluate(&callee.object, depth);
@@ -744,7 +760,10 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             _ => return None,
         };
         let is_object = |name: &str| object.is_some_and(|object| object.is_specific_id(name));
-        if object.is_none() {
+        // Functions of the project that combine configurations change them, so for
+        // those it's better to combine all of them, as with the ones of packages.
+        let objects = arguments.iter().flatten().filter(|value| value.is_object());
+        if object.is_none() && objects.count() < 2 {
             let value = match self.names.get(name) {
                 Some(Binding::Import(source, name)) => self.load(source, name),
                 Some(_) => self.apply(&call.callee, &arguments, depth),
@@ -845,6 +864,10 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                 Binding::Function(function) => self.returned_by(function, arguments, depth),
                 _ => None,
             },
+            // `require("./a")` gives what the function returns.
+            Expression::CallExpression(call) if call.callee.is_specific_id("require") => {
+                self.call(call, depth)
+            }
             _ => None,
         }
     }
@@ -1156,5 +1179,40 @@ mod tests {
         let found = parse_variants(Path::new("/a/a.js"), source, "/l");
         let expected = ["h", "/l/i"].map(|f| json!({ "/b": "c/d/e", "f": f, "j": null }));
         assert_eq!(found, expected);
+    }
+
+    #[test]
+    fn variants() {
+        let cases = [
+            (
+                "export default ({ mode }) => mode === 'a' ? { b: 'x' } : { c: 'y' }",
+                vec![json!({ "b": "x" }), json!({ "c": "y" })],
+            ),
+            (
+                "module.exports = () => { if (a) return { b: 'x' }; return { c: 'y' } }",
+                vec![json!({ "b": "x" }), json!({ "c": "y" })],
+            ),
+            (
+                "export default { a: resolve('b'), c: new URL('./d', import.meta.url), e }",
+                vec![json!({ "a": "/p/b", "c": "/p/x/d", "e": null })],
+            ),
+            (
+                "const a = (b, c) => ({ [b]: c }); export default { ...a('d', 'e') }",
+                vec![json!({ "d": "e" })],
+            ),
+            (
+                "function mix(a, b) { a.c = b.c; return a } module.exports = mix({ d: ['1'] }, { c: 'y', d: ['3'] })",
+                vec![json!({ "c": "y", "d": ["1", "3"] })],
+            ),
+            (
+                "module.exports = { a: [new b.ProvidePlugin({ c: 'd' })] }",
+                vec![json!({ "a": [{ "ProvidePlugin": { "c": "d" } }] })],
+            ),
+        ];
+        for (source, expected) in cases {
+            let mut found = parse_variants(Path::new("/p/x/a.js"), source, "/p");
+            found.sort_by_key(Value::to_string);
+            assert_eq!(found, expected, "{source}");
+        }
     }
 }
