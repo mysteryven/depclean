@@ -114,8 +114,10 @@ pub fn find_issues(
     entries.extend(started.iter().cloned());
     project.extend(started.iter().cloned());
     let code = scripts::CodeReader::new(root, config, workspaces, &files, &resolver, &ignores);
+    let package_names = uses::Names::new(workspaces)?;
     let mut follower = Follower {
         root,
+        names: &package_names,
         workspaces,
         files: &files,
         resolver: &resolver,
@@ -216,11 +218,16 @@ pub fn find_issues(
         };
         let used: HashSet<&str> = modules.keys().map(String::as_str).collect();
         // The other half makes more of code that is invalid.
-        let mut done = HashSet::new();
+        let mut seen = uses::Seen {
+            names: &package_names,
+            done: HashSet::new(),
+            named: HashMap::new(),
+        };
         for (path, followed) in &modules {
             if project.contains(path) || resolver.git.is_ignored(path) {
                 finder.read(path, followed, &|_| true, true);
-                done.extend(followed.is_valid.then_some(path.as_str()));
+                seen.done.extend(followed.is_valid.then_some(path.as_str()));
+                seen.named.insert(path, followed.named.clone());
             }
         }
         let dirs = Dirs::new(root, &files, workspaces);
@@ -232,12 +239,14 @@ pub fn find_issues(
             let others = project
                 .par_iter()
                 .filter(|file| !modules.contains_key(*file));
-            let others = others.map(|file| (file, read_file(file, &resolver, &reader)));
+            let others =
+                others.map(|file| (file, read_file(file, &resolver, &reader, &package_names)));
             for (path, followed) in others.collect::<BTreeMap<_, _>>() {
                 let nested = dirs.nested(path);
                 let is_counted = |name: &str| !nested.is_some_and(|own| declares(own, name));
                 finder.read(path, &followed, &is_counted, nested.is_none());
-                done.extend(followed.is_valid.then_some(path.as_str()));
+                seen.done.extend(followed.is_valid.then_some(path.as_str()));
+                seen.named.insert(path, followed.named);
             }
         }
         // What makes the missing code can take it from other workspaces.
@@ -250,7 +259,7 @@ pub fn find_issues(
             (false, true) => uses::Scope::Used(&used),
             (false, false) => uses::Scope::All,
         };
-        uses::find(root, &files, &dirs, &scope, &done, options, finder.packages)?;
+        uses::find(root, &files, &dirs, &scope, &seen, options, finder.packages)?;
         let found = finder.finish(workspaces, options)?;
         // The commands of a file can need the same package.
         let is_known = |issue: &Issue| {
@@ -686,6 +695,8 @@ struct UsedPackage {
 /// A module, and the file that each of its imports resolves to.
 struct Followed {
     is_valid: bool,
+    /// The packages that it names, also in other ways than imports.
+    named: Vec<usize>,
     module: Module,
     targets: Vec<Option<String>>,
     /// The imports of files that don't exist.
@@ -850,7 +861,7 @@ type UsedSubpaths = HashSet<(String, String)>;
 type Declared = HashMap<String, BTreeSet<String>>;
 
 /// Reads a file, and finds what its imports lead to.
-fn read_file(file: &str, resolver: &Resolver, reader: &Reader) -> Followed {
+fn read_file(file: &str, resolver: &Resolver, reader: &Reader, names: &uses::Names) -> Followed {
     let source = fs::read(file).unwrap_or_default();
     let module = reader.read(file, &String::from_utf8_lossy(&source));
     let is_valid = module.is_some();
@@ -890,6 +901,7 @@ fn read_file(file: &str, resolver: &Resolver, reader: &Reader) -> Followed {
     let targets = targets.collect();
     Followed {
         is_valid,
+        named: names.find(&source),
         module,
         targets,
         missing,
@@ -905,6 +917,7 @@ struct Follower<'r, 'w> {
     files: &'r [String],
     resolver: &'r Resolver,
     reader: &'r Reader<'r>,
+    names: &'r uses::Names,
     tools: HashSet<Tool>,
     code: scripts::CodeReader<'r>,
     entries: HashSet<String>,
@@ -1031,7 +1044,10 @@ impl Follower<'_, '_> {
     /// Follows the imports, one level at a time.
     fn follow(&mut self) -> (BTreeMap<String, Followed>, UsedSubpaths, Declared) {
         let Self {
-            resolver, reader, ..
+            resolver,
+            reader,
+            names,
+            ..
         } = *self;
         let mut subpaths = UsedSubpaths::new();
         let mut declared = Declared::new();
@@ -1047,7 +1063,7 @@ impl Follower<'_, '_> {
         let mut level: Vec<String> = self.entries.iter().cloned().collect();
         while !level.is_empty() {
             let found = level.into_par_iter().map(|file| {
-                let followed = read_file(&file, resolver, reader);
+                let followed = read_file(&file, resolver, reader, names);
                 (file, followed)
             });
             level = Vec::new();

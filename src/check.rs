@@ -156,6 +156,8 @@ pub struct Reads<'a> {
     pub text: Regex,
     /// The imports of these files are known already.
     pub done: &'a HashSet<&'a str>,
+    /// These are known not to have the text.
+    pub skipped: HashSet<&'a str>,
 }
 
 pub struct Checker<'a> {
@@ -290,12 +292,16 @@ impl<'a> Checker<'a> {
     /// What is left to find in code, if there is no need to parse all of it.
     fn check_known(&self, path: &Path, parser: Parser) -> Option<Vec<String>> {
         let reads = self.reads.filter(|_| parser.is_code())?;
+        let is_in = |files: &HashSet<&str>| path.to_str().is_some_and(|path| files.contains(path));
+        if is_in(&reads.skipped) {
+            return Some(Vec::new());
+        }
         let source = fs::read(path).unwrap_or_default();
         if !reads.text.is_match(&source) {
             return Some(Vec::new());
         }
-        let is_done = path.to_str().is_some_and(|path| reads.done.contains(path));
-        is_done.then(|| mentions::find_in_code(&String::from_utf8_lossy(&source), self.deps))
+        is_in(reads.done)
+            .then(|| mentions::find_in_code(&String::from_utf8_lossy(&source), self.deps))
     }
 
     fn check_special(&self, path: &Path, root: &Path) -> Result<Vec<String>, String> {
