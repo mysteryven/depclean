@@ -53,7 +53,11 @@ fn finds_unused_files() {
     let result = run(&["--include=all"]);
     let cycles = run(&["--cycles"]);
     fs::remove_dir_all(&dir).unwrap();
-    let (output, code) = result.unwrap();
+    let depclean::Output {
+        report: output,
+        code,
+        ..
+    } = result.unwrap();
     let report: Value = serde_json::from_str(&output).unwrap();
     let unused = ["packages/x/other.js", "src/unused-too.ts", "src/unused.ts"];
     let files = report["issues"]["files"].as_object().unwrap();
@@ -68,6 +72,10 @@ fn finds_unused_files() {
     assert_eq!(missing[0]["symbol"], "./missing");
     assert_eq!(code, 1);
     // `new URL()` doesn't import, so there is no cycle.
-    let (output, code) = cycles.unwrap();
+    let depclean::Output {
+        report: output,
+        code,
+        ..
+    } = cycles.unwrap();
     assert_eq!((output.contains("cycles"), code), (false, 0));
 }

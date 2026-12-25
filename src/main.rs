@@ -16,14 +16,17 @@ fn main() -> ExitCode {
         .map_err(|error| (error.to_string(), 2))
         .and_then(|pool| pool.install(|| depclean::run_on_github(&args, repository.as_deref())));
     match result {
-        Ok((output, code)) => {
+        Ok(output) => {
             // Nothing is left to do if the reader is gone.
-            if !output.is_empty() {
-                let _ = writeln!(io::stdout(), "{output}");
-            } else if is_watched() && !args.iter().any(|arg| arg == "--quiet") {
+            if !output.report.is_empty() {
+                let _ = writeln!(io::stdout(), "{}", output.report);
+            } else if output.code == 0 && is_watched() && !args.iter().any(|arg| arg == "--quiet") {
                 let _ = writeln!(io::stderr(), "No issues found");
             }
-            ExitCode::from(code)
+            if !output.notes.is_empty() {
+                let _ = writeln!(io::stderr(), "{}", output.notes);
+            }
+            ExitCode::from(output.code)
         }
         Err((message, code)) => {
             eprintln!("{message}");

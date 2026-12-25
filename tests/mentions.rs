@@ -23,7 +23,7 @@ fn unused(file: &str, content: &str, deps: &[&str]) -> Vec<String> {
     fs::write(dir.join("package.json"), manifest.to_string()).unwrap();
     let run = |option: &str| {
         let args = [&dir.to_string_lossy(), option].map(String::from);
-        let (output, _) = depclean::run(&args).unwrap();
+        let output = depclean::run(&args).unwrap().report;
         serde_json::from_str::<Value>(&output).unwrap()
     };
     let depcheck = run("--json");
@@ -113,7 +113,7 @@ fn workspaces_use_packages_of_the_root() {
     let args = [dir.to_string_lossy().into_owned(), "--json".to_string()];
     let result = depclean::run(&args);
     fs::remove_dir_all(&dir).unwrap();
-    let report: Value = serde_json::from_str(&result.unwrap().0).unwrap();
+    let report: Value = serde_json::from_str(&result.unwrap().report).unwrap();
     assert_eq!(report["dependencies"], json!(["b", "c"]));
     assert_eq!(report["missing"], json!({}));
 }

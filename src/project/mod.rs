@@ -18,7 +18,7 @@ use self::{
     issues::{Settings, DEPENDENCIES, EXPORTS},
 };
 
-use crate::{package::read_json, path};
+use crate::{package::read_json, path, Output};
 
 mod args;
 mod calls;
@@ -61,7 +61,9 @@ pub fn has_option(arg: &str) -> bool {
         "--include",
         "--include-entry-exports",
         "--include-subpath-exports",
+        "--no-config-hints",
         "--no-exit-code",
+        "--no-tag-hints",
         "--production",
         "--reporter",
         "--strict",
@@ -91,14 +93,18 @@ struct Options {
     mode: Mode,
     format: Format,
     has_exit_code: bool,
+    has_config_hints: bool,
+    has_tag_hints: bool,
 }
 
 /// Returns what to print, and the exit code. `repository` is there if GitHub is to
 /// show the issues.
-pub fn run(args: &[String], repository: Option<&str>) -> Result<(String, u8), String> {
+pub fn run(args: &[String], repository: Option<&str>) -> Result<Output, String> {
     let mut options = Options {
         dir: ".".to_string(),
         has_exit_code: true,
+        has_config_hints: true,
+        has_tag_hints: true,
         ..Options::default()
     };
     let mut args = args.iter();
@@ -134,6 +140,8 @@ pub fn run(args: &[String], repository: Option<&str>) -> Result<(String, u8), St
                 }
             }
             "--no-exit-code" => options.has_exit_code = false,
+            "--no-config-hints" => options.has_config_hints = false,
+            "--no-tag-hints" => options.has_tag_hints = false,
             _ if name.starts_with('-') => return Err(format!("Unknown option: {name}")),
             _ => options.dir = arg.clone(),
         }
@@ -164,7 +172,23 @@ pub fn run(args: &[String], repository: Option<&str>) -> Result<(String, u8), St
     let ours = crate::Options::read(std::slice::from_ref(&root))?;
     let report = files::find_issues(&root, &config, &workspaces, &names, &settings, &ours)?;
     let mut kinds = report.issues.iter().map(|issue| issue.kind);
-    let has_issue = kinds.any(|kind| settings.severity(kind) == "error") && options.has_exit_code;
+    let mut is_failure = kinds.any(|kind| settings.severity(kind) == "error");
+    let mut notes = Vec::new();
+    if let Format::Text = options.format {
+        // What is of no use in production can be there for the rest.
+        let has_config_hints = options.has_config_hints && !config.mode.is_production();
+        let is_wanted = |key: &str| config.get(key) == Some(&Value::Bool(true));
+        let hints = has_config_hints.then(|| hints::describe(&report, &settings, &config.place));
+        if let Some(text) = hints.flatten() {
+            is_failure |= is_wanted("treatConfigHintsAsErrors");
+            notes.push(text);
+        }
+        let tags = options.has_tag_hints.then(|| hints::describe_tags(&report));
+        if let Some(text) = tags.flatten() {
+            is_failure |= is_wanted("treatTagHintsAsErrors");
+            notes.push(text);
+        }
+    }
     let output = match options.format {
         Format::Json => report::to_json(&report, &settings),
         Format::Details => to_details(&report, &settings, &workspaces),
@@ -176,7 +200,11 @@ pub fn run(args: &[String], repository: Option<&str>) -> Result<(String, u8), St
             text
         }
     };
-    Ok((output, has_issue.into()))
+    Ok(Output {
+        report: output,
+        notes: notes.join("\n"),
+        code: (is_failure && options.has_exit_code).into(),
+    })
 }
 
 fn to_details(report: &Report, settings: &Settings, workspaces: &[Workspace]) -> String {

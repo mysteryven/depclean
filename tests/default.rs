@@ -13,9 +13,9 @@ fn create(name: &str, files: &[(&str, &str)]) -> PathBuf {
 /// Runs without options, as in CI.
 fn run(name: &str, files: &[(&str, &str)]) -> (String, u8) {
     let dir = create(name, files);
-    let result = depclean::run(&[dir.to_string_lossy().into_owned()]).unwrap();
+    let output = depclean::run(&[dir.to_string_lossy().into_owned()]).unwrap();
     fs::remove_dir_all(&dir).unwrap();
-    result
+    (output.report, output.code)
 }
 
 #[test]
@@ -117,14 +117,14 @@ fn marks_lines_on_github() {
     let dir = create("github", &[("app, 1/package.json", manifest)]);
     let root = fs::canonicalize(&dir).unwrap();
     let app = root.join("app, 1").to_string_lossy().into_owned();
-    let (output, code) = depclean::run_on_github(&[app], root.to_str()).unwrap();
+    let output = depclean::run_on_github(&[app], root.to_str()).unwrap();
     fs::remove_dir_all(&dir).unwrap();
-    let last = output.lines().last().unwrap();
+    let last = output.report.lines().last().unwrap();
     assert_eq!(
         last,
         "::error file=app%2C 1/package.json,line=3,col=6,title=Unused dependencies::unused"
     );
-    assert_eq!(code, 1);
+    assert_eq!(output.code, 1);
 }
 
 #[test]
@@ -134,4 +134,20 @@ fn says_what_is_wrong() {
     let error = |text: &str, code| Err((text.to_string(), code));
     assert_eq!(run(&["--oops"]), error("Unknown option: --oops", 2));
     assert_eq!(run(&["--include=file"]).unwrap_err().1, 2);
+}
+
+#[test]
+fn finds_settings_without_use() {
+    let manifest = r#"{ "depclean": { "ignoreDependencies": ["gone"], "entry": ["gone.js"] } }"#;
+    let dir = create("hints", &[("package.json", manifest)]);
+    let dir_name = dir.to_string_lossy().into_owned();
+    let output = depclean::run(std::slice::from_ref(&dir_name)).unwrap();
+    let quiet = depclean::run(&[dir_name, "--no-config-hints".to_string()]).unwrap();
+    fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(
+        output.notes,
+        "Configuration hints (1)\n\
+         gone  Remove from package.json → depclean → ignoreDependencies"
+    );
+    assert_eq!((output.code, quiet.notes), (0, String::new()));
 }

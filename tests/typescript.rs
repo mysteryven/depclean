@@ -22,7 +22,7 @@ fn find(name: &str, files: &[(&str, &str)], more: &[&str]) -> (BTreeSet<String>,
     ]
     .concat();
     let args: Vec<_> = args.into_iter().map(String::from).collect();
-    let report: Value = serde_json::from_str(&depclean::run(&args).unwrap().0).unwrap();
+    let report: Value = serde_json::from_str(&depclean::run(&args).unwrap().report).unwrap();
     fs::remove_dir_all(&dir).unwrap();
     let mut found = BTreeSet::new();
     for (kind, files) in report["issues"].as_object().unwrap() {

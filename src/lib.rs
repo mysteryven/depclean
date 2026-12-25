@@ -46,24 +46,40 @@ const DEPCHECK_ISSUE: u8 = 255;
 const DEPCHECK_FAILURE: u8 = 255;
 const FAILURE: u8 = 2;
 
-/// What to print, and the exit code.
-type Output = (String, u8);
+#[derive(Debug, Default, PartialEq)]
+pub struct Output {
+    pub report: String,
+    /// What is good to know besides that, for the standard error output.
+    pub notes: String,
+    pub code: u8,
+}
 
-/// Runs the command line interface. If something is wrong with the options or the
-/// project, that is the error.
-pub fn run(args: &[String]) -> Result<Output, Output> {
+impl From<String> for Output {
+    fn from(report: String) -> Self {
+        Self {
+            report,
+            ..Self::default()
+        }
+    }
+}
+
+/// A message, and the exit code.
+type Failure = (String, u8);
+
+/// Runs the command line interface.
+pub fn run(args: &[String]) -> Result<Output, Failure> {
     run_on_github(args, None)
 }
 
 /// The same in a workflow of GitHub, which shows issues next to the code.
 /// `repository` is its directory.
-pub fn run_on_github(args: &[String], repository: Option<&str>) -> Result<Output, Output> {
+pub fn run_on_github(args: &[String], repository: Option<&str>) -> Result<Output, Failure> {
     let has = |names: [&str; 2]| args.iter().any(|arg| names.contains(&arg.as_str()));
     if has(["-h", "--help"]) {
-        return Ok((HELP.to_string(), 0));
+        return Ok(Output::from(HELP.to_string()));
     }
     if has(["-V", "--version"]) {
-        return Ok((env!("CARGO_PKG_VERSION").to_string(), 0));
+        return Ok(Output::from(env!("CARGO_PKG_VERSION").to_string()));
     }
     match options::is_for_depcheck(args) {
         Ok(true) => run_as_depcheck(args).map_err(|error| (error, DEPCHECK_FAILURE)),
@@ -89,7 +105,10 @@ fn run_as_depcheck(args: &[String]) -> Result<Output, String> {
     } else {
         0
     };
-    Ok((format_report(&report, &options, &root), code))
+    Ok(Output {
+        code,
+        ..Output::from(format_report(&report, &options, &root))
+    })
 }
 
 fn format_report(report: &Report, options: &Options, root: &Path) -> String {

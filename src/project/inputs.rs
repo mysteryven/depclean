@@ -296,7 +296,7 @@ impl<'r, 'w> Handler<'r, 'w> {
                     self.credit(used, &package);
                 }
             }
-            None if !path.starts_with('/') => {
+            None if !path.starts_with(['/', '#']) => {
                 if let Some(package) = package_of(name) {
                     self.credit(used, package);
                 }
