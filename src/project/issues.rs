@@ -90,6 +90,9 @@ pub const KINDS: [(&str, &str); 18] = [
     ("cycles", "Circular dependencies"),
 ];
 
+/// What to report unless told otherwise.
+const DEFAULT: [&str; 4] = ["dependencies", "devDependencies", "unlisted", "unresolved"];
+
 /// What `--dependencies` is short for.
 pub const DEPENDENCIES: [&str; 6] = [
     "dependencies",
@@ -132,7 +135,11 @@ impl Settings {
             let items = items.iter().flat_map(|item| item.split(','));
             items.map(String::from).collect()
         };
-        let (include, exclude) = (split(include), split(exclude));
+        let (mut include, exclude) = (split(include), split(exclude));
+        // Everything but the types that have to be asked for by name.
+        let has_all = include.iter().any(|name| name == "all");
+        include.retain(|name| name != "all");
+        let is_chosen = has_all || !include.is_empty();
         for name in include.iter().chain(&exclude) {
             if !KINDS.iter().any(|(kind, _)| kind == name) {
                 return Err(format!("Invalid issue type: {name}"));
@@ -166,9 +173,13 @@ impl Settings {
         }
 
         let is_add_on = |name: &str| matches!(name, "nsExports" | "nsTypes");
-        let is_default = included.iter().all(|name| is_add_on(name));
+        let is_default = included.iter().all(|name| is_add_on(name)) && (has_all || !is_chosen);
         let kinds = KINDS.iter().map(|(name, _)| *name).filter(|name| {
-            let is_included = is_default && !is_add_on(name) && *name != "cycles";
+            let is_included = is_default
+                && match has_all {
+                    true => !is_add_on(name) && *name != "cycles",
+                    false => DEFAULT.contains(name),
+                };
             (is_included || included.iter().any(|other| other == name))
                 && !excluded.iter().any(|other| other == name)
         });
@@ -211,7 +222,12 @@ impl Settings {
     }
 
     pub fn needs_packages(&self) -> bool {
-        let kinds = ["dependencies", "unlisted"];
+        let kinds = [
+            "dependencies",
+            "devDependencies",
+            "optionalPeerDependencies",
+            "unlisted",
+        ];
         kinds.iter().any(|kind| self.has(kind))
     }
 

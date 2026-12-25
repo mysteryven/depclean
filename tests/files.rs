@@ -48,9 +48,9 @@ fn finds_unused_files() {
     let run = |more: &[&str]| {
         let dir = dir.to_string_lossy();
         let args = [&["--directory", &*dir, "--reporter=json"], more].concat();
-        depclean::project::run(&args.into_iter().map(String::from).collect::<Vec<_>>())
+        depclean::run(&args.into_iter().map(String::from).collect::<Vec<_>>())
     };
-    let result = run(&[]);
+    let result = run(&["--include=all"]);
     let cycles = run(&["--cycles"]);
     fs::remove_dir_all(&dir).unwrap();
     let (output, code) = result.unwrap();

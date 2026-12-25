@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 399 | 874 | 225 | 578 | 31.3% |
+| [Knip](https://knip.dev) 6.58.0 | 413 | 860 | 225 | 578 | 32.4% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs one of its plugins that depclean doesn't have yet.
@@ -943,8 +943,8 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Group | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | cli | 3 | 59 | 150 | 0 | 4.8% |
-| compilers | 11 | 7 | 0 | 28 | 61.1% |
-| dependencies | 62 | 5 | 3 | 3 | 92.5% |
+| compilers | 9 | 9 | 0 | 28 | 50.0% |
+| dependencies | 59 | 8 | 3 | 3 | 88.0% |
 | e2e | 0 | 2 | 0 | 0 | 0.0% |
 | entry | 35 | 15 | 1 | 0 | 70.0% |
 | exports | 10 | 0 | 0 | 0 | 100.0% |
@@ -952,20 +952,20 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | graph-explorer | 0 | 0 | 0 | 81 | – |
 | ignore | 7 | 13 | 0 | 0 | 35.0% |
 | ignore-exports-used-in-file | 16 | 0 | 0 | 0 | 100.0% |
-| imports | 21 | 6 | 0 | 5 | 77.7% |
+| imports | 20 | 7 | 0 | 5 | 74.0% |
 | infra | 20 | 7 | 9 | 0 | 74.0% |
 | language | 11 | 1 | 0 | 0 | 91.6% |
-| namespaces | 12 | 3 | 0 | 0 | 80.0% |
+| namespaces | 13 | 2 | 0 | 0 | 86.6% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
-| plugin-config | 19 | 50 | 3 | 3 | 27.5% |
-| plugins | 45 | 652 | 1 | 41 | 6.4% |
+| plugin-config | 20 | 49 | 3 | 3 | 28.9% |
+| plugins | 58 | 639 | 1 | 41 | 8.3% |
 | re-exports | 27 | 1 | 0 | 18 | 96.4% |
-| resolution | 33 | 15 | 10 | 3 | 68.7% |
+| resolution | 36 | 12 | 10 | 3 | 75.0% |
 | session | 0 | 2 | 2 | 66 | 0.0% |
 | tags-hints | 5 | 15 | 0 | 0 | 25.0% |
 | types | 24 | 2 | 0 | 0 | 92.3% |
 | util | 0 | 0 | 0 | 318 | – |
-| workspaces | 25 | 19 | 28 | 4 | 56.8% |
+| workspaces | 27 | 17 | 28 | 4 | 61.3% |
 
 <details><summary>❌ test/cli/cli-compilers.test.ts: 0 of 5</summary>
 
@@ -1363,9 +1363,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ import.meta is not treated as an import
 
 </details>
-<details><summary>✅ test/compilers/less-packages.test.ts: 1 of 1</summary>
+<details><summary>❌ test/compilers/less-packages.test.ts: 0 of 1</summary>
 
-- ✅ Built-in compiler for Less package imports (scoped, tilde, tilde+scoped); tilde-less bare is treated as relative
+- ❌ Built-in compiler for Less package imports (scoped, tilde, tilde+scoped); tilde-less bare is treated as relative
 
 </details>
 <details><summary>✅ test/compilers/less.test.ts: 1 of 1</summary>
@@ -1416,9 +1416,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Compile static SCSS meta.load-css URLs
 
 </details>
-<details><summary>✅ test/compilers/scss-packages.test.ts: 1 of 1</summary>
+<details><summary>❌ test/compilers/scss-packages.test.ts: 0 of 1</summary>
 
-- ✅ Built-in compiler for SCSS package imports (pkg:, scoped, tilde, tilde+scoped); tilde-less bare is treated as relative
+- ❌ Built-in compiler for SCSS package imports (pkg:, scoped, tilde, tilde+scoped); tilde-less bare is treated as relative
 
 </details>
 <details><summary>✅ test/compilers/scss-paths.test.ts: 1 of 1</summary>
@@ -1496,14 +1496,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find unused dependencies (strict)
 
 </details>
-<details><summary>✅ test/dependencies/binary-package-name.test.ts: 1 of 1</summary>
+<details><summary>❌ test/dependencies/binary-package-name.test.ts: 0 of 1</summary>
 
-- ✅ Do not resolve package names as binaries they do not provide
+- ❌ Do not resolve package names as binaries they do not provide
 
 </details>
-<details><summary>✅ test/dependencies/binary-provider-collision.test.ts: 1 of 1</summary>
+<details><summary>❌ test/dependencies/binary-provider-collision.test.ts: 0 of 1</summary>
 
-- ✅ Credit only packages that provide a referenced binary
+- ❌ Credit only packages that provide a referenced binary
 
 </details>
 <details><summary>✅ test/dependencies/binary-scoped-name.test.ts: 1 of 1</summary>
@@ -1567,10 +1567,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Use the published declaration graph for dependency placement
 
 </details>
-<details><summary>✅ test/dependencies/definitely-typed.test.ts: 2 of 2</summary>
+<details><summary>❌ test/dependencies/definitely-typed.test.ts: 1 of 2</summary>
 
 - ✅ Find type imports in production dependencies (strict)
-- ✅ Find unused DT @types
+- ❌ Find unused DT @types
 
 </details>
 <details><summary>✅ test/dependencies/duplicate-dependencies.test.ts: 1 of 1</summary>
@@ -2258,9 +2258,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Keeps forward import data in watch mode with session disabled
 
 </details>
-<details><summary>✅ test/imports/gitignored-generated.test.ts: 1 of 1</summary>
+<details><summary>❌ test/imports/gitignored-generated.test.ts: 0 of 1</summary>
 
-- ✅ Follow imports in gitignored files and skip missing generated files across extension aliases
+- ❌ Follow imports in gitignored files and skip missing generated files across extension aliases
 
 </details>
 <details><summary>✅ test/imports/import-equals.test.ts: 1 of 1</summary>
@@ -2515,9 +2515,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Ignore export in module block used in same file
 
 </details>
-<details><summary>❌ test/namespaces/module-find-package-json.test.ts: 0 of 1</summary>
+<details><summary>✅ test/namespaces/module-find-package-json.test.ts: 1 of 1</summary>
 
-- ❌ Resolve module.findPackageJSON() specifier as dependency
+- ✅ Resolve module.findPackageJSON() specifier as dependency
 
 </details>
 <details><summary>❌ test/namespaces/module-register.test.ts: 0 of 1</summary>
@@ -2717,9 +2717,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Handles config file shared by multiple plugins
 
 </details>
-<details><summary>❌ test/plugin-config/plugin-overlap.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugin-config/plugin-overlap.test.ts: 1 of 1</summary>
 
-- ❌ Handles config file shared by multiple plugins
+- ✅ Handles config file shared by multiple plugins
 
 </details>
 <details><summary>❌ test/plugin-config/resolve-config-error.test.ts: 0 of 2</summary>
@@ -2850,19 +2850,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the Babel plugin (production)
 
 </details>
-<details><summary>❌ test/plugins/biome-hidden.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/biome-hidden.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the biome plugin in a hidden config file
-
-</details>
-<details><summary>❌ test/plugins/biome-workspace.test.ts: 0 of 1</summary>
-
-- ❌ Find dependencies with the biome plugin within a workspace
+- ✅ Find dependencies with the biome plugin in a hidden config file
 
 </details>
-<details><summary>❌ test/plugins/biome.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/biome-workspace.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the biome plugin
+- ✅ Find dependencies with the biome plugin within a workspace
+
+</details>
+<details><summary>✅ test/plugins/biome.test.ts: 1 of 1</summary>
+
+- ✅ Find dependencies with the biome plugin
 
 </details>
 <details><summary>❌ test/plugins/borp.test.ts: 0 of 1</summary>
@@ -2929,9 +2929,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Enable the Bun plugin on a lockfile without treating test files as entries
 
 </details>
-<details><summary>❌ test/plugins/bun8.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/bun8.test.ts: 1 of 1</summary>
 
-- ❌ Detect a bun test command chained after another bun command
+- ✅ Detect a bun test command chained after another bun command
 
 </details>
 <details><summary>❌ test/plugins/bun9.test.ts: 0 of 1</summary>
@@ -3259,9 +3259,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the ESLint plugin (flat/8)
 
 </details>
-<details><summary>❌ test/plugins/eslint9.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/eslint9.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the ESLint plugin (deprecated/9)
+- ✅ Find dependencies with the ESLint plugin (deprecated/9)
 
 </details>
 <details><summary>❌ test/plugins/evalite.test.ts: 0 of 2</summary>
@@ -3460,9 +3460,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the Hardhat plugin (paths.tests string)
 
 </details>
-<details><summary>❌ test/plugins/husky-legacy.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/husky-legacy.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the husky plugin (legacy)
+- ✅ Find dependencies with the husky plugin (legacy)
 
 </details>
 <details><summary>❌ test/plugins/husky-v8.test.ts: 1 of 2</summary>
@@ -3471,9 +3471,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the husky plugin (v8) (production)
 
 </details>
-<details><summary>❌ test/plugins/husky-v9-1.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/husky-v9-1.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the husky plugin (v9.1)
+- ✅ Find dependencies with the husky plugin (v9.1)
 
 </details>
 <details><summary>❌ test/plugins/husky-v9.test.ts: 1 of 2</summary>
@@ -3527,9 +3527,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find modules used through Jest calls in tests and setup files
 
 </details>
-<details><summary>✅ test/plugins/jest-module-name-mapper.test.ts: 2 of 2</summary>
+<details><summary>❌ test/plugins/jest-module-name-mapper.test.ts: 1 of 2</summary>
 
-- ✅ Find unused exports with the Jest plugin (moduleNameMapper)
+- ❌ Find unused exports with the Jest plugin (moduleNameMapper)
 - ✅ Find unused exports with the Jest plugin (moduleNameMapper, production)
 
 </details>
@@ -3752,9 +3752,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the MDX content mapper (production)
 
 </details>
-<details><summary>❌ test/plugins/mdx.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/mdx.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the mdx plugin
+- ✅ Find dependencies with the mdx plugin
 
 </details>
 <details><summary>❌ test/plugins/mdxlint.test.ts: 0 of 1</summary>
@@ -3964,10 +3964,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the node plugin
 
 </details>
-<details><summary>❌ test/plugins/nodemon.test.ts: 1 of 4</summary>
+<details><summary>❌ test/plugins/nodemon.test.ts: 2 of 4</summary>
 
 - ❌ Find commands in nodemon config files
-- ❌ Find commands in nodemon execMap and events
+- ✅ Find commands in nodemon execMap and events
 - ❌ Find commands in nodemonConfig in package.json
 - ✅ Find dependencies with the nodemon plugin
 
@@ -4105,9 +4105,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies from oxlint extends config (production)
 
 </details>
-<details><summary>✅ test/plugins/oxlint-runtime-disabled.test.ts: 1 of 1</summary>
+<details><summary>❌ test/plugins/oxlint-runtime-disabled.test.ts: 0 of 1</summary>
 
-- ✅ Resolve Oxlint runtime disabled
+- ❌ Resolve Oxlint runtime disabled
 
 </details>
 <details><summary>❌ test/plugins/oxlint-runtime-extends.test.ts: 0 of 1</summary>
@@ -4140,14 +4140,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve Oxlint runtime settings
 
 </details>
-<details><summary>✅ test/plugins/oxlint-runtime-vite-disabled.test.ts: 1 of 1</summary>
+<details><summary>❌ test/plugins/oxlint-runtime-vite-disabled.test.ts: 0 of 1</summary>
 
-- ✅ Resolve Oxlint runtime vite-disabled
+- ❌ Resolve Oxlint runtime vite-disabled
 
 </details>
-<details><summary>✅ test/plugins/oxlint-runtime-vite-excluded.test.ts: 1 of 1</summary>
+<details><summary>❌ test/plugins/oxlint-runtime-vite-excluded.test.ts: 0 of 1</summary>
 
-- ✅ Resolve Oxlint runtime vite-excluded
+- ❌ Resolve Oxlint runtime vite-excluded
 
 </details>
 <details><summary>❌ test/plugins/oxlint-vite-config-import.test.ts: 0 of 1</summary>
@@ -4435,14 +4435,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the Release It plugin
 
 </details>
-<details><summary>❌ test/plugins/remark-fallback-scoped.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/remark-fallback-scoped.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Remark plugin (fallback scoped candidate)
+- ✅ Find dependencies with the Remark plugin (fallback scoped candidate)
 
 </details>
-<details><summary>❌ test/plugins/remark-fallback-unscoped.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/remark-fallback-unscoped.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Remark plugin (fallback unscoped candidate)
+- ✅ Find dependencies with the Remark plugin (fallback unscoped candidate)
 
 </details>
 <details><summary>✅ test/plugins/remark-local-path.test.ts: 1 of 1</summary>
@@ -4815,9 +4815,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the svgr plugin
 
 </details>
-<details><summary>❌ test/plugins/swc-array.test.ts: 0 of 2</summary>
+<details><summary>❌ test/plugins/swc-array.test.ts: 1 of 2</summary>
 
-- ❌ Find dependencies in SWC config arrays
+- ✅ Find dependencies in SWC config arrays
 - ❌ Find dependencies in SWC config arrays (production)
 
 </details>
@@ -4920,9 +4920,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find workflows through the temporal plugin (production)
 
 </details>
-<details><summary>❌ test/plugins/textlint-package-json.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/textlint-package-json.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the textlint plugin (package.json)
+- ✅ Find dependencies with the textlint plugin (package.json)
 
 </details>
 <details><summary>❌ test/plugins/textlint.test.ts: 0 of 1</summary>
@@ -4945,9 +4945,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the Trigger.dev plugin
 
 </details>
-<details><summary>❌ test/plugins/ts-node.test.ts: 0 of 2</summary>
+<details><summary>❌ test/plugins/ts-node.test.ts: 1 of 2</summary>
 
-- ❌ Find dependencies with the ts-node plugin (compiler, transpiler)
+- ✅ Find dependencies with the ts-node plugin (compiler, transpiler)
 - ❌ Find dependencies with the ts-node plugin (require, swc, extends)
 
 </details>
@@ -4968,9 +4968,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ tsdown plugin does not flag @tsdown/css optional peer deps as unused
 
 </details>
-<details><summary>✅ test/plugins/tsgo.test.ts: 2 of 2</summary>
+<details><summary>❌ test/plugins/tsgo.test.ts: 1 of 2</summary>
 
-- ✅ Find dependencies with the TypeScript plugin when using @typescript/native-preview
+- ❌ Find dependencies with the TypeScript plugin when using @typescript/native-preview
 - ✅ Find dependencies with the TypeScript plugin when using stable TypeScript 7
 
 </details>
@@ -5004,16 +5004,16 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the turbo plugin in a workspace (config.mts is an entry, a non-root plopfile is not)
 
 </details>
-<details><summary>❌ test/plugins/typedoc.test.ts: 0 of 3</summary>
+<details><summary>❌ test/plugins/typedoc.test.ts: 2 of 3</summary>
 
 - ❌ Find dependencies and literal entry files with the typedoc plugin
-- ❌ Find dependencies in extended configs with the typedoc plugin
-- ❌ Find dependencies with the typedoc plugin (--options arg)
+- ✅ Find dependencies in extended configs with the typedoc plugin
+- ✅ Find dependencies with the typedoc plugin (--options arg)
 
 </details>
-<details><summary>❌ test/plugins/typedoc2.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/typedoc2.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the typedoc plugin (string options)
+- ✅ Find dependencies with the typedoc plugin (string options)
 
 </details>
 <details><summary>❌ test/plugins/typescript-content-mapper.test.ts: 0 of 2</summary>
@@ -5503,10 +5503,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find entry files and build command inputs with the wrangler plugin
 
 </details>
-<details><summary>❌ test/plugins/wxt.test.ts: 0 of 2</summary>
+<details><summary>❌ test/plugins/wxt.test.ts: 1 of 2</summary>
 
 - ❌ Find configured entrypoints, app config and modules with the wxt plugin
-- ❌ Find dependencies with the wxt plugin (--config and -c)
+- ✅ Find dependencies with the wxt plugin (--config and -c)
 
 </details>
 <details><summary>❌ test/plugins/xo-0.test.ts: 0 of 1</summary>
@@ -5827,9 +5827,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 Resolve modules using paths from the selected tsconfig file
 
 </details>
-<details><summary>❌ test/resolution/tsconfig-extends.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/tsconfig-extends.test.ts: 1 of 1</summary>
 
-- ❌ Resolve modules properly with extended ts config
+- ✅ Resolve modules properly with extended ts config
 
 </details>
 <details><summary>❌ test/resolution/tsconfig-files-extends.test.ts: 0 of 1</summary>
@@ -5882,9 +5882,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Source-map dist→src when outDir/rootDir live in a referenced tsconfig
 
 </details>
-<details><summary>❌ test/resolution/tsconfig-types-as-type-only.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/tsconfig-types-as-type-only.test.ts: 1 of 1</summary>
 
-- ❌ Treat tsconfig.json compilerOptions.types entries as type-only
+- ✅ Treat tsconfig.json compilerOptions.types entries as type-only
 
 </details>
 <details><summary>❌ test/resolution/tsconfig-types-extends.test.ts: 0 of 1</summary>
@@ -5892,9 +5892,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Treat extended tsconfig.json compilerOptions.types entries as type-only in the workspace
 
 </details>
-<details><summary>❌ test/resolution/tsconfig-types-references.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/tsconfig-types-references.test.ts: 1 of 1</summary>
 
-- ❌ Attribute referenced tsconfig.json compilerOptions.types to the owning workspace
+- ✅ Attribute referenced tsconfig.json compilerOptions.types to the owning workspace
 
 </details>
 <details><summary>✅ test/resolution/unresolved-rtl.test.ts: 1 of 1</summary>
@@ -6856,9 +6856,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Use root plugin config in workspaces (strict production)
 
 </details>
-<details><summary>❌ test/workspaces/plugin-overlap.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/plugin-overlap.test.ts: 1 of 1</summary>
 
-- ❌ Handles config file shared by multiple plugins in workspaces
+- ✅ Handles config file shared by multiple plugins in workspaces
 
 </details>
 <details><summary>✅ test/workspaces/pnpm.test.ts: 2 of 2</summary>
@@ -6867,9 +6867,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find unused dependencies, exports and files in workspaces (loose)
 
 </details>
-<details><summary>❌ test/workspaces/self-reference.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/self-reference.test.ts: 1 of 1</summary>
 
-- ❌ Find unused dependencies, exports and files in workspaces with cross self-references
+- ✅ Find unused dependencies, exports and files in workspaces with cross self-references
 
 </details>
 <details><summary>✅ test/workspaces/special-chars.test.ts: 1 of 1</summary>

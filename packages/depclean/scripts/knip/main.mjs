@@ -1,7 +1,7 @@
 // Stands in for Knip's `main(options)`: asks the binary, and puts its report in
 // the form of Knip's.
 import path from 'node:path';
-import { run } from './binary.mjs';
+import { run, withDefaults } from './binary.mjs';
 import { checkOption } from './scope.mjs';
 
 const KINDS = [
@@ -67,7 +67,7 @@ export async function main(options) {
     if (!stdout) throw new Error(stderr);
     return JSON.parse(stdout);
   };
-  const report = read(['--knip', '--directory', cwd, '--reporter', 'json', ...toArgs(options)]);
+  const report = read(['--directory', cwd, '--reporter', 'json', ...withDefaults(toArgs(options))]);
   const issues = Object.fromEntries(KINDS.map((type) => [type, {}]));
   const counters = { ...Object.fromEntries(KINDS.map((type) => [type, 0])), ...report.counters };
   for (const [type, files] of Object.entries(report.issues)) {

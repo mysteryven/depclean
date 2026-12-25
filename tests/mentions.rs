@@ -21,12 +21,23 @@ fn unused(file: &str, content: &str, deps: &[&str]) -> Vec<String> {
     }
     manifest["devDependencies"] = deps;
     fs::write(dir.join("package.json"), manifest.to_string()).unwrap();
-    let args = [dir.to_string_lossy().into_owned(), "--json".to_string()];
-    let result = depclean::run(&args);
+    let run = |option: &str| {
+        let args = [&dir.to_string_lossy(), option].map(String::from);
+        let (output, _) = depclean::run(&args).unwrap();
+        serde_json::from_str::<Value>(&output).unwrap()
+    };
+    let depcheck = run("--json");
+    let report = run("--reporter=json");
     fs::remove_dir_all(&dir).unwrap();
-    let report: Value = serde_json::from_str(&result.unwrap().0).unwrap();
-    assert_eq!(report["missing"], json!({}), "{file}");
-    serde_json::from_value(report["devDependencies"].clone()).unwrap()
+    assert_eq!(depcheck["missing"], json!({}), "{file}");
+    let unused: Vec<String> = serde_json::from_value(depcheck["devDependencies"].clone()).unwrap();
+    let issues = report["issues"]["devDependencies"]["package.json"].as_array();
+    let issues = issues.into_iter().flatten();
+    let symbols: Vec<_> = issues
+        .map(|issue| issue["symbol"].as_str().unwrap())
+        .collect();
+    assert_eq!(symbols, unused, "{file}");
+    unused
 }
 
 #[test]
@@ -105,4 +116,14 @@ fn workspaces_use_packages_of_the_root() {
     let report: Value = serde_json::from_str(&result.unwrap().0).unwrap();
     assert_eq!(report["dependencies"], json!(["b", "c"]));
     assert_eq!(report["missing"], json!({}));
+}
+
+#[test]
+fn strings_in_code_count_but_types_do_not() {
+    let code = "import type { a } from 'type-only';
+export * from 're-exported';
+load('by-name/plugin');
+export const text = 'word';";
+    let deps = ["by-name", "re-exported", "type-only", "un-used", "word"];
+    assert_eq!(unused("index.ts", code, &deps), ["un-used", "word"]);
 }

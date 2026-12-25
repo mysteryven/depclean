@@ -20,12 +20,16 @@ use super::{
     path::{join, relative},
     resolve::package_of,
 };
-use crate::package::{keys, read_json};
+use crate::{
+    mentions::companions_of,
+    package::{keys, read_json},
+};
 
 /// What an installed package says about itself.
 struct Installed {
     binaries: Vec<String>,
     peers: Vec<String>,
+    optional: Vec<String>,
     has_types: bool,
 }
 
@@ -52,6 +56,7 @@ fn find_installed(name: &str, dir: &str, cache: &Cache) -> Option<Arc<Installed>
                     }
                 },
                 peers: keys(&manifest, "peerDependencies"),
+                optional: keys(&manifest, "optionalDependencies"),
                 has_types: has("types") || has("typings"),
             })
         });
@@ -76,7 +81,7 @@ fn types_for(name: &str) -> Option<String> {
 }
 
 /// The package that `@types/name` is for.
-fn typed_by(name: &str) -> Option<String> {
+pub fn typed_by(name: &str) -> Option<String> {
     let name = name.strip_prefix("@types/")?;
     Some(match name.split_once("__") {
         Some((scope, name)) => format!("@{scope}/{name}"),
@@ -280,6 +285,67 @@ impl<'w> Packages<'w> {
         false
     }
 
+    /// Records uses that aren't imports. The closest package that needs it
+    /// counts, and it doesn't only have it as a peer dependency.
+    pub fn credit_names(&mut self, workspace: usize, names: impl IntoIterator<Item = String>) {
+        for name in names {
+            self.credit_name(workspace, &name);
+        }
+    }
+
+    /// Returns the workspace that lists the package, if its use is new.
+    fn credit_name(&mut self, workspace: usize, name: &str) -> Option<usize> {
+        let mut around = self.listed[workspace].around.iter().copied();
+        let index = around.find(|index| self.listed[*index].needs(name))?;
+        let listed = &mut self.listed[index];
+        // Packages with their own types don't need others.
+        let is_redundant = typed_by(name).is_some_and(|name| listed.with_types.contains(&name));
+        (!is_redundant && listed.used.insert(name.to_string())).then_some(index)
+    }
+
+    /// Using a package also uses the peer and optional dependencies it has.
+    pub fn credit_implied(&mut self) {
+        let listed = self.listed.iter().enumerate();
+        let used = listed.flat_map(|(index, listed)| {
+            let used = listed.used.iter();
+            used.map(move |name| (index, name.clone()))
+        });
+        let mut used: Vec<(usize, String)> = used.collect();
+        while let Some((workspace, name)) = used.pop() {
+            let dir = &self.listed[workspace].workspace.dir;
+            let installed = find_installed(&name, dir, &self.cache);
+            let implied = installed.iter().flat_map(|installed| {
+                let names = installed.peers.iter().chain(&installed.optional);
+                names.map(String::as_str)
+            });
+            for name in implied.chain(companions_of(&name).iter().copied()) {
+                if let Some(workspace) = self.credit_name(workspace, name) {
+                    used.push((workspace, name.to_string()));
+                }
+            }
+        }
+    }
+
+    /// The packages that a workspace and those around it need.
+    pub fn listed_around(&self, workspace: usize) -> Vec<String> {
+        let around = self.listed[workspace].around.iter();
+        let names = around.flat_map(|index| {
+            let listed = &self.listed[*index];
+            listed.dependencies.iter().chain(&listed.dev).cloned()
+        });
+        let mut seen = HashSet::new();
+        names.filter(|name| seen.insert(name.clone())).collect()
+    }
+
+    /// The packages that a workspace needs and nothing is known to use.
+    pub fn unused(&self) -> HashSet<String> {
+        let unused = self.listed.iter().flat_map(|listed| {
+            let names = listed.dependencies.iter().chain(&listed.dev);
+            names.filter(|name| !listed.is_used(name, &mut HashSet::new()))
+        });
+        unused.cloned().collect()
+    }
+
     /// Finds unused dependencies, and optional peer dependencies that are used.
     pub fn find_issues(&self, root: &str) -> Vec<Issue> {
         let issues = self.listed.par_iter().flat_map_iter(|listed| {
@@ -416,6 +482,11 @@ impl<'w> Listed<'w> {
             }
             _ => {}
         }
+    }
+
+    fn needs(&self, name: &str) -> bool {
+        let mut names = self.dependencies.iter().chain(&self.dev);
+        names.any(|other| other == name)
     }
 
     /// Whether the package or one that needs it is in use.

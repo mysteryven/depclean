@@ -7,27 +7,79 @@ use std::{
 
 use serde_json::{Map, Value};
 
-use crate::value::{parse_json, parse_yaml, strings};
+use crate::{
+    project,
+    value::{parse_json, parse_yaml, strings},
+};
 
-pub const HELP: &str = "\
-Usage: depclean [DIRECTORY]
+/// The options that only depcheck has.
+const DEPCHECK: &[&str] = &[
+    "detectors",
+    "ignore-bin-package",
+    "ignore-dirs",
+    "ignore-path",
+    "ignore-patterns",
+    "ignores",
+    "json",
+    "oneline",
+    "parsers",
+    "quiet",
+    "skip-missing",
+    "specials",
+];
 
-Options:
-  --config=FILE            A config file to be parsed
-  --ignore-bin-package     Ignore packages with a bin entry
-  --skip-missing           Skip calculation of missing dependencies
-  --json                   Output results as JSON
-  --oneline                Output results as space separated string
-  --ignores=LIST           Comma separated package list to ignore
-  --ignore-dirs=LIST       Comma separated folder names to ignore (deprecated)
-  --ignore-path=FILE       Path to a file with patterns describing files to ignore
-  --ignore-patterns=LIST   Comma separated patterns describing files to ignore
-  --parsers=LIST           Comma separated glob:parser pair list
-  --detectors=LIST         Comma separated detector list
-  --specials=LIST          Comma separated special parser list
-  --quiet                  Suppress the \"No depcheck issue\" message
-  -h, --help               Show this help
-  -V, --version            Show version number";
+/// Whether to give depcheck's report: if there is one of its options, or if
+/// there are no options and the project has a configuration for depcheck.
+pub fn is_for_depcheck(args: &[String]) -> Result<bool, String> {
+    let mut depcheck = None;
+    let mut other = None;
+    let mut dir = None;
+    let mut args = args.iter().peekable();
+    while let Some(arg) = args.next() {
+        let (name, value) = match arg.split_once('=') {
+            Some((name, value)) => (name, Some(value.to_string())),
+            None => (arg.as_str(), None),
+        };
+        let mut value = || value.clone().or_else(|| args.next().cloned());
+        match name {
+            "--directory" => dir = value().or(dir),
+            // Both have this one, so the file tells.
+            "-c" | "--config" => {
+                let file = value().unwrap_or_default();
+                match read_config(Path::new(&file)).is_ok_and(|config| is_depcheck(&config)) {
+                    true => depcheck = depcheck.or(Some(arg)),
+                    false => other = other.or(Some(arg)),
+                }
+            }
+            _ if !arg.starts_with('-') => dir = dir.or(Some(arg.clone())),
+            _ if DEPCHECK
+                .iter()
+                .any(|option| name[1..] == format!("-{option}")) =>
+            {
+                depcheck = depcheck.or(Some(arg));
+            }
+            _ => other = other.or(Some(arg)),
+        }
+    }
+    Ok(match (depcheck, other) {
+        (Some(depcheck), Some(other)) if project::has_option(other) => {
+            return Err(format!("{depcheck} can't be used with {other}"));
+        }
+        (Some(_), _) => true,
+        (None, Some(_)) => false,
+        (None, None) => {
+            let dir = dir.unwrap_or_else(|| ".".to_string());
+            let dir = Path::new(&dir);
+            dir.join(".depcheckignore").exists() || find_config(dir)?.is_some()
+        }
+    })
+}
+
+/// Whether the content of a configuration file is for depcheck.
+fn is_depcheck(config: &Value) -> bool {
+    let mut keys = config.as_object().into_iter().flatten();
+    keys.any(|(key, _)| DEPCHECK.contains(&kebab_case(key).as_str()))
+}
 
 #[derive(Debug, Default)]
 pub struct Options {
@@ -46,20 +98,10 @@ pub struct Options {
     pub specials: Option<Vec<String>>,
 }
 
-pub enum Command {
-    Check(Options),
-    Help,
-    Version,
-}
-
 impl Options {
     /// Arguments take precedence over the configuration file.
-    pub fn read(args: &[String]) -> Result<Command, String> {
-        let (dir, args) = match parse_args(args)? {
-            Args::Help => return Ok(Command::Help),
-            Args::Version => return Ok(Command::Version),
-            Args::Check(dir, args) => (dir, args),
-        };
+    pub fn read(args: &[String]) -> Result<Self, String> {
+        let (dir, args) = parse_args(args)?;
         let file = match args.get("config").and_then(Value::as_str) {
             Some(path) => Some(read_config(Path::new(path))?),
             None => find_config(Path::new(&dir))?,
@@ -81,7 +123,7 @@ impl Options {
         let mut ignore_patterns = list("ignore-dirs").unwrap_or_default();
         ignore_patterns.extend(list("ignore-patterns").unwrap_or_default());
 
-        Ok(Command::Check(Self {
+        Ok(Self {
             dir,
             ignore_bin_package: flag("ignore-bin-package"),
             skip_missing: flag("skip-missing"),
@@ -104,40 +146,29 @@ impl Options {
             }),
             detectors: list("detectors"),
             specials: list("specials"),
-        }))
+        })
     }
 }
 
-enum Args {
-    Help,
-    Version,
-    Check(String, Map<String, Value>),
-}
-
-fn parse_args(args: &[String]) -> Result<Args, String> {
+/// Returns the directory and the other options.
+fn parse_args(args: &[String]) -> Result<(String, Map<String, Value>), String> {
     let mut dir = None;
     let mut values = Map::new();
     let mut args = args.iter().peekable();
     while let Some(arg) = args.next() {
         let Some(option) = arg.strip_prefix("--") else {
-            match arg.as_str() {
-                "-h" => return Ok(Args::Help),
-                "-V" => return Ok(Args::Version),
-                _ if arg.starts_with('-') => return Err(format!("Unknown option: {arg}")),
-                // Like depcheck, use the first directory.
-                _ => {
-                    dir.get_or_insert_with(|| arg.clone());
-                    continue;
-                }
+            if arg.starts_with('-') {
+                return Err(format!("Unknown option: {arg}"));
             }
+            // Like depcheck, use the first directory.
+            dir.get_or_insert_with(|| arg.clone());
+            continue;
         };
         let (name, value) = match option.split_once('=') {
             Some((name, value)) => (name, Some(value)),
             None => (option, None),
         };
         match name {
-            "help" => return Ok(Args::Help),
-            "version" => return Ok(Args::Version),
             "ignore-bin-package" | "skip-missing" | "json" | "oneline" | "quiet" => {
                 let value = value.or_else(|| {
                     let is_value = |next: &&String| matches!(next.as_str(), "true" | "false");
@@ -152,11 +183,15 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                     .ok_or_else(|| format!("--{name} needs a value"))?;
                 values.insert(name.to_string(), parse_value(name, unquote(value)));
             }
+            "directory" => {
+                let value = value.map(String::from).or_else(|| args.next().cloned());
+                dir = Some(value.ok_or("--directory needs a value")?);
+            }
             // depcheck ignores options it doesn't know.
             _ => {}
         }
     }
-    Ok(Args::Check(dir.unwrap_or_else(|| ".".to_string()), values))
+    Ok((dir.unwrap_or_else(|| ".".to_string()), values))
 }
 
 fn parse_value(name: &str, value: &str) -> Value {
@@ -257,10 +292,7 @@ mod tests {
 
     fn check(args: &[&str]) -> Options {
         let args: Vec<String> = args.iter().map(ToString::to_string).collect();
-        match Options::read(&args) {
-            Ok(Command::Check(options)) => options,
-            _ => panic!("expected options"),
-        }
+        Options::read(&args).unwrap()
     }
 
     #[test]
@@ -275,6 +307,26 @@ mod tests {
         assert_eq!(parsers[0].0, "*.a");
         assert_eq!(parsers[0].1, ["jsx", "es6"]);
         assert_eq!(parsers[1].1, ["vue"]);
+    }
+
+    #[test]
+    fn tells_reports_apart() {
+        let is_for_depcheck = |args: &[&str]| {
+            let args: Vec<String> = args.iter().map(ToString::to_string).collect();
+            is_for_depcheck(&args)
+        };
+        for (args, expected) in [
+            (&["/a", "--json"][..], Ok(true)),
+            (&["/a", "--ignores", "b", "--unknown"], Ok(true)),
+            (&["/a"], Ok(false)),
+            (&["/a", "--include", "files"], Ok(false)),
+            (
+                &["--json", "--production"],
+                Err("--json can't be used with --production".to_string()),
+            ),
+        ] {
+            assert_eq!(is_for_depcheck(args), expected, "{args:?}");
+        }
     }
 
     #[test]

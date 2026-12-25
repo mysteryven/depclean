@@ -4,7 +4,7 @@ use std::{
     process::ExitCode,
 };
 
-/// depcheck exits with -1.
+/// Like depcheck, which exits with -1.
 const FAILURE: u8 = 255;
 
 fn main() -> ExitCode {
@@ -14,15 +14,9 @@ fn main() -> ExitCode {
         .stack_size(256 * 1024 * 1024)
         .build();
     let args: Vec<String> = env::args().skip(1).collect();
-    let result = pool.map_err(|error| error.to_string()).and_then(|pool| {
-        pool.install(|| match args.split_first() {
-            Some((mode, args)) if mode == "--knip" => depclean::project::run(args),
-            _ => {
-                let (output, has_issue) = depclean::run(&args)?;
-                Ok((output, if has_issue { FAILURE } else { 0 }))
-            }
-        })
-    });
+    let result = pool
+        .map_err(|error| error.to_string())
+        .and_then(|pool| pool.install(|| depclean::run(&args)));
     match result {
         Ok((output, code)) => {
             // Nothing is left to do if the reader is gone.

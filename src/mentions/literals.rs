@@ -71,6 +71,14 @@ impl<'a> Visit<'a> for Literals {
     }
 
     fn visit_import_declaration(&mut self, _: &ImportDeclaration<'a>) {}
+
+    fn visit_export_all_declaration(&mut self, _: &ExportAllDeclaration<'a>) {}
+
+    fn visit_export_from_declaration(&mut self, _: &ExportFromDeclaration<'a>) {}
+
+    fn visit_ts_external_module_declaration(&mut self, _: &TSExternalModuleDeclaration<'a>) {}
+
+    fn visit_ts_type(&mut self, _: &TSType<'a>) {}
 }
 
 /// Handles `@import "a"`, `@plugin "a"`, `url(a)` and similar.
