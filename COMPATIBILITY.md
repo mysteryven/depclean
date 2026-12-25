@@ -7,12 +7,12 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 930 | 271 | 294 | 581 | 77.4% |
+| [Knip](https://knip.dev) 6.58.0 | 933 | 226 | 294 | 623 | 80.5% |
 
 - ✅ passed
-- ❌ failed. For Knip this is mostly because the case needs one of its plugins that depclean doesn't have yet.
+- ❌ failed. For Knip this is mostly because the case needs something about a tool that depclean doesn't know yet.
 - 🚫 out of scope: depclean does what Knip does with its default configuration, or with `--production`. The case fails, and needs another option of Knip, such as `--fix`, `--trace` or `--workspace`, or its fixture has files in a language for components, such as Vue or Svelte. The lists are in `packages/depclean/scripts/knip/scope.mjs`. It doesn't count towards the pass rate.
-- ➖ not applicable: the case is skipped upstream, or passes without starting depclean because it only tests Knip's own functions. It doesn't count towards the pass rate.
+- ➖ not applicable: the case is skipped upstream, or only tests Knip's own functions: it passes without starting depclean, or it replaces a method of a class in Knip's source. It doesn't count towards the pass rate.
 
 ## depcheck
 
@@ -946,7 +946,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | compilers | 9 | 4 | 5 | 28 | 69.2% |
 | dependencies | 64 | 3 | 3 | 3 | 95.5% |
 | e2e | 0 | 2 | 0 | 0 | 0.0% |
-| entry | 48 | 2 | 1 | 0 | 96.0% |
+| entry | 48 | 1 | 1 | 1 | 97.9% |
 | exports | 10 | 0 | 0 | 0 | 100.0% |
 | fix | 0 | 0 | 15 | 0 | – |
 | graph-explorer | 0 | 0 | 0 | 81 | – |
@@ -957,8 +957,8 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | language | 10 | 0 | 2 | 0 | 100.0% |
 | namespaces | 15 | 0 | 0 | 0 | 100.0% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
-| plugin-config | 29 | 39 | 4 | 3 | 42.6% |
-| plugins | 497 | 140 | 58 | 44 | 78.0% |
+| plugin-config | 19 | 8 | 4 | 44 | 70.3% |
+| plugins | 510 | 127 | 58 | 44 | 80.0% |
 | re-exports | 27 | 1 | 0 | 18 | 96.4% |
 | resolution | 40 | 7 | 11 | 3 | 85.1% |
 | session | 0 | 2 | 2 | 66 | 0.0% |
@@ -1802,9 +1802,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Keep manifest entries that a null package entry point would hide
 
 </details>
-<details><summary>❌ test/entry/package-entry-points-root-dir.test.ts: 0 of 1</summary>
+<details><summary>➖ test/entry/package-entry-points-root-dir.test.ts: 0 of 0</summary>
 
-- ❌ Resolve package entry points with tsconfig rootDir: "."
+- ➖ Resolve package entry points with tsconfig rootDir: "."
 
 </details>
 <details><summary>✅ test/entry/package-entry-points-test-files.test.ts: 3 of 3</summary>
@@ -2662,49 +2662,49 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Disable plugin from dynamically added config file
 
 </details>
-<details><summary>❌ test/plugin-config/plugin-entry-dir.test.ts: 10 of 41</summary>
+<details><summary>➖ test/plugin-config/plugin-entry-dir.test.ts: 0 of 0</summary>
 
-- ❌ Apply a negation with the same dir in a plugin group
-- ✅ Exclude an absolute pattern inside an ignored workspace without dir
-- ❌ Exclude the files of a handed root development pattern in production mode
-- ❌ Hand a root entry pattern to the workspace that holds it (absolute, isProduction: false)
-- ❌ Hand a root entry pattern to the workspace that holds it (absolute, isProduction: true)
-- ❌ Hand a root entry pattern to the workspace that holds it (relative, isProduction: false)
-- ❌ Hand a root entry pattern to the workspace that holds it (relative, isProduction: true)
-- ❌ Include exports from resolved plugin entries when opted in (isProduction: false)
-- ❌ Include exports from resolved plugin entries when opted in (isProduction: true)
-- ❌ Keep a negation with another base out of the group of a pattern with dir (absolute negative with the workspace dir)
-- ❌ Keep a negation with another base out of the group of a pattern with dir (absolute negative without dir)
-- ❌ Keep a negation with another base out of the group of a pattern with dir (relative negative without dir)
-- ❌ Keep a pattern with dir out of the workspace negations added for a \`\*\*/\` sibling
-- ❌ Keep a pattern with dir out of the workspace negations added for a \`\*\*/\` sibling in a plugin group
-- ✅ Keep a pattern with the dir of an ignored workspace nested in the worker's workspace out of it (absolute with dir beside a \`\*\*/\` sibling)
-- ✅ Keep a pattern with the dir of an ignored workspace nested in the worker's workspace out of it (absolute with dir)
-- ✅ Keep a pattern with the dir of an ignored workspace nested in the worker's workspace out of it (relative with dir)
-- ✅ Keep a pattern with the dir of an ignored workspace out of it (absolute with dir beside a \`\*\*/\` sibling)
-- ✅ Keep a pattern with the dir of an ignored workspace out of it (absolute with dir)
-- ✅ Keep a pattern with the dir of an ignored workspace out of it (relative with dir)
-- ❌ Keep a resolved plugin file beside an ignored workspace in the entries
-- ✅ Keep a resolved plugin file in a dot directory of an ignored workspace out of the entries
-- ❌ Keep a resolved plugin file in a workspace excepted from ignoreWorkspaces in the entries
-- ✅ Keep a resolved plugin file in an ignored workspace nested in the worker's workspace out of the entries
-- ✅ Keep a resolved plugin file in an ignored workspace out of the entries
-- ❌ Keep a root entry pattern across workspaces out of the negations added for a \`\*\*/\` sibling (./packages/\*\*/keep.ts)
-- ❌ Keep a root entry pattern across workspaces out of the negations added for a \`\*\*/\` sibling (packages/\*/keep.ts)
-- ❌ Keep a root entry pattern of a plugin group with its negations
-- ❌ Match a \`\*\*/\` pattern from a config file across workspaces
-- ❌ Resolve plugin entry patterns from dir (absolute positive, absolute negative)
-- ❌ Resolve plugin entry patterns from dir (absolute positive, relative negative)
-- ❌ Resolve plugin entry patterns from dir (relative positive, absolute negative)
-- ❌ Resolve plugin entry patterns from dir (relative positive, relative negative)
-- ❌ Resolve plugin entry patterns from the dir of a sibling workspace
-- ❌ Resolve plugin production entry patterns from dir (absolute positive, absolute negative)
-- ❌ Resolve plugin production entry patterns from dir (absolute positive, relative negative)
-- ❌ Resolve plugin production entry patterns from dir (relative positive, absolute negative)
-- ❌ Resolve plugin production entry patterns from dir (relative positive, relative negative)
-- ❌ Scope a \`\*\*/\` pattern of a plugin to its workspace
-- ❌ Skip exports from resolved plugin entries by default (isProduction: false)
-- ❌ Skip exports from resolved plugin entries by default (isProduction: true)
+- ➖ Apply a negation with the same dir in a plugin group
+- ➖ Exclude an absolute pattern inside an ignored workspace without dir
+- ➖ Exclude the files of a handed root development pattern in production mode
+- ➖ Hand a root entry pattern to the workspace that holds it (absolute, isProduction: false)
+- ➖ Hand a root entry pattern to the workspace that holds it (absolute, isProduction: true)
+- ➖ Hand a root entry pattern to the workspace that holds it (relative, isProduction: false)
+- ➖ Hand a root entry pattern to the workspace that holds it (relative, isProduction: true)
+- ➖ Include exports from resolved plugin entries when opted in (isProduction: false)
+- ➖ Include exports from resolved plugin entries when opted in (isProduction: true)
+- ➖ Keep a negation with another base out of the group of a pattern with dir (absolute negative with the workspace dir)
+- ➖ Keep a negation with another base out of the group of a pattern with dir (absolute negative without dir)
+- ➖ Keep a negation with another base out of the group of a pattern with dir (relative negative without dir)
+- ➖ Keep a pattern with dir out of the workspace negations added for a \`\*\*/\` sibling
+- ➖ Keep a pattern with dir out of the workspace negations added for a \`\*\*/\` sibling in a plugin group
+- ➖ Keep a pattern with the dir of an ignored workspace nested in the worker's workspace out of it (absolute with dir beside a \`\*\*/\` sibling)
+- ➖ Keep a pattern with the dir of an ignored workspace nested in the worker's workspace out of it (absolute with dir)
+- ➖ Keep a pattern with the dir of an ignored workspace nested in the worker's workspace out of it (relative with dir)
+- ➖ Keep a pattern with the dir of an ignored workspace out of it (absolute with dir beside a \`\*\*/\` sibling)
+- ➖ Keep a pattern with the dir of an ignored workspace out of it (absolute with dir)
+- ➖ Keep a pattern with the dir of an ignored workspace out of it (relative with dir)
+- ➖ Keep a resolved plugin file beside an ignored workspace in the entries
+- ➖ Keep a resolved plugin file in a dot directory of an ignored workspace out of the entries
+- ➖ Keep a resolved plugin file in a workspace excepted from ignoreWorkspaces in the entries
+- ➖ Keep a resolved plugin file in an ignored workspace nested in the worker's workspace out of the entries
+- ➖ Keep a resolved plugin file in an ignored workspace out of the entries
+- ➖ Keep a root entry pattern across workspaces out of the negations added for a \`\*\*/\` sibling (./packages/\*\*/keep.ts)
+- ➖ Keep a root entry pattern across workspaces out of the negations added for a \`\*\*/\` sibling (packages/\*/keep.ts)
+- ➖ Keep a root entry pattern of a plugin group with its negations
+- ➖ Match a \`\*\*/\` pattern from a config file across workspaces
+- ➖ Resolve plugin entry patterns from dir (absolute positive, absolute negative)
+- ➖ Resolve plugin entry patterns from dir (absolute positive, relative negative)
+- ➖ Resolve plugin entry patterns from dir (relative positive, absolute negative)
+- ➖ Resolve plugin entry patterns from dir (relative positive, relative negative)
+- ➖ Resolve plugin entry patterns from the dir of a sibling workspace
+- ➖ Resolve plugin production entry patterns from dir (absolute positive, absolute negative)
+- ➖ Resolve plugin production entry patterns from dir (absolute positive, relative negative)
+- ➖ Resolve plugin production entry patterns from dir (relative positive, absolute negative)
+- ➖ Resolve plugin production entry patterns from dir (relative positive, relative negative)
+- ➖ Scope a \`\*\*/\` pattern of a plugin to its workspace
+- ➖ Skip exports from resolved plugin entries by default (isProduction: false)
+- ➖ Skip exports from resolved plugin entries by default (isProduction: true)
 
 </details>
 <details><summary>✅ test/plugin-config/plugin-entry-ignored-workspace.test.ts: 1 of 1</summary>
@@ -3078,9 +3078,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies and literal support entries with the Cypress plugin
 
 </details>
-<details><summary>❌ test/plugins/cypress2.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/cypress2.test.ts: 1 of 1</summary>
 
-- ❌ Read a Cypress config from the Cypress directory
+- ✅ Read a Cypress config from the Cypress directory
 - ➖ Read the same Cypress inputs from literals as from the loaded CommonJS config
 
 </details>
@@ -3106,9 +3106,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Resolve paths in a custom Docusaurus config from the workspace without a matching script
 
 </details>
-<details><summary>❌ test/plugins/drizzle.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/drizzle.test.ts: 1 of 1</summary>
 
-- ❌ Find Drizzle schemas in static, dynamic and JSON configs
+- ✅ Find Drizzle schemas in static, dynamic and JSON configs
 
 </details>
 <details><summary>✅ test/plugins/electron-builder-factory.test.ts: 1 of 1</summary>
@@ -3156,9 +3156,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find literal entry files with the electron-vite plugin
 
 </details>
-<details><summary>❌ test/plugins/eleventy.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/eleventy.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Eleventy plugin (1)
+- ✅ Find dependencies with the Eleventy plugin (1)
 
 </details>
 <details><summary>✅ test/plugins/eleventy2.test.ts: 1 of 1</summary>
@@ -3234,9 +3234,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the ESLint plugin (flat/3)
 
 </details>
-<details><summary>❌ test/plugins/eslint4.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/eslint4.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the ESLint plugin (flat/4)
+- ✅ Find dependencies with the ESLint plugin (flat/4)
 
 </details>
 <details><summary>✅ test/plugins/eslint5.test.ts: 1 of 1</summary>
@@ -3710,9 +3710,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the markdownlint-cli2 plugin
 
 </details>
-<details><summary>❌ test/plugins/markdownlint.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/markdownlint.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the markdownlint plugin
+- ✅ Find dependencies with the markdownlint plugin
 
 </details>
 <details><summary>➖ test/plugins/marko-compiler.test.ts: 0 of 0</summary>
@@ -3921,9 +3921,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find alias targets in both conditional Turbopack branches (production: true)
 
 </details>
-<details><summary>❌ test/plugins/next.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/next.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Next.js plugin
+- ✅ Find dependencies with the Next.js plugin
 
 </details>
 <details><summary>✅ test/plugins/nitro.test.ts: 1 of 1</summary>
@@ -4180,10 +4180,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies and literal files with the oxlint plugin (jsPlugins)
 
 </details>
-<details><summary>❌ test/plugins/panda-css.test.ts: 1 of 2</summary>
+<details><summary>✅ test/plugins/panda-css.test.ts: 2 of 2</summary>
 
 - ✅ Find dependencies with the Panda CSS plugin
-- ❌ Find design system dependencies across Panda CSS workspaces
+- ✅ Find design system dependencies across Panda CSS workspaces
 - ➖ Resolve a local Panda CSS design system from the working directory
 
 </details>
@@ -4821,12 +4821,12 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies in SWC config arrays (production)
 
 </details>
-<details><summary>❌ test/plugins/swc.test.ts: 3 of 4</summary>
+<details><summary>✅ test/plugins/swc.test.ts: 4 of 4</summary>
 
 - ✅ Credit @swc/helpers in the app using a shared SWC config (strict production)
 - ✅ Credit SWC dependencies declared by the app or the owner of its shared config
 - ✅ Find @swc/helpers in an explicit SWC config (production)
-- ❌ Find SWC plugins in .swcrc and configs passed via --config-file
+- ✅ Find SWC plugins in .swcrc and configs passed via --config-file
 - ➖ Resolve SWC plugins from the working directory
 
 </details>
@@ -4866,19 +4866,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find the virtual route config file with the tanstack-router plugin (production)
 
 </details>
-<details><summary>❌ test/plugins/tanstack-router-vite-config.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/tanstack-router-vite-config.test.ts: 1 of 1</summary>
 
-- ❌ Find the generated route tree from a custom Vite config with the tanstack-router plugin
-
-</details>
-<details><summary>❌ test/plugins/tanstack-router-vite-root-default.test.ts: 0 of 1</summary>
-
-- ❌ Find the default route tree under the Vite root with the tanstack-router plugin
+- ✅ Find the generated route tree from a custom Vite config with the tanstack-router plugin
 
 </details>
-<details><summary>❌ test/plugins/tanstack-router-vite.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/tanstack-router-vite-root-default.test.ts: 1 of 1</summary>
 
-- ❌ Find the generated route tree from the tanstack-router Vite plugin options
+- ✅ Find the default route tree under the Vite root with the tanstack-router plugin
+
+</details>
+<details><summary>✅ test/plugins/tanstack-router-vite.test.ts: 1 of 1</summary>
+
+- ✅ Find the generated route tree from the tanstack-router Vite plugin options
 
 </details>
 <details><summary>✅ test/plugins/tanstack-router.test.ts: 2 of 2</summary>
@@ -5033,10 +5033,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find local extends with the TypeScript plugin
 
 </details>
-<details><summary>❌ test/plugins/unbuild.test.ts: 1 of 2</summary>
+<details><summary>✅ test/plugins/unbuild.test.ts: 2 of 2</summary>
 
 - ✅ Find dependencies of files in mkdist directories with the unbuild plugin (production)
-- ❌ Find dependencies with the unbuild plugin
+- ✅ Find dependencies with the unbuild plugin
 - ➖ Read the same unbuild entries from literals as from the loaded config
 
 </details>
@@ -5157,9 +5157,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Keep a package.json production entry that Vite build.lib.entry also names
 
 </details>
-<details><summary>❌ test/plugins/vite-mode.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/vite-mode.test.ts: 1 of 1</summary>
 
-- ❌ Find Vite entries and Vitest project setup files in default and custom modes
+- ✅ Find Vite entries and Vitest project setup files in default and custom modes
 
 </details>
 <details><summary>❌ test/plugins/vite-mpa.test.ts: 0 of 1</summary>

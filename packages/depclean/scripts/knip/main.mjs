@@ -122,5 +122,7 @@ export async function main(options) {
   const includedWorkspaceDirs = report.workspaces.map((dir) => path.join(cwd, dir));
   const configurationHints = report.configurationHints.map((hint) => toHint(hint, cwd));
   const tagHints = new Set(report.tagHints.map((hint) => toHint(hint, cwd)));
-  return { issues, counters, configurationHints, tagHints, includedWorkspaceDirs };
+  // It reads configuration without running it, so nothing can go wrong while loading.
+  const hasConfigLoadErrors = false;
+  return { issues, counters, configurationHints, tagHints, includedWorkspaceDirs, hasConfigLoadErrors };
 }

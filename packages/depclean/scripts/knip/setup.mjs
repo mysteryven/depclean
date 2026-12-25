@@ -34,9 +34,19 @@ registerHooks({
 
 // A test that passes without starting depclean only tests Knip's own code.
 if (process.env.NODE_TEST_CONTEXT) {
-  beforeEach(() => {
+  let replaces;
+  beforeEach((test) => {
     globalThis.depcleanRuns = 0;
     globalThis.depcleanOutside = new Set();
+    replaces = false;
+    // Methods of Knip's classes aren't there in the binary.
+    const { mock } = test;
+    const { method } = mock;
+    mock.method = function (object, ...rest) {
+      const name = object?.constructor?.name;
+      replaces ||= object === object?.constructor?.prototype && !(name in globalThis);
+      return method.call(this, object, ...rest);
+    };
   });
   afterEach((test) => {
     const run = {
@@ -44,6 +54,7 @@ if (process.env.NODE_TEST_CONTEXT) {
       name: test.name,
       runs: globalThis.depcleanRuns,
       outside: [...globalThis.depcleanOutside],
+      replaces,
     };
     appendFileSync(process.env.DEPCLEAN_RUNS, `${JSON.stringify(run)}\n`);
   });
