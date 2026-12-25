@@ -7,8 +7,8 @@ use regex::Regex;
 use serde_json::Value;
 
 use super::{
-    ast, file, is_internal, items, quote, table::find, text, values, ConfigFile, Input, Kind,
-    Project,
+    ast, file, is_internal, items, quote, table::find, text, values, vite::root_alias, ConfigFile,
+    Input, Project,
 };
 use crate::{project::path::join, value::strings};
 
@@ -127,11 +127,11 @@ pub fn wxt(config: &Value, file: &ConfigFile) -> Vec<Input> {
         &source,
         text(config, "entrypointsDir").unwrap_or("entrypoints"),
     );
-    let public = join(&root, text(config, "publicDir").unwrap_or("public"));
+    let public = text(config, "publicDir").unwrap_or("public");
     let mut inputs = vec![
         production("{*,*/index}.*").within(&entries),
         production("app.config.ts").within(&source),
-        Input::new(Kind::Alias(vec![join(&public, "*")]), "/*"),
+        root_alias(&root, Some(public)),
     ];
     inputs.extend(
         strings(config.get("modules"))

@@ -296,6 +296,9 @@ impl<'r, 'w> Handler<'r, 'w> {
                     self.credit(used, &package);
                 }
             }
+            None if is_in_node_modules(name) => {
+                self.credit(used, &installed_name(name));
+            }
             None if !path.starts_with(['/', '#']) => {
                 if let Some(package) = package_of(name) {
                     self.credit(used, package);

@@ -347,6 +347,12 @@ fn resolve_react_router(dir: &str, project: &Project) -> Vec<Input> {
     inputs.collect()
 }
 
+pub const VITEPRESS_FILES: &[&str] = &[
+    ".vitepress/config.{js,ts,mjs,mts,cjs,cts}",
+    ".vitepress/config/index.{js,ts,mjs,mts,cjs,cts}",
+    ".vitepress/theme/index.{js,ts,mjs,mts}",
+];
+
 pub const ROUTE_TREE: &str = "src/routeTree.gen.{ts,js}";
 pub const START_ENTRIES: &str = "src/{router,start,client,server}.{js,jsx,ts,tsx}";
 

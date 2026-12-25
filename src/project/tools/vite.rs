@@ -7,8 +7,8 @@ use oxc_ast::ast::Program;
 use serde_json::Value;
 
 use super::{
-    ast::options_of, babel, bundlers::find_built, is_internal, names, table::find, texts,
-    ConfigFile, FromCode, Input, Project,
+    ast::options_of, babel, bundlers::find_built, is_internal, linters::find_in_oxlint, names,
+    table::find, texts, ConfigFile, FromCode, Input, Project,
 };
 use crate::{
     project::{
@@ -253,9 +253,11 @@ fn resolve(config: &Value, file: &ConfigFile, is_vitest: bool) -> Vec<Input> {
     inputs
 }
 
-/// It has settings for tsdown, lint-staged and tasks too.
+/// It has settings for tsdown, Oxlint, lint-staged and tasks too.
 fn find_in_vite_plus(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let mut inputs = config.get("pack").map_or(Vec::new(), find_built);
+    let lint = config.get("lint").filter(|_| file.project.uses("oxlint"));
+    inputs.extend(lint.into_iter().flat_map(|lint| find_in_oxlint(lint, file)));
     let tasks = config.pointer("/run/tasks").and_then(Value::as_object);
     let tasks = tasks.into_iter().flat_map(|tasks| tasks.values());
     let tasks = tasks.map(|task| task.get("command").unwrap_or(task));

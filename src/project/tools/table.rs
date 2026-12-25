@@ -1400,6 +1400,13 @@ pub const TOOLS: &[Tool] = &[
         config: &["tsconfig.json"],
         ..TOOL
     },
+    // The part of `package.json` for a content mapper of TypeScript.
+    Tool {
+        name: "typescript-content-mapper",
+        key: Some("typescript.contentMapper"),
+        config: &["package.json"],
+        ..TOOL
+    },
     Tool {
         name: "unbuild",
         packages: &["unbuild"],
@@ -1503,7 +1510,7 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         name: "vitepress",
         packages: &["vitepress"],
-        entry: &[".vitepress/config.{js,ts,mjs,mts,cjs,cts}", ".vitepress/config/index.{js,ts,mjs,mts,cjs,cts}", ".vitepress/theme/index.{js,ts,mjs,mts}", r"**/*\[*\]*.paths.{js,ts,mjs,mts}", r"**/*\[*\]*/**/*.paths.{js,ts,mjs,mts}"],
+        entry: &[web::VITEPRESS_FILES[0], web::VITEPRESS_FILES[1], web::VITEPRESS_FILES[2], r"**/*\[*\]*.paths.{js,ts,mjs,mts}", r"**/*\[*\]*/**/*.paths.{js,ts,mjs,mts}"],
         ..TOOL
     },
     Tool {

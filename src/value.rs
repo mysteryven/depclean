@@ -362,10 +362,12 @@ impl<'p, 'a> Evaluator<'p, 'a> {
     fn add_change(&mut self, expression: &'p Expression<'a>) {
         let (target, kind) = match expression {
             Expression::AssignmentExpression(assignment) => {
-                let AssignmentTarget::StaticMemberExpression(target) = &assignment.left else {
-                    return;
+                let target = match &assignment.left {
+                    AssignmentTarget::StaticMemberExpression(target) => member_path(target),
+                    AssignmentTarget::ComputedMemberExpression(target) => computed_path(target),
+                    _ => return,
                 };
-                (member_path(target), ChangeKind::Assign(&assignment.right))
+                (target, ChangeKind::Assign(&assignment.right))
             }
             Expression::CallExpression(call) => {
                 let Expression::StaticMemberExpression(callee) = &call.callee else {
@@ -907,7 +909,14 @@ impl<'p, 'a> Evaluator<'p, 'a> {
     fn load(&self, source: &str, name: &str) -> Option<Value> {
         let find_module = self.limits.variant.map(|variant| variant.place.find_module);
         let path = match source.starts_with('.') {
-            true => resolve_module(&self.path.parent()?.join(source))?,
+            true => {
+                let path = self.path.parent()?.join(source);
+                resolve_module(&path).or_else(|| {
+                    // TypeScript imports `a.ts` as `a.js`.
+                    let extension = path.extension()?.to_str()?.replace("js", "ts");
+                    Some(path.with_extension(extension)).filter(|path| path.is_file())
+                })?
+            }
             false => find_module?(source)?,
         };
         let limits = Limits {
@@ -950,7 +959,8 @@ impl<'p, 'a> Evaluator<'p, 'a> {
         Some(scope)
     }
 
-    /// What a function returns at its end, or else passes to `config.set`.
+    /// What a function returns at its end, or else passes to `config.set`. One
+    /// that has neither can change what it gets.
     fn returned(
         &self,
         params: &'p FormalParameters<'a>,
@@ -965,6 +975,11 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             self.limits.variant.is_some(),
             &mut returned,
         );
+        if returned.is_empty() && self.limits.variant.is_some() {
+            let param = params.items.first()?.pattern.get_identifier_name()?;
+            let is_changed = scope.changes.contains_key(param.as_str());
+            return is_changed.then(|| scope.variable(param.as_str(), depth))?;
+        }
         returned.reverse();
         let mut order = self.limits.choose(returned.len());
         order.find_map(|index| scope.evaluate(returned[index], depth))
@@ -1086,13 +1101,28 @@ fn merge(first: Value, second: Value) -> Value {
 
 /// Splits `a.b.c` into `a` and `[b, c]`.
 fn member_path<'p>(member: &'p StaticMemberExpression) -> Option<(&'p str, Vec<&'p str>)> {
-    let (name, mut path) = match &member.object {
-        Expression::Identifier(object) => (object.name.as_str(), Vec::new()),
-        Expression::StaticMemberExpression(object) => member_path(object)?,
-        _ => return None,
-    };
+    let (name, mut path) = object_path(&member.object)?;
     path.push(member.property.name.as_str());
     Some((name, path))
+}
+
+/// The same for `a.b["c"]`.
+fn computed_path<'p>(member: &'p ComputedMemberExpression) -> Option<(&'p str, Vec<&'p str>)> {
+    let Expression::StringLiteral(key) = &member.expression else {
+        return None;
+    };
+    let (name, mut path) = object_path(&member.object)?;
+    path.push(key.value.as_str()?);
+    Some((name, path))
+}
+
+fn object_path<'p>(object: &'p Expression) -> Option<(&'p str, Vec<&'p str>)> {
+    match object {
+        Expression::Identifier(object) => Some((object.name.as_str(), Vec::new())),
+        Expression::StaticMemberExpression(object) => member_path(object),
+        Expression::ComputedMemberExpression(object) => computed_path(object),
+        _ => None,
+    }
 }
 
 fn is_module_exports(member: &StaticMemberExpression) -> bool {
@@ -1230,6 +1260,10 @@ mod tests {
             (
                 "export default { a: [...b, 'c'] }",
                 vec![json!({ "a": [null, "c"] })],
+            ),
+            (
+                "module.exports = { a: (b) => { b.c['d/e'] = 'f'; b.g.push('h') }, i: (j) => {} }",
+                vec![json!({ "a": { "c": { "d/e": "f" }, "g": ["h"] }, "i": null })],
             ),
             (
                 "module.exports = { a: [new b.ProvidePlugin({ c: 'd' })] }",

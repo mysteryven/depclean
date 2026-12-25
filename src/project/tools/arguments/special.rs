@@ -13,6 +13,7 @@ use crate::{
         path::join,
         tools::{
             self, file, is_internal, major, markdown, module_or_package, table, testing, vite,
+            web::VITEPRESS_FILES,
         },
     },
 };
@@ -458,6 +459,35 @@ pub fn find(binary: &str) -> Option<Program> {
                 inspector.into_iter().chain(formatters).collect()
             },
             ..CONFIGURED
+        },
+        // React Email
+        "email" => Program {
+            tool: "react-email",
+            aliases: &[("dir", &["d"])],
+            others: |args, context| {
+                let has_preview = super::is_command(args, &["build", "dev", "start"]);
+                let is_old = major(context.manifest, "react-email").is_some_and(|major| major < 6);
+                let preview = has_preview.then(|| match is_old {
+                    true => Input::package("@react-email/preview-server"),
+                    false => Input::package("@react-email/ui"),
+                });
+                let dir = args
+                    .get("dir")
+                    .map(|dir| Input::entry(join(dir, "**/*.tsx")));
+                preview.into_iter().chain(dir).collect()
+            },
+            ..PROGRAM
+        },
+        "vitepress" => Program {
+            tool: "vitepress",
+            others: |args, _| match &args.positionals[..] {
+                [_, root, ..] if super::is_command(args, &["dev", "build", "preview", "serve"]) => {
+                    let files = VITEPRESS_FILES.iter();
+                    files.map(|path| Input::entry(join(root, path))).collect()
+                }
+                _ => Vec::new(),
+            },
+            ..PROGRAM
         },
         "stylelint" => Program {
             tool: "stylelint",

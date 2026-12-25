@@ -36,6 +36,15 @@ pub fn mdxlint(config: &Value, _: &ConfigFile) -> Vec<Input> {
     plugins.collect()
 }
 
+/// What the options of MDX name.
+pub fn mdx_options(options: &Value) -> Vec<Input> {
+    let plugins = names(options.get("remarkPlugins")).into_iter();
+    let plugins = plugins.filter(|name| *name != "remark-mdx-frontmatter");
+    let provider = options.get("providerImportSource").and_then(Value::as_str);
+    let provider = provider.map(|name| Input::module(name).production());
+    plugins.map(module_or_package).chain(provider).collect()
+}
+
 /// See https://github.com/remarkjs/remark/tree/main/packages/remark-cli.
 pub fn remark(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let plugins = names(config.get("plugins")).into_iter();
