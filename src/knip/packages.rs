@@ -109,6 +109,9 @@ pub struct Reference<'r> {
 }
 
 pub struct Packages<'w> {
+    /// Workspaces by directory, the deepest first.
+    dirs: Vec<(&'w str, usize)>,
+    cache: Cache,
     listed: Vec<Listed<'w>>,
     names: HashSet<&'w str>,
 }
@@ -124,10 +127,57 @@ impl<'w> Packages<'w> {
             around.sort_by_key(|index| std::cmp::Reverse(workspaces[*index].dir.len()));
             Listed::new(workspace, around, &cache)
         });
+        let dirs = workspaces.iter().enumerate();
+        let mut dirs: Vec<(&str, usize)> = dirs
+            .map(|(index, workspace)| (workspace.dir.as_str(), index))
+            .collect();
+        dirs.sort_by_key(|(dir, _)| std::cmp::Reverse(dir.len()));
+        let listed = listed.collect();
         Self {
-            listed: listed.collect(),
+            dirs,
+            cache,
+            listed,
             names: workspaces.iter().filter_map(name).collect(),
         }
+    }
+
+    /// The workspace that a file or directory is in.
+    pub fn owner(&self, path: &str) -> Option<usize> {
+        let mut dirs = self.dirs.iter();
+        let is_around = |dir: &str| dir == path || relative(dir, path).is_some();
+        let found = dirs.find(|(dir, _)| is_around(dir));
+        found.map(|(_, index)| *index)
+    }
+
+    pub fn is_workspace(&self, name: &str) -> bool {
+        self.names.contains(name)
+    }
+
+    pub fn is_installed(&self, name: &str, dir: &str) -> bool {
+        find_installed(name, dir, &self.cache).is_some()
+    }
+
+    /// Records a use of a program. Returns whether a package has it.
+    pub fn credit_binary(&mut self, workspace: usize, name: &str) -> bool {
+        let around = self.listed[workspace].around.clone();
+        for index in &around {
+            let listed = &mut self.listed[*index];
+            if let Some(packages) = listed.binaries.get(name) {
+                listed.used.extend(packages.iter().cloned());
+                return true;
+            }
+        }
+        let mut is_known = false;
+        for index in around {
+            let listed = &mut self.listed[index];
+            // It can be missing on this system.
+            let packages = listed.not_installed.iter();
+            let packages = packages.filter(|package| without_scope(package) == name);
+            let packages: Vec<String> = packages.cloned().collect();
+            is_known |= !packages.is_empty();
+            listed.used.extend(packages);
+        }
+        is_known
     }
 
     /// Whether imports of the package can lead to files of the project.
@@ -344,6 +394,11 @@ impl Ignored {
             names.filter_map(to_pattern).collect()
         });
         Self(patterns.collect())
+    }
+
+    /// Also leaves out what always comes with a project.
+    pub fn has_package(&self, workspace: usize, name: &str) -> bool {
+        matches!(name, "knip" | "typescript") || self.has(workspace, name)
     }
 
     pub fn has(&self, workspace: usize, name: &str) -> bool {

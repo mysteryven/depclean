@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 33 | 1496 | 547 | 2.1% |
+| [Knip](https://knip.dev) 6.58.0 | 310 | 1219 | 547 | 20.2% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case checks something that depclean doesn't report yet, such as unused files and exports.
@@ -942,29 +942,29 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Group | passed | failed | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: |
 | cli | 2 | 210 | 0 | 0.9% |
-| compilers | 0 | 18 | 28 | 0.0% |
-| dependencies | 1 | 69 | 3 | 1.4% |
+| compilers | 1 | 17 | 28 | 5.5% |
+| dependencies | 39 | 31 | 3 | 55.7% |
 | e2e | 0 | 2 | 0 | 0.0% |
-| entry | 1 | 50 | 0 | 1.9% |
-| exports | 2 | 8 | 0 | 20.0% |
+| entry | 28 | 23 | 0 | 54.9% |
+| exports | 10 | 0 | 0 | 100.0% |
 | fix | 0 | 15 | 0 | 0.0% |
 | graph-explorer | 0 | 0 | 81 | – |
-| ignore | 0 | 20 | 0 | 0.0% |
-| ignore-exports-used-in-file | 0 | 16 | 0 | 0.0% |
-| imports | 1 | 26 | 5 | 3.7% |
-| infra | 13 | 23 | 0 | 36.1% |
-| language | 0 | 12 | 0 | 0.0% |
-| namespaces | 0 | 15 | 0 | 0.0% |
-| other | 7 | 9 | 8 | 43.7% |
-| plugin-config | 1 | 72 | 2 | 1.3% |
-| plugins | 1 | 701 | 37 | 0.1% |
-| re-exports | 1 | 27 | 18 | 3.5% |
-| resolution | 0 | 58 | 3 | 0.0% |
+| ignore | 4 | 16 | 0 | 20.0% |
+| ignore-exports-used-in-file | 16 | 0 | 0 | 100.0% |
+| imports | 21 | 6 | 5 | 77.7% |
+| infra | 15 | 21 | 0 | 41.6% |
+| language | 9 | 3 | 0 | 75.0% |
+| namespaces | 12 | 3 | 0 | 80.0% |
+| other | 13 | 3 | 8 | 81.2% |
+| plugin-config | 15 | 58 | 2 | 20.5% |
+| plugins | 29 | 673 | 37 | 4.1% |
+| re-exports | 27 | 1 | 18 | 96.4% |
+| resolution | 26 | 32 | 3 | 44.8% |
 | session | 0 | 25 | 45 | 0.0% |
-| tags-hints | 0 | 20 | 0 | 0.0% |
-| types | 0 | 26 | 0 | 0.0% |
+| tags-hints | 5 | 15 | 0 | 25.0% |
+| types | 21 | 5 | 0 | 80.7% |
 | util | 0 | 5 | 313 | 0.0% |
-| workspaces | 3 | 69 | 4 | 4.1% |
+| workspaces | 17 | 55 | 4 | 23.6% |
 
 <details><summary>❌ test/cli/cli-compilers.test.ts: 0 of 5</summary>
 
@@ -1337,9 +1337,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Template markers in comments and strings do not consume Ember imports
 
 </details>
-<details><summary>❌ test/compilers/html-entry.test.ts: 0 of 1</summary>
+<details><summary>✅ test/compilers/html-entry.test.ts: 1 of 1</summary>
 
-- ❌ Leave an HTML entry alone when no enabled plugin registers an entry compiler
+- ✅ Leave an HTML entry alone when no enabled plugin registers an entry compiler
 
 </details>
 <details><summary>➖ test/compilers/html.test.ts: 0 of 0</summary>
@@ -1472,88 +1472,88 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Built-in compiler for tsrx
 
 </details>
-<details><summary>❌ test/dependencies/aliased-packages-ancestor.test.ts: 0 of 1</summary>
+<details><summary>✅ test/dependencies/aliased-packages-ancestor.test.ts: 1 of 1</summary>
 
-- ❌ Prefer the alias declared in the closest workspace over the real package in an ancestor
+- ✅ Prefer the alias declared in the closest workspace over the real package in an ancestor
 
 </details>
-<details><summary>❌ test/dependencies/aliased-packages.test.ts: 0 of 2</summary>
+<details><summary>❌ test/dependencies/aliased-packages.test.ts: 1 of 2</summary>
 
-- ❌ Attribute imports of npm/jsr/catalog aliased packages to the declared alias
+- ✅ Attribute imports of npm/jsr/catalog aliased packages to the declared alias
 - ❌ Report a production import of a dev-only aliased package in strict mode
 
 </details>
-<details><summary>❌ test/dependencies/ambient-module-reexport.test.ts: 0 of 1</summary>
+<details><summary>✅ test/dependencies/ambient-module-reexport.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies and files re-exported in an ambient module declaration
+- ✅ Find dependencies and files re-exported in an ambient module declaration
 
 </details>
-<details><summary>❌ test/dependencies/basic.test.ts: 0 of 3</summary>
+<details><summary>❌ test/dependencies/basic.test.ts: 1 of 3</summary>
 
-- ❌ Find unused dependencies
+- ✅ Find unused dependencies
 - ❌ Find unused dependencies (production)
 - ❌ Find unused dependencies (strict)
 
 </details>
-<details><summary>❌ test/dependencies/binary-package-name.test.ts: 0 of 1</summary>
+<details><summary>✅ test/dependencies/binary-package-name.test.ts: 1 of 1</summary>
 
-- ❌ Do not resolve package names as binaries they do not provide
-
-</details>
-<details><summary>❌ test/dependencies/binary-provider-collision.test.ts: 0 of 1</summary>
-
-- ❌ Credit only packages that provide a referenced binary
+- ✅ Do not resolve package names as binaries they do not provide
 
 </details>
-<details><summary>❌ test/dependencies/binary-scoped-name.test.ts: 0 of 1</summary>
+<details><summary>✅ test/dependencies/binary-provider-collision.test.ts: 1 of 1</summary>
 
-- ❌ Match scoped bin names to their unscoped executables
-
-</details>
-<details><summary>❌ test/dependencies/bun-dev-dependency.test.ts: 0 of 1</summary>
-
-- ❌ Treat declared bun dependency as used when package scripts invoke bun binary
+- ✅ Credit only packages that provide a referenced binary
 
 </details>
-<details><summary>❌ test/dependencies/catalog.empty.test.ts: 0 of 1</summary>
+<details><summary>✅ test/dependencies/binary-scoped-name.test.ts: 1 of 1</summary>
 
-- ❌ Should handle empty named catalog entries without null pointer error
-
-</details>
-<details><summary>❌ test/dependencies/catalog.package-json.test.ts: 0 of 2</summary>
-
-- ❌ Should track referenced catalog entries (package.json root)
-- ❌ Should track referenced catalog entries (package.json)
+- ✅ Match scoped bin names to their unscoped executables
 
 </details>
-<details><summary>❌ test/dependencies/catalog.pnpm-dlx.test.ts: 0 of 1</summary>
+<details><summary>✅ test/dependencies/bun-dev-dependency.test.ts: 1 of 1</summary>
 
-- ❌ Should track catalog entries referenced through pnpm dlx scripts
-
-</details>
-<details><summary>❌ test/dependencies/catalog.pnpm-include.test.ts: 0 of 2</summary>
-
-- ❌ Should keep catalog entries in their own file when split across include files
-- ❌ Should read catalogs from pnpm-workspace.yaml include files
+- ✅ Treat declared bun dependency as used when package scripts invoke bun binary
 
 </details>
-<details><summary>❌ test/dependencies/catalog.pnpm.test.ts: 0 of 4</summary>
+<details><summary>✅ test/dependencies/catalog.empty.test.ts: 1 of 1</summary>
 
-- ❌ Should report unused entries and unresolved references independently
+- ✅ Should handle empty named catalog entries without null pointer error
+
+</details>
+<details><summary>✅ test/dependencies/catalog.package-json.test.ts: 2 of 2</summary>
+
+- ✅ Should track referenced catalog entries (package.json root)
+- ✅ Should track referenced catalog entries (package.json)
+
+</details>
+<details><summary>✅ test/dependencies/catalog.pnpm-dlx.test.ts: 1 of 1</summary>
+
+- ✅ Should track catalog entries referenced through pnpm dlx scripts
+
+</details>
+<details><summary>✅ test/dependencies/catalog.pnpm-include.test.ts: 2 of 2</summary>
+
+- ✅ Should keep catalog entries in their own file when split across include files
+- ✅ Should read catalogs from pnpm-workspace.yaml include files
+
+</details>
+<details><summary>❌ test/dependencies/catalog.pnpm.test.ts: 3 of 4</summary>
+
+- ✅ Should report unused entries and unresolved references independently
 - ❌ Should track dependency and script catalog references outside the selected workspaces
-- ❌ Should track referenced default catalog entries
-- ❌ Should track referenced named catalog entries
+- ✅ Should track referenced default catalog entries
+- ✅ Should track referenced named catalog entries
 
 </details>
-<details><summary>❌ test/dependencies/catalog.yarn.test.ts: 0 of 1</summary>
+<details><summary>✅ test/dependencies/catalog.yarn.test.ts: 1 of 1</summary>
 
-- ❌ Should track referenced default catalog entries
+- ✅ Should track referenced default catalog entries
 
 </details>
-<details><summary>❌ test/dependencies/cloudflare-builtins.test.ts: 0 of 2</summary>
+<details><summary>✅ test/dependencies/cloudflare-builtins.test.ts: 2 of 2</summary>
 
-- ❌ Ignore cloudflare: built-in modules, but not the cloudflare package
-- ❌ Report the cloudflare package as unlisted, but not cloudflare: built-in modules
+- ✅ Ignore cloudflare: built-in modules, but not the cloudflare package
+- ✅ Report the cloudflare package as unlisted, but not cloudflare: built-in modules
 
 </details>
 <details><summary>❌ test/dependencies/declaration-dependencies.test.ts: 0 of 5</summary>
@@ -1566,59 +1566,59 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Use the published declaration graph for dependency placement
 
 </details>
-<details><summary>❌ test/dependencies/definitely-typed.test.ts: 0 of 2</summary>
+<details><summary>❌ test/dependencies/definitely-typed.test.ts: 1 of 2</summary>
 
 - ❌ Find type imports in production dependencies (strict)
-- ❌ Find unused DT @types
+- ✅ Find unused DT @types
 
 </details>
-<details><summary>❌ test/dependencies/duplicate-dependencies.test.ts: 0 of 1</summary>
+<details><summary>✅ test/dependencies/duplicate-dependencies.test.ts: 1 of 1</summary>
 
-- ❌ Report duplicate package.json entries (listed in both dependencies and devDependencies)
-
-</details>
-<details><summary>❌ test/dependencies/hoisted-dependencies.test.ts: 0 of 2</summary>
-
-- ❌ Resolve hoisted binaries from a workspace package run as single project
-- ❌ Resolve hoisted peer dependencies from a workspace package run as single project
+- ✅ Report duplicate package.json entries (listed in both dependencies and devDependencies)
 
 </details>
-<details><summary>❌ test/dependencies/host-provided-vscode.test.ts: 0 of 1</summary>
+<details><summary>✅ test/dependencies/hoisted-dependencies.test.ts: 2 of 2</summary>
 
-- ❌ Do not report runtime import of \`vscode\` as unlisted when engines.vscode is set
-
-</details>
-<details><summary>❌ test/dependencies/node-protocol-builtins.test.ts: 0 of 1</summary>
-
-- ❌ Distinguish built-in specifiers from packages with built-in names
+- ✅ Resolve hoisted binaries from a workspace package run as single project
+- ✅ Resolve hoisted peer dependencies from a workspace package run as single project
 
 </details>
-<details><summary>❌ test/dependencies/optional-dependency-binary.test.ts: 0 of 4</summary>
+<details><summary>✅ test/dependencies/host-provided-vscode.test.ts: 1 of 1</summary>
 
-- ❌ Do not report absent optional dependencies as unlisted binaries when names match (strict: false)
+- ✅ Do not report runtime import of \`vscode\` as unlisted when engines.vscode is set
+
+</details>
+<details><summary>✅ test/dependencies/node-protocol-builtins.test.ts: 1 of 1</summary>
+
+- ✅ Distinguish built-in specifiers from packages with built-in names
+
+</details>
+<details><summary>❌ test/dependencies/optional-dependency-binary.test.ts: 2 of 4</summary>
+
+- ✅ Do not report absent optional dependencies as unlisted binaries when names match (strict: false)
 - ❌ Do not report absent optional dependencies as unlisted binaries when names match (strict: true)
-- ❌ Match installed optional dependencies to their actual binaries (strict: false)
+- ✅ Match installed optional dependencies to their actual binaries (strict: false)
 - ❌ Match installed optional dependencies to their actual binaries (strict: true)
 
 </details>
-<details><summary>❌ test/dependencies/path-shaped-binary.test.ts: 0 of 1</summary>
+<details><summary>✅ test/dependencies/path-shaped-binary.test.ts: 1 of 1</summary>
 
-- ❌ Treat path-shaped script tokens as file references, report unlisted binaries
-
-</details>
-<details><summary>❌ test/dependencies/peer-dependencies-circular.test.ts: 0 of 1</summary>
-
-- ❌ Prevent infinite recursion with circular peer dependencies
+- ✅ Treat path-shaped script tokens as file references, report unlisted binaries
 
 </details>
-<details><summary>❌ test/dependencies/peer-dependencies-optional-host-transitive.test.ts: 0 of 1</summary>
+<details><summary>✅ test/dependencies/peer-dependencies-circular.test.ts: 1 of 1</summary>
 
-- ❌ Do not report optional peerDependency referenced only through a host dependency
+- ✅ Prevent infinite recursion with circular peer dependencies
 
 </details>
-<details><summary>❌ test/dependencies/peer-dependencies-optional-host.test.ts: 0 of 1</summary>
+<details><summary>✅ test/dependencies/peer-dependencies-optional-host-transitive.test.ts: 1 of 1</summary>
 
-- ❌ Find referenced optional peerDependencies with respect to hosts
+- ✅ Do not report optional peerDependency referenced only through a host dependency
+
+</details>
+<details><summary>✅ test/dependencies/peer-dependencies-optional-host.test.ts: 1 of 1</summary>
+
+- ✅ Find referenced optional peerDependencies with respect to hosts
 
 </details>
 <details><summary>❌ test/dependencies/peer-dependencies-optional-ignored.test.ts: 0 of 1</summary>
@@ -1643,19 +1643,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Unreferenced optional peerDependencies in strict mode should not be reported as unused dependencies
 
 </details>
-<details><summary>❌ test/dependencies/peer-dependencies-optional.test.ts: 0 of 1</summary>
+<details><summary>✅ test/dependencies/peer-dependencies-optional.test.ts: 1 of 1</summary>
 
-- ❌ Find referenced optional peerDependencies
-
-</details>
-<details><summary>❌ test/dependencies/peer-dependencies.test.ts: 0 of 1</summary>
-
-- ❌ Find unused peer dependencies
+- ✅ Find referenced optional peerDependencies
 
 </details>
-<details><summary>❌ test/dependencies/peer-transitive.test.ts: 0 of 2</summary>
+<details><summary>✅ test/dependencies/peer-dependencies.test.ts: 1 of 1</summary>
 
-- ❌ import resolved transitively via a declared peer is not flagged unlisted
+- ✅ Find unused peer dependencies
+
+</details>
+<details><summary>❌ test/dependencies/peer-transitive.test.ts: 1 of 2</summary>
+
+- ✅ import resolved transitively via a declared peer is not flagged unlisted
 - ❌ strict mode still flags transitive-peer imports as unlisted
 
 </details>
@@ -1671,16 +1671,16 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Check type-only imports in strict mode before and after caching the other mode
 
 </details>
-<details><summary>❌ test/dependencies/strict-workspace.test.ts: 0 of 3</summary>
+<details><summary>❌ test/dependencies/strict-workspace.test.ts: 1 of 3</summary>
 
-- ❌ Credit ancestor, development and sibling workspace dependencies (default)
+- ✅ Credit ancestor, development and sibling workspace dependencies (default)
 - ❌ Credit ancestor, development and sibling workspace dependencies (production)
 - ❌ Credit only own production dependencies and binaries (strict)
 
 </details>
-<details><summary>❌ test/dependencies/subpath-import-wildcard-workspace.test.ts: 0 of 1</summary>
+<details><summary>✅ test/dependencies/subpath-import-wildcard-workspace.test.ts: 1 of 1</summary>
 
-- ❌ Attribute a wildcard subpath-import target pointing to a sibling workspace package as dependency usage
+- ✅ Attribute a wildcard subpath-import target pointing to a sibling workspace package as dependency usage
 
 </details>
 <details><summary>❌ test/dependencies/tilde-name-workspace.test.ts: 0 of 1</summary>
@@ -1688,9 +1688,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Treat a \~name workspace package as a package and an unknown \~name import as unresolved
 
 </details>
-<details><summary>❌ test/dependencies/types.test.ts: 0 of 1</summary>
+<details><summary>✅ test/dependencies/types.test.ts: 1 of 1</summary>
 
-- ❌ Find unused @types dependencies
+- ✅ Find unused @types dependencies
 
 </details>
 <details><summary>❌ test/e2e/fix-tsc.test.ts: 0 of 1</summary>
@@ -1703,28 +1703,28 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve package manifests and attribute npm aliases under Yarn PnP
 
 </details>
-<details><summary>❌ test/entry/empty-main.test.ts: 0 of 1</summary>
+<details><summary>✅ test/entry/empty-main.test.ts: 1 of 1</summary>
 
-- ❌ Empty main, module, types, bin fields in package.json should not crash
-
-</details>
-<details><summary>❌ test/entry/exports-enum-members.test.ts: 0 of 2</summary>
-
-- ❌ Find unused exports, types and enum members re-exported in entry file
-- ❌ Find unused exports, types and enum members re-exported in entry file (2)
+- ✅ Empty main, module, types, bin fields in package.json should not crash
 
 </details>
-<details><summary>❌ test/entry/exports-namespace.test.ts: 0 of 4</summary>
+<details><summary>✅ test/entry/exports-enum-members.test.ts: 2 of 2</summary>
 
-- ❌ Keep entry-exported namespace members public with nsExports enabled
-- ❌ Keep entry-exported namespace members public with nsTypes enabled
-- ❌ Keep namespace members public when re-exported from an entry
-- ❌ Report public namespace members when entry exports are included
+- ✅ Find unused exports, types and enum members re-exported in entry file
+- ✅ Find unused exports, types and enum members re-exported in entry file (2)
 
 </details>
-<details><summary>❌ test/entry/files.test.ts: 0 of 1</summary>
+<details><summary>✅ test/entry/exports-namespace.test.ts: 4 of 4</summary>
 
-- ❌ Use main, bin and exports fields in package.json to find entry files
+- ✅ Keep entry-exported namespace members public with nsExports enabled
+- ✅ Keep entry-exported namespace members public with nsTypes enabled
+- ✅ Keep namespace members public when re-exported from an entry
+- ✅ Report public namespace members when entry exports are included
+
+</details>
+<details><summary>✅ test/entry/files.test.ts: 1 of 1</summary>
+
+- ✅ Use main, bin and exports fields in package.json to find entry files
 
 </details>
 <details><summary>❌ test/entry/include-entry-exports-scripts.test.ts: 0 of 2</summary>
@@ -1733,37 +1733,37 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Skip unused exports in entry source files and scripts
 
 </details>
-<details><summary>❌ test/entry/include-entry-exports.test.ts: 0 of 2</summary>
+<details><summary>✅ test/entry/include-entry-exports.test.ts: 2 of 2</summary>
 
-- ❌ Report unused exports in entry source files
-- ❌ Skip unused exports in entry source files
+- ✅ Report unused exports in entry source files
+- ✅ Skip unused exports in entry source files
 
 </details>
-<details><summary>❌ test/entry/include-entry-reexports.test.ts: 0 of 2</summary>
+<details><summary>❌ test/entry/include-entry-reexports.test.ts: 1 of 2</summary>
 
 - ❌ Report unused nsExports in entry source files
-- ❌ Skip unused nsExports in entry source files
+- ✅ Skip unused nsExports in entry source files
 
 </details>
-<details><summary>❌ test/entry/include-libs.test.ts: 0 of 1</summary>
+<details><summary>✅ test/entry/include-libs.test.ts: 1 of 1</summary>
 
-- ❌ Find used exports through external lib definitions
-
-</details>
-<details><summary>❌ test/entry/js.test.ts: 0 of 1</summary>
-
-- ❌ Find unused files and exports with JS entry file
+- ✅ Find used exports through external lib definitions
 
 </details>
-<details><summary>❌ test/entry/negated-production-paths.test.ts: 0 of 2</summary>
+<details><summary>✅ test/entry/js.test.ts: 1 of 1</summary>
 
-- ❌ Exclude negated production paths
+- ✅ Find unused files and exports with JS entry file
+
+</details>
+<details><summary>❌ test/entry/negated-production-paths.test.ts: 1 of 2</summary>
+
+- ✅ Exclude negated production paths
 - ❌ Respect negated paths (production)
 
 </details>
-<details><summary>❌ test/entry/null-root-export.test.ts: 0 of 1</summary>
+<details><summary>✅ test/entry/null-root-export.test.ts: 1 of 1</summary>
 
-- ❌ A null root export in package.json should not crash
+- ✅ A null root export in package.json should not crash
 
 </details>
 <details><summary>❌ test/entry/package-entry-bare.test.ts: 0 of 1</summary>
@@ -1792,13 +1792,13 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve package entry points with inferred rootDir spanning src and lib
 
 </details>
-<details><summary>❌ test/entry/package-entry-points-null-subpath.test.ts: 0 of 5</summary>
+<details><summary>✅ test/entry/package-entry-points-null-subpath.test.ts: 5 of 5</summary>
 
-- ❌ Exclude files behind a null package entry point
-- ❌ Exclude files behind null package entry points with subpath suffixes
-- ❌ Exclude source files behind a null package entry point with a dist target
-- ❌ Include files re-exported below a null package entry point
-- ❌ Keep manifest entries that a null package entry point would hide
+- ✅ Exclude files behind a null package entry point
+- ✅ Exclude files behind null package entry points with subpath suffixes
+- ✅ Exclude source files behind a null package entry point with a dist target
+- ✅ Include files re-exported below a null package entry point
+- ✅ Keep manifest entries that a null package entry point would hide
 
 </details>
 <details><summary>❌ test/entry/package-entry-points-root-dir.test.ts: 0 of 1</summary>
@@ -1806,17 +1806,17 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve package entry points with tsconfig rootDir: "."
 
 </details>
-<details><summary>❌ test/entry/package-entry-points-test-files.test.ts: 0 of 3</summary>
+<details><summary>❌ test/entry/package-entry-points-test-files.test.ts: 1 of 3</summary>
 
 - ❌ Exclude test files matched by package entry points (production)
 - ❌ Exclude test files of a test script matched by package entry points (production)
-- ❌ Include test files matched by package entry points
+- ✅ Include test files matched by package entry points
 
 </details>
-<details><summary>❌ test/entry/package-entry-points.test.ts: 0 of 2</summary>
+<details><summary>❌ test/entry/package-entry-points.test.ts: 1 of 2</summary>
 
 - ❌ Resolve package entry points to source files
-- ❌ Resolve package entry points to source files and report unused exports
+- ✅ Resolve package entry points to source files and report unused exports
 
 </details>
 <details><summary>❌ test/entry/production-entry-listed-twice.test.ts: 0 of 1</summary>
@@ -1844,64 +1844,64 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Keep a production project pattern that is also listed without the production marker
 
 </details>
-<details><summary>❌ test/entry/public-enum-members.test.ts: 1 of 4</summary>
+<details><summary>✅ test/entry/public-enum-members.test.ts: 4 of 4</summary>
 
-- ❌ Keep entry-exported enum members public with nsExports enabled
-- ❌ Keep entry-exported enum members public with nsTypes enabled
-- ❌ Keep internally unused enum members public when re-exported from an entry
+- ✅ Keep entry-exported enum members public with nsExports enabled
+- ✅ Keep entry-exported enum members public with nsTypes enabled
+- ✅ Keep internally unused enum members public when re-exported from an entry
 - ✅ Report public enum members when entry exports are included
 
 </details>
-<details><summary>❌ test/entry/self-reference-from-plugin.test.ts: 0 of 3</summary>
+<details><summary>❌ test/entry/self-reference-from-plugin.test.ts: 1 of 3</summary>
 
-- ❌ Allows self-references from plugin
+- ✅ Allows self-references from plugin
 - ❌ Allows self-references from plugin (production)
 - ❌ Allows self-references from plugin (strict)
 
 </details>
-<details><summary>❌ test/entry/self-reference.test.ts: 0 of 3</summary>
+<details><summary>❌ test/entry/self-reference.test.ts: 1 of 3</summary>
 
-- ❌ Allows self-references
+- ✅ Allows self-references
 - ❌ Allows self-references (production)
 - ❌ Allows self-references (strict)
 
 </details>
-<details><summary>❌ test/exports/basic.test.ts: 0 of 1</summary>
+<details><summary>✅ test/exports/basic.test.ts: 1 of 1</summary>
 
-- ❌ Find unused exports
-
-</details>
-<details><summary>❌ test/exports/default-interface.test.ts: 0 of 1</summary>
-
-- ❌ Find unused default-exported interfaces
+- ✅ Find unused exports
 
 </details>
-<details><summary>❌ test/exports/default-type.test.ts: 0 of 1</summary>
+<details><summary>✅ test/exports/default-interface.test.ts: 1 of 1</summary>
 
-- ❌ Report type of referenced default exports
+- ✅ Find unused default-exported interfaces
 
 </details>
-<details><summary>❌ test/exports/duplicate-exports-alias.test.ts: 2 of 3</summary>
+<details><summary>✅ test/exports/default-type.test.ts: 1 of 1</summary>
 
-- ❌ Ignore duplicate exports with @alias (JSDoc)
+- ✅ Report type of referenced default exports
+
+</details>
+<details><summary>✅ test/exports/duplicate-exports-alias.test.ts: 3 of 3</summary>
+
+- ✅ Ignore duplicate exports with @alias (JSDoc)
 - ✅ Report an alias of a default-only export as duplicate
 - ✅ Report an alias or a default export before the named export
 
 </details>
-<details><summary>❌ test/exports/export-spread.test.ts: 0 of 1</summary>
+<details><summary>✅ test/exports/export-spread.test.ts: 1 of 1</summary>
 
-- ❌ Export named spread identifiers for object/array
-
-</details>
-<details><summary>❌ test/exports/prototype-names.test.ts: 0 of 1</summary>
-
-- ❌ Report exports named like Object.prototype members
+- ✅ Export named spread identifiers for object/array
 
 </details>
-<details><summary>❌ test/exports/special-characters.test.ts: 0 of 2</summary>
+<details><summary>✅ test/exports/prototype-names.test.ts: 1 of 1</summary>
 
-- ❌ Handle special characters in named exports and members
-- ❌ Handle special characters in named exports and members (nsTypes)
+- ✅ Report exports named like Object.prototype members
+
+</details>
+<details><summary>✅ test/exports/special-characters.test.ts: 2 of 2</summary>
+
+- ✅ Handle special characters in named exports and members
+- ✅ Handle special characters in named exports and members (nsTypes)
 
 </details>
 <details><summary>❌ test/fix/fix-catalog-json-root.test.ts: 0 of 1</summary>
@@ -2076,84 +2076,84 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ should handle circular re-exports without infinite loop
 
 </details>
-<details><summary>❌ test/ignore-exports-used-in-file/alias-exclude.test.ts: 0 of 1</summary>
+<details><summary>✅ test/ignore-exports-used-in-file/alias-exclude.test.ts: 1 of 1</summary>
 
-- ❌ Find unused exports respecting an ignoreExportsUsedInFile (alias)
-
-</details>
-<details><summary>❌ test/ignore-exports-used-in-file/basic.test.ts: 0 of 1</summary>
-
-- ❌ Find unused exports respecting ignoreExportsUsedInFile: true
+- ✅ Find unused exports respecting an ignoreExportsUsedInFile (alias)
 
 </details>
-<details><summary>❌ test/ignore-exports-used-in-file/false.test.ts: 0 of 1</summary>
+<details><summary>✅ test/ignore-exports-used-in-file/basic.test.ts: 1 of 1</summary>
 
-- ❌ Find unused exports respecting ignoreExportsUsedInFile: false
-
-</details>
-<details><summary>❌ test/ignore-exports-used-in-file/id-chars.test.ts: 0 of 1</summary>
-
-- ❌ Find unused exports respecting an ignoreExportsUsedInFile boolean
+- ✅ Find unused exports respecting ignoreExportsUsedInFile: true
 
 </details>
-<details><summary>❌ test/ignore-exports-used-in-file/id-underscores.test.ts: 0 of 1</summary>
+<details><summary>✅ test/ignore-exports-used-in-file/false.test.ts: 1 of 1</summary>
 
-- ❌ Find unused exports when identifiers begin with two underscores
-
-</details>
-<details><summary>❌ test/ignore-exports-used-in-file/re-export-local-alias.test.ts: 0 of 1</summary>
-
-- ❌ Find unused exports respecting an ignoreExportsUsedInFile (aliased re-export of referenced import)
+- ✅ Find unused exports respecting ignoreExportsUsedInFile: false
 
 </details>
-<details><summary>❌ test/ignore-exports-used-in-file/re-export-local-unused.test.ts: 0 of 1</summary>
+<details><summary>✅ test/ignore-exports-used-in-file/id-chars.test.ts: 1 of 1</summary>
 
-- ❌ Find unused exports respecting an ignoreExportsUsedInFile (re-export of unreferenced import)
-
-</details>
-<details><summary>❌ test/ignore-exports-used-in-file/re-export-local.test.ts: 0 of 1</summary>
-
-- ❌ Find unused exports respecting an ignoreExportsUsedInFile (re-export of referenced import)
+- ✅ Find unused exports respecting an ignoreExportsUsedInFile boolean
 
 </details>
-<details><summary>❌ test/ignore-exports-used-in-file/re-export-name-collision.test.ts: 0 of 1</summary>
+<details><summary>✅ test/ignore-exports-used-in-file/id-underscores.test.ts: 1 of 1</summary>
 
-- ❌ Find unused exports respecting an ignoreExportsUsedInFile (re-export sharing an import name)
-
-</details>
-<details><summary>❌ test/ignore-exports-used-in-file/re-export-specifier.test.ts: 0 of 1</summary>
-
-- ❌ Find unused exports respecting an ignoreExportsUsedInFile (re-export specifier)
+- ✅ Find unused exports when identifiers begin with two underscores
 
 </details>
-<details><summary>❌ test/ignore-exports-used-in-file/re-export-value.test.ts: 0 of 1</summary>
+<details><summary>✅ test/ignore-exports-used-in-file/re-export-local-alias.test.ts: 1 of 1</summary>
 
-- ❌ Find unused exports respecting an ignoreExportsUsedInFile (re-export from source)
-
-</details>
-<details><summary>❌ test/ignore-exports-used-in-file/re-export.test.ts: 0 of 1</summary>
-
-- ❌ Find unused exports respecting an ignoreExportsUsedInFile (re-export)
+- ✅ Find unused exports respecting an ignoreExportsUsedInFile (aliased re-export of referenced import)
 
 </details>
-<details><summary>❌ test/ignore-exports-used-in-file/shorthand.test.ts: 0 of 1</summary>
+<details><summary>✅ test/ignore-exports-used-in-file/re-export-local-unused.test.ts: 1 of 1</summary>
 
-- ❌ Find unused exports respecting an ignoreExportsUsedInFile (shorthand)
-
-</details>
-<details><summary>❌ test/ignore-exports-used-in-file/typeof-class.test.ts: 0 of 1</summary>
-
-- ❌ Ignore exports used in file for typeof function and class references
+- ✅ Find unused exports respecting an ignoreExportsUsedInFile (re-export of unreferenced import)
 
 </details>
-<details><summary>❌ test/ignore-exports-used-in-file/types-and-interfaces-typeof.test.ts: 0 of 1</summary>
+<details><summary>✅ test/ignore-exports-used-in-file/re-export-local.test.ts: 1 of 1</summary>
 
-- ❌ Find unused exports in exported types
+- ✅ Find unused exports respecting an ignoreExportsUsedInFile (re-export of referenced import)
 
 </details>
-<details><summary>❌ test/ignore-exports-used-in-file/types-and-interfaces.test.ts: 0 of 1</summary>
+<details><summary>✅ test/ignore-exports-used-in-file/re-export-name-collision.test.ts: 1 of 1</summary>
 
-- ❌ Find unused exports respecting an ignoreExportsUsedInFile object
+- ✅ Find unused exports respecting an ignoreExportsUsedInFile (re-export sharing an import name)
+
+</details>
+<details><summary>✅ test/ignore-exports-used-in-file/re-export-specifier.test.ts: 1 of 1</summary>
+
+- ✅ Find unused exports respecting an ignoreExportsUsedInFile (re-export specifier)
+
+</details>
+<details><summary>✅ test/ignore-exports-used-in-file/re-export-value.test.ts: 1 of 1</summary>
+
+- ✅ Find unused exports respecting an ignoreExportsUsedInFile (re-export from source)
+
+</details>
+<details><summary>✅ test/ignore-exports-used-in-file/re-export.test.ts: 1 of 1</summary>
+
+- ✅ Find unused exports respecting an ignoreExportsUsedInFile (re-export)
+
+</details>
+<details><summary>✅ test/ignore-exports-used-in-file/shorthand.test.ts: 1 of 1</summary>
+
+- ✅ Find unused exports respecting an ignoreExportsUsedInFile (shorthand)
+
+</details>
+<details><summary>✅ test/ignore-exports-used-in-file/typeof-class.test.ts: 1 of 1</summary>
+
+- ✅ Ignore exports used in file for typeof function and class references
+
+</details>
+<details><summary>✅ test/ignore-exports-used-in-file/types-and-interfaces-typeof.test.ts: 1 of 1</summary>
+
+- ✅ Find unused exports in exported types
+
+</details>
+<details><summary>✅ test/ignore-exports-used-in-file/types-and-interfaces.test.ts: 1 of 1</summary>
+
+- ✅ Find unused exports respecting an ignoreExportsUsedInFile object
 
 </details>
 <details><summary>❌ test/ignore/dependencies-binaries-json.test.ts: 0 of 2</summary>
@@ -2169,9 +2169,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Respect ignored binaries when excluding dependencies+unlisted+unresolved
 
 </details>
-<details><summary>❌ test/ignore/files.test.ts: 0 of 1</summary>
+<details><summary>✅ test/ignore/files.test.ts: 1 of 1</summary>
 
-- ❌ Respect ignored files
+- ✅ Respect ignored files
 
 </details>
 <details><summary>❌ test/ignore/global-binaries-workspace.test.ts: 0 of 1</summary>
@@ -2185,14 +2185,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Report global binaries while preserving installed providers, optional inputs and explicit ignores
 
 </details>
-<details><summary>❌ test/ignore/issues-workspaces.test.ts: 0 of 1</summary>
+<details><summary>✅ test/ignore/issues-workspaces.test.ts: 1 of 1</summary>
 
-- ❌ Ignore issue types per workspace (paths relative to workspace root)
+- ✅ Ignore issue types per workspace (paths relative to workspace root)
 
 </details>
-<details><summary>❌ test/ignore/issues.test.ts: 0 of 1</summary>
+<details><summary>✅ test/ignore/issues.test.ts: 1 of 1</summary>
 
-- ❌ Ignore specific issue types for specific file patterns
+- ✅ Ignore specific issue types for specific file patterns
 
 </details>
 <details><summary>❌ test/ignore/members.test.ts: 0 of 2</summary>
@@ -2201,9 +2201,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Respect ignored members, including string-to-regex, show config hints (production)
 
 </details>
-<details><summary>❌ test/ignore/negated.test.ts: 0 of 1</summary>
+<details><summary>✅ test/ignore/negated.test.ts: 1 of 1</summary>
 
-- ❌ Support negated ignore patterns
+- ✅ Support negated ignore patterns
 
 </details>
 <details><summary>❌ test/ignore/patterns.test.ts: 0 of 4</summary>
@@ -2224,31 +2224,31 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Respect ignored unresolved imports, including regex, show config hints
 
 </details>
-<details><summary>❌ test/imports/basic.test.ts: 0 of 1</summary>
+<details><summary>✅ test/imports/basic.test.ts: 1 of 1</summary>
 
-- ❌ Support various ways to import modules
+- ✅ Support various ways to import modules
 
 </details>
-<details><summary>❌ test/imports/circular-dependencies.test.ts: 0 of 7</summary>
+<details><summary>❌ test/imports/circular-dependencies.test.ts: 4 of 7</summary>
 
 - ❌ Allows circular dependencies by cycle path in any rotation
 - ❌ Does not hint at allowed cycle paths when circular dependencies are not included
-- ❌ Does not report circular dependencies by default
+- ✅ Does not report circular dependencies by default
 - ❌ Does not report exports referenced only by each other (production)
-- ❌ Includes dynamic import() cycles when cycles.dynamicImports is enabled
-- ❌ Reports a cycle in its first file that is not ignored, unless all its files are ignored
-- ❌ Reports circular dependencies when included
+- ✅ Includes dynamic import() cycles when cycles.dynamicImports is enabled
+- ✅ Reports a cycle in its first file that is not ignored, unless all its files are ignored
+- ✅ Reports circular dependencies when included
 - ➖ Reports only circular dependencies with --cycles shorthand
 
 </details>
-<details><summary>❌ test/imports/destructure-spread.test.ts: 0 of 1</summary>
+<details><summary>✅ test/imports/destructure-spread.test.ts: 1 of 1</summary>
 
-- ❌ Ignore namespace re-export by entry file
+- ✅ Ignore namespace re-export by entry file
 
 </details>
-<details><summary>❌ test/imports/dynamic-access.test.ts: 0 of 1</summary>
+<details><summary>✅ test/imports/dynamic-access.test.ts: 1 of 1</summary>
 
-- ❌ Support dynamic import module access
+- ✅ Support dynamic import module access
 
 </details>
 <details><summary>➖ test/imports/forward-imports.test.ts: 0 of 0</summary>
@@ -2257,19 +2257,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Keeps forward import data in watch mode with session disabled
 
 </details>
-<details><summary>❌ test/imports/gitignored-generated.test.ts: 0 of 1</summary>
+<details><summary>✅ test/imports/gitignored-generated.test.ts: 1 of 1</summary>
 
-- ❌ Follow imports in gitignored files and skip missing generated files across extension aliases
-
-</details>
-<details><summary>❌ test/imports/import-equals.test.ts: 0 of 1</summary>
-
-- ❌ Find used exports through import-equal NS.member access
+- ✅ Follow imports in gitignored files and skip missing generated files across extension aliases
 
 </details>
-<details><summary>❌ test/imports/import-errors.test.ts: 0 of 1</summary>
+<details><summary>✅ test/imports/import-equals.test.ts: 1 of 1</summary>
 
-- ❌ Support various ways to import modules (not-a-file.d.ts)
+- ✅ Find used exports through import-equal NS.member access
+
+</details>
+<details><summary>✅ test/imports/import-errors.test.ts: 1 of 1</summary>
+
+- ✅ Support various ways to import modules (not-a-file.d.ts)
 
 </details>
 <details><summary>❌ test/imports/import-meta-glob-alias.test.ts: 0 of 1</summary>
@@ -2283,19 +2283,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ import globs exclude Git-ignored directories during discovery
 
 </details>
-<details><summary>❌ test/imports/import-named-default-id.test.ts: 0 of 1</summary>
+<details><summary>✅ test/imports/import-named-default-id.test.ts: 1 of 1</summary>
 
-- ❌ Find unused exports by correct name
-
-</details>
-<details><summary>❌ test/imports/import-star-iteration.test.ts: 0 of 1</summary>
-
-- ❌ Handle usage of members of a namespace when imported using \* and iterating
+- ✅ Find unused exports by correct name
 
 </details>
-<details><summary>❌ test/imports/loaders.test.ts: 0 of 1</summary>
+<details><summary>✅ test/imports/import-star-iteration.test.ts: 1 of 1</summary>
 
-- ❌ Inline dynamic import loaders consume only the default export of modules that have one
+- ✅ Handle usage of members of a namespace when imported using \* and iterating
+
+</details>
+<details><summary>✅ test/imports/loaders.test.ts: 1 of 1</summary>
+
+- ✅ Inline dynamic import loaders consume only the default export of modules that have one
 
 </details>
 <details><summary>✅ test/imports/namespace-arrays.test.ts: 1 of 1</summary>
@@ -2303,19 +2303,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Treat namespace imports in array literals as opaque references
 
 </details>
-<details><summary>❌ test/imports/namespace-jsx.test.ts: 0 of 1</summary>
+<details><summary>✅ test/imports/namespace-jsx.test.ts: 1 of 1</summary>
 
-- ❌ Track namespace member access in JSX elements
-
-</details>
-<details><summary>❌ test/imports/namespace-with-nsexports.test.ts: 0 of 1</summary>
-
-- ❌ Don't ignore namespace re-export by entry file (nsExports)
+- ✅ Track namespace member access in JSX elements
 
 </details>
-<details><summary>❌ test/imports/namespace.test.ts: 0 of 1</summary>
+<details><summary>✅ test/imports/namespace-with-nsexports.test.ts: 1 of 1</summary>
 
-- ❌ Ignore namespace re-export by entry file
+- ✅ Don't ignore namespace re-export by entry file (nsExports)
+
+</details>
+<details><summary>✅ test/imports/namespace.test.ts: 1 of 1</summary>
+
+- ✅ Ignore namespace re-export by entry file
 
 </details>
 <details><summary>❌ test/imports/node-fs-promises-glob.test.ts: 0 of 1</summary>
@@ -2323,19 +2323,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve statically analyzable node:fs/promises glob patterns as entry files
 
 </details>
-<details><summary>❌ test/imports/opaque.test.ts: 0 of 1</summary>
+<details><summary>✅ test/imports/opaque.test.ts: 1 of 1</summary>
 
-- ❌ Ignore exports of opaque import calls
-
-</details>
-<details><summary>❌ test/imports/prop-access-call.test.ts: 0 of 1</summary>
-
-- ❌ Support various prop access calls
+- ✅ Ignore exports of opaque import calls
 
 </details>
-<details><summary>❌ test/imports/self.test.ts: 0 of 1</summary>
+<details><summary>✅ test/imports/prop-access-call.test.ts: 1 of 1</summary>
 
-- ❌ Support various ways to import modules
+- ✅ Support various prop access calls
+
+</details>
+<details><summary>✅ test/imports/self.test.ts: 1 of 1</summary>
+
+- ✅ Support various ways to import modules
 
 </details>
 <details><summary>➖ test/imports/shared-importer-sets.test.ts: 0 of 0</summary>
@@ -2343,9 +2343,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Shares parsed importer sets and indexes all importers
 
 </details>
-<details><summary>❌ test/imports/typeof.test.ts: 0 of 1</summary>
+<details><summary>✅ test/imports/typeof.test.ts: 1 of 1</summary>
 
-- ❌ Support typeof imports
+- ✅ Support typeof imports
 
 </details>
 <details><summary>❌ test/infra/cache-entry-policy.test.ts: 0 of 1</summary>
@@ -2432,9 +2432,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Same results in a directory with glob characters: fixtures/tags-hints/configuration-hints2
 
 </details>
-<details><summary>❌ test/infra/glob-symlinks-out-of-scope.test.ts: 0 of 1</summary>
+<details><summary>✅ test/infra/glob-symlinks-out-of-scope.test.ts: 1 of 1</summary>
 
-- ❌ Does not follow symlinks pointing outside the project scope
+- ✅ Does not follow symlinks pointing outside the project scope
 
 </details>
 <details><summary>❌ test/infra/glob-symlinks.test.ts: 0 of 1</summary>
@@ -2447,51 +2447,51 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Repeated runs in one process see added import targets without a cache
 
 </details>
-<details><summary>❌ test/infra/zero-config.test.ts: 0 of 1</summary>
+<details><summary>✅ test/infra/zero-config.test.ts: 1 of 1</summary>
 
-- ❌ Find unused exports in zero-config mode
-
-</details>
-<details><summary>❌ test/language/commonjs-tsconfig.test.ts: 0 of 1</summary>
-
-- ❌ Support CommonJS-style imports and exports (w tsconfig.json)
+- ✅ Find unused exports in zero-config mode
 
 </details>
-<details><summary>❌ test/language/commonjs.test.ts: 0 of 1</summary>
+<details><summary>✅ test/language/commonjs-tsconfig.test.ts: 1 of 1</summary>
 
-- ❌ Support CommonJS-style imports and exports (w/o tsconfig.json)
-
-</details>
-<details><summary>❌ test/language/custom-elements.test.ts: 0 of 1</summary>
-
-- ❌ Credit custom elements registered via customElements.define
+- ✅ Support CommonJS-style imports and exports (w tsconfig.json)
 
 </details>
-<details><summary>❌ test/language/js-only.test.ts: 0 of 1</summary>
+<details><summary>✅ test/language/commonjs.test.ts: 1 of 1</summary>
 
-- ❌ Find unused files and exports with only JS files
+- ✅ Support CommonJS-style imports and exports (w/o tsconfig.json)
 
 </details>
-<details><summary>❌ test/language/jsdoc-exports.test.ts: 0 of 3</summary>
+<details><summary>✅ test/language/custom-elements.test.ts: 1 of 1</summary>
 
-- ❌ Find exports from jsdoc @type tags
+- ✅ Credit custom elements registered via customElements.define
+
+</details>
+<details><summary>✅ test/language/js-only.test.ts: 1 of 1</summary>
+
+- ✅ Find unused files and exports with only JS files
+
+</details>
+<details><summary>❌ test/language/jsdoc-exports.test.ts: 2 of 3</summary>
+
+- ✅ Find exports from jsdoc @type tags
 - ❌ Find exports from jsdoc @type tags (production)
-- ❌ JSDoc tag with line comment between tag and export is respected
+- ✅ JSDoc tag with line comment between tag and export is respected
 
 </details>
-<details><summary>❌ test/language/jsdoc-import-tag.test.ts: 0 of 1</summary>
+<details><summary>✅ test/language/jsdoc-import-tag.test.ts: 1 of 1</summary>
 
-- ❌ Track exported types referenced by JSDoc @import tags
-
-</details>
-<details><summary>❌ test/language/jsdoc.test.ts: 0 of 1</summary>
-
-- ❌ Find imports from jsdoc @type tags
+- ✅ Track exported types referenced by JSDoc @import tags
 
 </details>
-<details><summary>❌ test/language/jsx.test.ts: 0 of 1</summary>
+<details><summary>✅ test/language/jsdoc.test.ts: 1 of 1</summary>
 
-- ❌ Support JSX/TSX files
+- ✅ Find imports from jsdoc @type tags
+
+</details>
+<details><summary>✅ test/language/jsx.test.ts: 1 of 1</summary>
+
+- ✅ Support JSX/TSX files
 
 </details>
 <details><summary>❌ test/language/svelte-script-jsdoc-import.test.ts: 0 of 1</summary>
@@ -2509,9 +2509,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Barrel namespace chain: no false positives from OPAQUE, broad namespace refs, or tag hints
 
 </details>
-<details><summary>❌ test/namespaces/module-block.test.ts: 0 of 1</summary>
+<details><summary>✅ test/namespaces/module-block.test.ts: 1 of 1</summary>
 
-- ❌ Ignore export in module block used in same file
+- ✅ Ignore export in module block used in same file
 
 </details>
 <details><summary>❌ test/namespaces/module-find-package-json.test.ts: 0 of 1</summary>
@@ -2524,55 +2524,55 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve module.register() specifier as dependency
 
 </details>
-<details><summary>❌ test/namespaces/namespace-as-value.test.ts: 0 of 1</summary>
+<details><summary>✅ test/namespaces/namespace-as-value.test.ts: 1 of 1</summary>
 
-- ❌ Treat namespace in default-exported object or return statement as used
-
-</details>
-<details><summary>❌ test/namespaces/namespace-default-export.test.ts: 0 of 1</summary>
-
-- ❌ Follow namespace re-exported as default export
+- ✅ Treat namespace in default-exported object or return statement as used
 
 </details>
-<details><summary>❌ test/namespaces/namespace-enumerated.test.ts: 0 of 1</summary>
+<details><summary>✅ test/namespaces/namespace-default-export.test.ts: 1 of 1</summary>
 
-- ❌ Consider namespace import members used when enumerated via Object.\*
-
-</details>
-<details><summary>❌ test/namespaces/namespace-member-re-export-as.test.ts: 0 of 1</summary>
-
-- ❌ Namespace member is alive when its namespace is re-exported via \`export \* as\` from an entry
+- ✅ Follow namespace re-exported as default export
 
 </details>
-<details><summary>❌ test/namespaces/namespace-member-re-export-star.test.ts: 0 of 1</summary>
+<details><summary>✅ test/namespaces/namespace-enumerated.test.ts: 1 of 1</summary>
 
-- ❌ Namespace member is alive when its namespace is re-exported via export \* from an entry
-
-</details>
-<details><summary>❌ test/namespaces/nested-namespace-member-chain.test.ts: 0 of 1</summary>
-
-- ❌ Track exports accessed through namespace member chains of any depth
+- ✅ Consider namespace import members used when enumerated via Object.\*
 
 </details>
-<details><summary>❌ test/namespaces/ns-spread-reexport.test.ts: 0 of 2</summary>
+<details><summary>✅ test/namespaces/namespace-member-re-export-as.test.ts: 1 of 1</summary>
 
-- ❌ Should report members of re-exported spread namespace
-- ❌ Should report members of re-exported spread namespace (with nsExports)
-
-</details>
-<details><summary>❌ test/namespaces/shadow-false-negative.test.ts: 0 of 1</summary>
-
-- ❌ Report exports shadowed by local bindings with ignoreExportsUsedInFile
+- ✅ Namespace member is alive when its namespace is re-exported via \`export \* as\` from an entry
 
 </details>
-<details><summary>❌ test/namespaces/ts-namespace-dynamic-import.test.ts: 0 of 1</summary>
+<details><summary>✅ test/namespaces/namespace-member-re-export-star.test.ts: 1 of 1</summary>
 
-- ❌ Find unused namespace members accessed through dynamic imports
+- ✅ Namespace member is alive when its namespace is re-exported via export \* from an entry
 
 </details>
-<details><summary>❌ test/namespaces/ts-namespace.test.ts: 0 of 1</summary>
+<details><summary>✅ test/namespaces/nested-namespace-member-chain.test.ts: 1 of 1</summary>
 
-- ❌ Find unused namespace members
+- ✅ Track exports accessed through namespace member chains of any depth
+
+</details>
+<details><summary>✅ test/namespaces/ns-spread-reexport.test.ts: 2 of 2</summary>
+
+- ✅ Should report members of re-exported spread namespace
+- ✅ Should report members of re-exported spread namespace (with nsExports)
+
+</details>
+<details><summary>✅ test/namespaces/shadow-false-negative.test.ts: 1 of 1</summary>
+
+- ✅ Report exports shadowed by local bindings with ignoreExportsUsedInFile
+
+</details>
+<details><summary>✅ test/namespaces/ts-namespace-dynamic-import.test.ts: 1 of 1</summary>
+
+- ✅ Find unused namespace members accessed through dynamic imports
+
+</details>
+<details><summary>✅ test/namespaces/ts-namespace.test.ts: 1 of 1</summary>
+
+- ✅ Find unused namespace members
 
 </details>
 <details><summary>❌ test/plugin-config/basic.test.ts: 0 of 2</summary>
@@ -2602,9 +2602,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Reference binaries and entry files in node:child\_process calls (production)
 
 </details>
-<details><summary>❌ test/plugin-config/child-process-script-cwd.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugin-config/child-process-script-cwd.test.ts: 1 of 1</summary>
 
-- ❌ Resolve an expanded package script against the directory of its manifest
+- ✅ Resolve an expanded package script against the directory of its manifest
 
 </details>
 <details><summary>➖ test/plugin-config/config-file-entries.test.ts: 0 of 0</summary>
@@ -2632,21 +2632,21 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Plugin config that throws on load should not be fatal
 
 </details>
-<details><summary>❌ test/plugin-config/npm-exec.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugin-config/npm-exec.test.ts: 1 of 1</summary>
 
-- ❌ npm exec references installed providers and permits temporary packages
+- ✅ npm exec references installed providers and permits temporary packages
 
 </details>
-<details><summary>❌ test/plugin-config/npm-scripts-start-overlap-workspace.test.ts: 0 of 2</summary>
+<details><summary>❌ test/plugin-config/npm-scripts-start-overlap-workspace.test.ts: 1 of 2</summary>
 
 - ❌ Ignore development scripts that run the start script binary in another workspace (production)
-- ❌ Reference binary providers in the workspaces that scripts run them in
+- ✅ Reference binary providers in the workspaces that scripts run them in
 
 </details>
-<details><summary>❌ test/plugin-config/npm-scripts-start-overlap.test.ts: 0 of 2</summary>
+<details><summary>❌ test/plugin-config/npm-scripts-start-overlap.test.ts: 1 of 2</summary>
 
 - ❌ Ignore development scripts that the start script repeats (production)
-- ❌ Report binaries from development scripts that the start script also runs
+- ✅ Report binaries from development scripts that the start script also runs
 
 </details>
 <details><summary>❌ test/plugin-config/npm-scripts.test.ts: 0 of 2</summary>
@@ -2661,10 +2661,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Disable plugin from dynamically added config file
 
 </details>
-<details><summary>❌ test/plugin-config/plugin-entry-dir.test.ts: 0 of 41</summary>
+<details><summary>❌ test/plugin-config/plugin-entry-dir.test.ts: 10 of 41</summary>
 
 - ❌ Apply a negation with the same dir in a plugin group
-- ❌ Exclude an absolute pattern inside an ignored workspace without dir
+- ✅ Exclude an absolute pattern inside an ignored workspace without dir
 - ❌ Exclude the files of a handed root development pattern in production mode
 - ❌ Hand a root entry pattern to the workspace that holds it (absolute, isProduction: false)
 - ❌ Hand a root entry pattern to the workspace that holds it (absolute, isProduction: true)
@@ -2677,17 +2677,17 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Keep a negation with another base out of the group of a pattern with dir (relative negative without dir)
 - ❌ Keep a pattern with dir out of the workspace negations added for a \`\*\*/\` sibling
 - ❌ Keep a pattern with dir out of the workspace negations added for a \`\*\*/\` sibling in a plugin group
-- ❌ Keep a pattern with the dir of an ignored workspace nested in the worker's workspace out of it (absolute with dir beside a \`\*\*/\` sibling)
-- ❌ Keep a pattern with the dir of an ignored workspace nested in the worker's workspace out of it (absolute with dir)
-- ❌ Keep a pattern with the dir of an ignored workspace nested in the worker's workspace out of it (relative with dir)
-- ❌ Keep a pattern with the dir of an ignored workspace out of it (absolute with dir beside a \`\*\*/\` sibling)
-- ❌ Keep a pattern with the dir of an ignored workspace out of it (absolute with dir)
-- ❌ Keep a pattern with the dir of an ignored workspace out of it (relative with dir)
+- ✅ Keep a pattern with the dir of an ignored workspace nested in the worker's workspace out of it (absolute with dir beside a \`\*\*/\` sibling)
+- ✅ Keep a pattern with the dir of an ignored workspace nested in the worker's workspace out of it (absolute with dir)
+- ✅ Keep a pattern with the dir of an ignored workspace nested in the worker's workspace out of it (relative with dir)
+- ✅ Keep a pattern with the dir of an ignored workspace out of it (absolute with dir beside a \`\*\*/\` sibling)
+- ✅ Keep a pattern with the dir of an ignored workspace out of it (absolute with dir)
+- ✅ Keep a pattern with the dir of an ignored workspace out of it (relative with dir)
 - ❌ Keep a resolved plugin file beside an ignored workspace in the entries
-- ❌ Keep a resolved plugin file in a dot directory of an ignored workspace out of the entries
+- ✅ Keep a resolved plugin file in a dot directory of an ignored workspace out of the entries
 - ❌ Keep a resolved plugin file in a workspace excepted from ignoreWorkspaces in the entries
-- ❌ Keep a resolved plugin file in an ignored workspace nested in the worker's workspace out of the entries
-- ❌ Keep a resolved plugin file in an ignored workspace out of the entries
+- ✅ Keep a resolved plugin file in an ignored workspace nested in the worker's workspace out of the entries
+- ✅ Keep a resolved plugin file in an ignored workspace out of the entries
 - ❌ Keep a root entry pattern across workspaces out of the negations added for a \`\*\*/\` sibling (./packages/\*\*/keep.ts)
 - ❌ Keep a root entry pattern across workspaces out of the negations added for a \`\*\*/\` sibling (packages/\*/keep.ts)
 - ❌ Keep a root entry pattern of a plugin group with its negations
@@ -2742,9 +2742,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with custom script visitors (zx)
 
 </details>
-<details><summary>❌ test/plugins/_template.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/_template.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the \_\_PLUGIN\_NAME\_\_ plugin
+- ✅ Find dependencies with the \_\_PLUGIN\_NAME\_\_ plugin
 
 </details>
 <details><summary>❌ test/plugins/angular.test.ts: 0 of 2</summary>
@@ -2887,19 +2887,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Keep the Bun dev server page out of production
 
 </details>
-<details><summary>❌ test/plugins/bun.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/bun.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Bun plugin
-
-</details>
-<details><summary>❌ test/plugins/bun10.test.ts: 0 of 1</summary>
-
-- ❌ Find dependencies with the Bun plugin (current directory argument)
+- ✅ Find dependencies with the Bun plugin
 
 </details>
-<details><summary>❌ test/plugins/bun2.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/bun10.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Bun plugin (path arguments)
+- ✅ Find dependencies with the Bun plugin (current directory argument)
+
+</details>
+<details><summary>✅ test/plugins/bun2.test.ts: 1 of 1</summary>
+
+- ✅ Find dependencies with the Bun plugin (path arguments)
 
 </details>
 <details><summary>❌ test/plugins/bun3.test.ts: 0 of 2</summary>
@@ -2908,19 +2908,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the Bun plugin (production)
 
 </details>
-<details><summary>❌ test/plugins/bun4.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/bun4.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Bun plugin (directory arguments)
-
-</details>
-<details><summary>❌ test/plugins/bun5.test.ts: 0 of 1</summary>
-
-- ❌ Find dependencies with the Bun plugin (file path arguments)
+- ✅ Find dependencies with the Bun plugin (directory arguments)
 
 </details>
-<details><summary>❌ test/plugins/bun6.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/bun5.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Bun plugin (options before test)
+- ✅ Find dependencies with the Bun plugin (file path arguments)
+
+</details>
+<details><summary>✅ test/plugins/bun6.test.ts: 1 of 1</summary>
+
+- ✅ Find dependencies with the Bun plugin (options before test)
 
 </details>
 <details><summary>❌ test/plugins/bun7.test.ts: 0 of 1</summary>
@@ -3344,9 +3344,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the Flue plugin
 
 </details>
-<details><summary>❌ test/plugins/fooi.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/fooi.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the \_\_PLUGIN\_NAME\_\_ plugin
+- ✅ Find dependencies with the \_\_PLUGIN\_NAME\_\_ plugin
 
 </details>
 <details><summary>❌ test/plugins/fumadocs.test.ts: 0 of 1</summary>
@@ -3526,9 +3526,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find modules used through Jest calls in tests and setup files
 
 </details>
-<details><summary>❌ test/plugins/jest-module-name-mapper.test.ts: 0 of 2</summary>
+<details><summary>❌ test/plugins/jest-module-name-mapper.test.ts: 1 of 2</summary>
 
-- ❌ Find unused exports with the Jest plugin (moduleNameMapper)
+- ✅ Find unused exports with the Jest plugin (moduleNameMapper)
 - ❌ Find unused exports with the Jest plugin (moduleNameMapper, production)
 
 </details>
@@ -3935,20 +3935,20 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the node-modules-inspector plugin
 
 </details>
-<details><summary>❌ test/plugins/node-test-reporter.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/node-test-reporter.test.ts: 1 of 1</summary>
 
-- ❌ Do not treat a node --test-reporter flag as a test runner invocation
+- ✅ Do not treat a node --test-reporter flag as a test runner invocation
 
 </details>
-<details><summary>❌ test/plugins/node-test-runner-c8.test.ts: 0 of 2</summary>
+<details><summary>❌ test/plugins/node-test-runner-c8.test.ts: 1 of 2</summary>
 
-- ❌ Find dependencies with the node-test-runner plugin (c8 node --test)
+- ✅ Find dependencies with the node-test-runner plugin (c8 node --test)
 - ❌ Find dependencies with the node-test-runner plugin (c8 node --test, production)
 
 </details>
-<details><summary>❌ test/plugins/node-test-runner-nub.test.ts: 0 of 2</summary>
+<details><summary>❌ test/plugins/node-test-runner-nub.test.ts: 1 of 2</summary>
 
-- ❌ Find dependencies with the node-test-runner plugin (nub --test)
+- ✅ Find dependencies with the node-test-runner plugin (nub --test)
 - ❌ Find dependencies with the node-test-runner plugin (nub --test, production)
 
 </details>
@@ -3958,9 +3958,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the node-test-runner plugin (production)
 
 </details>
-<details><summary>❌ test/plugins/node.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/node.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the node plugin
+- ✅ Find dependencies with the node plugin
 
 </details>
 <details><summary>❌ test/plugins/nodemon.test.ts: 0 of 4</summary>
@@ -4088,9 +4088,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the osls plugin
 
 </details>
-<details><summary>❌ test/plugins/oxc-node.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/oxc-node.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the oxc-node plugin
+- ✅ Find dependencies with the oxc-node plugin
 
 </details>
 <details><summary>❌ test/plugins/oxfmt.test.ts: 0 of 1</summary>
@@ -4104,9 +4104,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies from oxlint extends config (production)
 
 </details>
-<details><summary>❌ test/plugins/oxlint-runtime-disabled.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/oxlint-runtime-disabled.test.ts: 1 of 1</summary>
 
-- ❌ Resolve Oxlint runtime disabled
+- ✅ Resolve Oxlint runtime disabled
 
 </details>
 <details><summary>❌ test/plugins/oxlint-runtime-extends.test.ts: 0 of 1</summary>
@@ -4139,14 +4139,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve Oxlint runtime settings
 
 </details>
-<details><summary>❌ test/plugins/oxlint-runtime-vite-disabled.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/oxlint-runtime-vite-disabled.test.ts: 1 of 1</summary>
 
-- ❌ Resolve Oxlint runtime vite-disabled
+- ✅ Resolve Oxlint runtime vite-disabled
 
 </details>
-<details><summary>❌ test/plugins/oxlint-runtime-vite-excluded.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/oxlint-runtime-vite-excluded.test.ts: 1 of 1</summary>
 
-- ❌ Resolve Oxlint runtime vite-excluded
+- ✅ Resolve Oxlint runtime vite-excluded
 
 </details>
 <details><summary>❌ test/plugins/oxlint-vite-config-import.test.ts: 0 of 1</summary>
@@ -4319,11 +4319,11 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Handle re-exported config
 
 </details>
-<details><summary>❌ test/plugins/prettier.test.ts: 0 of 5</summary>
+<details><summary>❌ test/plugins/prettier.test.ts: 1 of 5</summary>
 
 - ❌ Find dependencies with the Prettier plugin
 - ❌ Find dependencies with the Prettier plugin (--config and --plugin args)
-- ❌ Find dependencies with the Prettier plugin (--config arg with -c check flag)
+- ✅ Find dependencies with the Prettier plugin (--config arg with -c check flag)
 - ❌ Find dependencies with the Prettier plugin (.json5 config)
 - ❌ Find dependencies with the Prettier plugin (string config to shared config in workspace)
 
@@ -4343,9 +4343,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find default entries with the Prisma plugin
 
 </details>
-<details><summary>❌ test/plugins/purgecss.test.ts: 0 of 2</summary>
+<details><summary>❌ test/plugins/purgecss.test.ts: 1 of 2</summary>
 
-- ❌ Find dependencies in custom PurgeCSS config files
+- ✅ Find dependencies in custom PurgeCSS config files
 - ❌ Find dependencies with the PurgeCSS PostCSS plugin
 
 </details>
@@ -4444,9 +4444,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the Remark plugin (fallback unscoped candidate)
 
 </details>
-<details><summary>❌ test/plugins/remark-local-path.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/remark-local-path.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Remark plugin (local plugin path)
+- ✅ Find dependencies with the Remark plugin (local plugin path)
 
 </details>
 <details><summary>❌ test/plugins/remark-missing-placeholder.test.ts: 0 of 1</summary>
@@ -4695,9 +4695,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find components, custom CSS and route middleware with the starlight plugin
 
 </details>
-<details><summary>❌ test/plugins/steiger.test.ts: 0 of 2</summary>
+<details><summary>❌ test/plugins/steiger.test.ts: 1 of 2</summary>
 
-- ❌ Find dependencies in custom Steiger config files
+- ✅ Find dependencies in custom Steiger config files
 - ❌ Find dependencies with the Steiger plugin
 
 </details>
@@ -4829,9 +4829,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Resolve SWC plugins from the working directory
 
 </details>
-<details><summary>❌ test/plugins/syncpack.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/syncpack.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies with the Syncpack plugin
+- ✅ Find dependencies with the Syncpack plugin
 
 </details>
 <details><summary>❌ test/plugins/tailwind.test.ts: 0 of 1</summary>
@@ -4967,10 +4967,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ tsdown plugin does not flag @tsdown/css optional peer deps as unused
 
 </details>
-<details><summary>❌ test/plugins/tsgo.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/tsgo.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies with the TypeScript plugin when using @typescript/native-preview
-- ❌ Find dependencies with the TypeScript plugin when using stable TypeScript 7
+- ✅ Find dependencies with the TypeScript plugin when using @typescript/native-preview
+- ✅ Find dependencies with the TypeScript plugin when using stable TypeScript 7
 
 </details>
 <details><summary>❌ test/plugins/tsrs.test.ts: 0 of 1</summary>
@@ -5027,9 +5027,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the TypeScript plugin (production)
 
 </details>
-<details><summary>❌ test/plugins/typescript2.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/typescript2.test.ts: 1 of 1</summary>
 
-- ❌ Find local extends with the TypeScript plugin
+- ✅ Find local extends with the TypeScript plugin
 
 </details>
 <details><summary>❌ test/plugins/unbuild.test.ts: 0 of 3</summary>
@@ -5069,9 +5069,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve auto-imported components with the unplugin-vue-components plugin
 
 </details>
-<details><summary>❌ test/plugins/unplugin-vue-i18n.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/unplugin-vue-i18n.test.ts: 1 of 1</summary>
 
-- ❌ Handle the messages virtual module with the @intlify/unplugin-vue-i18n plugin
+- ✅ Handle the messages virtual module with the @intlify/unplugin-vue-i18n plugin
 
 </details>
 <details><summary>❌ test/plugins/unplugin-vue-markdown.test.ts: 0 of 1</summary>
@@ -5176,9 +5176,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Mark file-based routes as entries with the vite-plugin-pages plugin
 
 </details>
-<details><summary>❌ test/plugins/vite-plugin-pwa-no-config.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/vite-plugin-pwa-no-config.test.ts: 1 of 1</summary>
 
-- ❌ Report the default service worker as unused without a vite config
+- ✅ Report the default service worker as unused without a vite config
 
 </details>
 <details><summary>❌ test/plugins/vite-plugin-pwa-nuxt.test.ts: 0 of 1</summary>
@@ -5480,10 +5480,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the Webpack plugin (2) (production)
 
 </details>
-<details><summary>❌ test/plugins/wireit.test.ts: 0 of 2</summary>
+<details><summary>❌ test/plugins/wireit.test.ts: 1 of 2</summary>
 
 - ❌ Find dependencies with the wireit plugin
-- ❌ Find no dependencies when the wireit configuration is missing
+- ✅ Find no dependencies when the wireit configuration is missing
 
 </details>
 <details><summary>❌ test/plugins/wrangler-pages.test.ts: 0 of 2</summary>
@@ -5529,20 +5529,20 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find dependencies with the yorkie plugin
 
 </details>
-<details><summary>❌ test/re-exports/aliased-ns.test.ts: 0 of 1</summary>
+<details><summary>✅ test/re-exports/aliased-ns.test.ts: 1 of 1</summary>
 
-- ❌ Find exports through re-exported aliased namespace
-
-</details>
-<details><summary>❌ test/re-exports/ambiguous-barrel.test.ts: 0 of 1</summary>
-
-- ❌ Keep exports behind ambiguous barrels alive
+- ✅ Find exports through re-exported aliased namespace
 
 </details>
-<details><summary>❌ test/re-exports/basic.test.ts: 0 of 2</summary>
+<details><summary>✅ test/re-exports/ambiguous-barrel.test.ts: 1 of 1</summary>
 
-- ❌ Ignore re-exports from entry files
-- ❌ Ignore re-exports from entry files (include entry + ignore @public)
+- ✅ Keep exports behind ambiguous barrels alive
+
+</details>
+<details><summary>✅ test/re-exports/basic.test.ts: 2 of 2</summary>
+
+- ✅ Ignore re-exports from entry files
+- ✅ Ignore re-exports from entry files (include entry + ignore @public)
 
 </details>
 <details><summary>➖ test/re-exports/builtin-origins.test.ts: 0 of 0</summary>
@@ -5551,9 +5551,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ resolves direct and forwarded type-only builtin namespaces to one origin
 
 </details>
-<details><summary>❌ test/re-exports/cjs.test.ts: 0 of 1</summary>
+<details><summary>✅ test/re-exports/cjs.test.ts: 1 of 1</summary>
 
-- ❌ Ignore re-exports from entry files (CommonJS
+- ✅ Ignore re-exports from entry files (CommonJS
 
 </details>
 <details><summary>➖ test/re-exports/contention-kinds.test.ts: 0 of 0</summary>
@@ -5576,82 +5576,82 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ separates converged aliases from ambiguous ones
 
 </details>
-<details><summary>❌ test/re-exports/deep.test.ts: 0 of 1</summary>
+<details><summary>✅ test/re-exports/deep.test.ts: 1 of 1</summary>
 
-- ❌ Find deep re-exports
-
-</details>
-<details><summary>❌ test/re-exports/default-renamed-deep.test.ts: 0 of 1</summary>
-
-- ❌ Find exports through re-exported aliased exports (deep)
+- ✅ Find deep re-exports
 
 </details>
-<details><summary>❌ test/re-exports/default-renamed.test.ts: 0 of 1</summary>
+<details><summary>✅ test/re-exports/default-renamed-deep.test.ts: 1 of 1</summary>
 
-- ❌ Find exports through re-exported aliased exports
-
-</details>
-<details><summary>❌ test/re-exports/destructure-spread.test.ts: 0 of 1</summary>
-
-- ❌ Find exports through namespace, spread, destructure
+- ✅ Find exports through re-exported aliased exports (deep)
 
 </details>
-<details><summary>❌ test/re-exports/enum-members-workspace.test.ts: 0 of 2</summary>
+<details><summary>✅ test/re-exports/default-renamed.test.ts: 1 of 1</summary>
+
+- ✅ Find exports through re-exported aliased exports
+
+</details>
+<details><summary>✅ test/re-exports/destructure-spread.test.ts: 1 of 1</summary>
+
+- ✅ Find exports through namespace, spread, destructure
+
+</details>
+<details><summary>❌ test/re-exports/enum-members-workspace.test.ts: 1 of 2</summary>
 
 - ❌ Find unused re-exported enum members across workspaces when entry exports are included
-- ❌ Ignore re-exported enum members at a public workspace entry
+- ✅ Ignore re-exported enum members at a public workspace entry
 
 </details>
-<details><summary>❌ test/re-exports/enum-unused.test.ts: 0 of 1</summary>
+<details><summary>✅ test/re-exports/enum-unused.test.ts: 1 of 1</summary>
 
-- ❌ Find default re-exported unused enum
-
-</details>
-<details><summary>❌ test/re-exports/enum.test.ts: 0 of 1</summary>
-
-- ❌ Find default re-exported enum
+- ✅ Find default re-exported unused enum
 
 </details>
-<details><summary>❌ test/re-exports/excluded-tag.test.ts: 0 of 1</summary>
+<details><summary>✅ test/re-exports/enum.test.ts: 1 of 1</summary>
 
-- ❌ Ignore re-exports with excluded tag from included entry files
-
-</details>
-<details><summary>❌ test/re-exports/export-declaration.test.ts: 0 of 2</summary>
-
-- ❌ Find re-exports through namespaces (1)
-- ❌ Find re-exports through namespaces (1) including entry files
+- ✅ Find default re-exported enum
 
 </details>
-<details><summary>❌ test/re-exports/export-ns.test.ts: 0 of 2</summary>
+<details><summary>✅ test/re-exports/excluded-tag.test.ts: 1 of 1</summary>
 
-- ❌ Find re-exports through namespaces (2)
-- ❌ Find re-exports through namespaces (2) including entry files
-
-</details>
-<details><summary>❌ test/re-exports/external-barrel.test.ts: 0 of 1</summary>
-
-- ❌ Keep exports behind barrels mixing external and local origins alive
+- ✅ Ignore re-exports with excluded tag from included entry files
 
 </details>
-<details><summary>❌ test/re-exports/ignore-exports-used-in-file.test.ts: 0 of 1</summary>
+<details><summary>✅ test/re-exports/export-declaration.test.ts: 2 of 2</summary>
 
-- ❌ Find unused export through re-export in entry file (includeEntryExports/ignoreExportsUsedInFile)
-
-</details>
-<details><summary>❌ test/re-exports/ns-member.test.ts: 0 of 1</summary>
-
-- ❌ Find destructured props of member-accessed imported symbol
+- ✅ Find re-exports through namespaces (1)
+- ✅ Find re-exports through namespaces (1) including entry files
 
 </details>
-<details><summary>❌ test/re-exports/pseudo.test.ts: 0 of 1</summary>
+<details><summary>✅ test/re-exports/export-ns.test.ts: 2 of 2</summary>
 
-- ❌ Find export refs through aliased namespace re-exports
+- ✅ Find re-exports through namespaces (2)
+- ✅ Find re-exports through namespaces (2) including entry files
 
 </details>
-<details><summary>❌ test/re-exports/public.test.ts: 0 of 1</summary>
+<details><summary>✅ test/re-exports/external-barrel.test.ts: 1 of 1</summary>
 
-- ❌ Ignore re-exports from included entry files
+- ✅ Keep exports behind barrels mixing external and local origins alive
+
+</details>
+<details><summary>✅ test/re-exports/ignore-exports-used-in-file.test.ts: 1 of 1</summary>
+
+- ✅ Find unused export through re-export in entry file (includeEntryExports/ignoreExportsUsedInFile)
+
+</details>
+<details><summary>✅ test/re-exports/ns-member.test.ts: 1 of 1</summary>
+
+- ✅ Find destructured props of member-accessed imported symbol
+
+</details>
+<details><summary>✅ test/re-exports/pseudo.test.ts: 1 of 1</summary>
+
+- ✅ Find export refs through aliased namespace re-exports
+
+</details>
+<details><summary>✅ test/re-exports/public.test.ts: 1 of 1</summary>
+
+- ✅ Ignore re-exports from included entry files
 
 </details>
 <details><summary>✅ test/re-exports/recursive.test.ts: 1 of 1</summary>
@@ -5659,29 +5659,29 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Should not stack overflow on recursive re-exports
 
 </details>
-<details><summary>❌ test/re-exports/renamed.test.ts: 0 of 1</summary>
+<details><summary>✅ test/re-exports/renamed.test.ts: 1 of 1</summary>
 
-- ❌ Find renamed exports
-
-</details>
-<details><summary>❌ test/re-exports/spread.test.ts: 0 of 1</summary>
-
-- ❌ Find exports through namespace and spread
+- ✅ Find renamed exports
 
 </details>
-<details><summary>❌ test/re-exports/twice.test.ts: 0 of 1</summary>
+<details><summary>✅ test/re-exports/spread.test.ts: 1 of 1</summary>
 
-- ❌ Find exports through re-exported aliased namespace (twice)
-
-</details>
-<details><summary>❌ test/re-exports/with-decorator.test.ts: 0 of 1</summary>
-
-- ❌ Ignore re-exports from entry file (w/ decorator)
+- ✅ Find exports through namespace and spread
 
 </details>
-<details><summary>❌ test/resolution/ambient-declaration-files.test.ts: 0 of 1</summary>
+<details><summary>✅ test/re-exports/twice.test.ts: 1 of 1</summary>
 
-- ❌ Ambient .d.ts (no exports) are not reported unused under a solution-style tsconfig
+- ✅ Find exports through re-exported aliased namespace (twice)
+
+</details>
+<details><summary>✅ test/re-exports/with-decorator.test.ts: 1 of 1</summary>
+
+- ✅ Ignore re-exports from entry file (w/ decorator)
+
+</details>
+<details><summary>✅ test/resolution/ambient-declaration-files.test.ts: 1 of 1</summary>
+
+- ✅ Ambient .d.ts (no exports) are not reported unused under a solution-style tsconfig
 
 </details>
 <details><summary>❌ test/resolution/custom-compiler-source-map.test.ts: 0 of 1</summary>
@@ -5689,19 +5689,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Map dist imports back to custom-compiler source files
 
 </details>
-<details><summary>❌ test/resolution/custom-conditions.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/custom-conditions.test.ts: 1 of 1</summary>
 
-- ❌ Resolve an unbuilt workspace package through its source condition
-
-</details>
-<details><summary>❌ test/resolution/custom-paths-workspaces.test.ts: 0 of 1</summary>
-
-- ❌ Resolve custom path aliases (workspaces)
+- ✅ Resolve an unbuilt workspace package through its source condition
 
 </details>
-<details><summary>❌ test/resolution/extensions-css-ts.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/custom-paths-workspaces.test.ts: 1 of 1</summary>
 
-- ❌ Resolve files with extensions not in registered compiler extensions
+- ✅ Resolve custom path aliases (workspaces)
+
+</details>
+<details><summary>✅ test/resolution/extensions-css-ts.test.ts: 1 of 1</summary>
+
+- ✅ Resolve files with extensions not in registered compiler extensions
 
 </details>
 <details><summary>❌ test/resolution/file-dependency-from-plugin.test.ts: 0 of 1</summary>
@@ -5709,34 +5709,34 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve a file: dependency referenced by a plugin to its entry file
 
 </details>
-<details><summary>❌ test/resolution/module-resolution-baseurl-implicit-relative.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/module-resolution-baseurl-implicit-relative.test.ts: 1 of 1</summary>
 
-- ❌ Resolve implicit relative module specifiers from baseUrl
-
-</details>
-<details><summary>❌ test/resolution/module-resolution-non-std-absolute.test.ts: 0 of 1</summary>
-
-- ❌ Resolve non-standard absolute specifiers
+- ✅ Resolve implicit relative module specifiers from baseUrl
 
 </details>
-<details><summary>❌ test/resolution/module-resolution-non-std-implicit.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/module-resolution-non-std-absolute.test.ts: 1 of 1</summary>
 
-- ❌ Resolve non-standard relative specifiers (no tsconfig.json)
-
-</details>
-<details><summary>❌ test/resolution/module-resolution-non-std.test.ts: 0 of 1</summary>
-
-- ❌ Resolve non-standard extensions and report unresolved imports
+- ✅ Resolve non-standard absolute specifiers
 
 </details>
-<details><summary>❌ test/resolution/module-resolution-tsconfig-paths.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/module-resolution-non-std-implicit.test.ts: 1 of 1</summary>
 
-- ❌ Resolve modules properly using tsconfig paths and globs
+- ✅ Resolve non-standard relative specifiers (no tsconfig.json)
 
 </details>
-<details><summary>❌ test/resolution/path-aliases.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/module-resolution-non-std.test.ts: 1 of 1</summary>
 
-- ❌ Resolve import path aliases
+- ✅ Resolve non-standard extensions and report unresolved imports
+
+</details>
+<details><summary>✅ test/resolution/module-resolution-tsconfig-paths.test.ts: 1 of 1</summary>
+
+- ✅ Resolve modules properly using tsconfig paths and globs
+
+</details>
+<details><summary>✅ test/resolution/path-aliases.test.ts: 1 of 1</summary>
+
+- ✅ Resolve import path aliases
 
 </details>
 <details><summary>❌ test/resolution/path-aliases2.test.ts: 0 of 1</summary>
@@ -5744,17 +5744,17 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve path aliases from plugin inputs
 
 </details>
-<details><summary>❌ test/resolution/pathless.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/pathless.test.ts: 1 of 1</summary>
 
-- ❌ Resolve local modules without a relative path
+- ✅ Resolve local modules without a relative path
 
 </details>
-<details><summary>❌ test/resolution/subpath-exports-unused.test.ts: 0 of 5</summary>
+<details><summary>❌ test/resolution/subpath-exports-unused.test.ts: 2 of 5</summary>
 
 - ❌ Count imports of a workspace subpath against its separate declaration target
 - ❌ Include the workspace a package alias refers to when filtering workspaces
-- ❌ Report unused subpath exports of all workspaces with --include-subpath-exports
-- ❌ Report unused subpath exports of workspaces with includeSubpathExports
+- ✅ Report unused subpath exports of all workspaces with --include-subpath-exports
+- ✅ Report unused subpath exports of workspaces with includeSubpathExports
 - ❌ Treat subpath exports as public in strict mode with a workspace filter
 
 </details>
@@ -5766,9 +5766,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Records usage of a package reached through a subpath import (session)
 
 </details>
-<details><summary>❌ test/resolution/subpath-import.test.ts: 0 of 3</summary>
+<details><summary>❌ test/resolution/subpath-import.test.ts: 1 of 3</summary>
 
-- ❌ Allows subpath-imports
+- ✅ Allows subpath-imports
 - ❌ Allows subpath-imports (production)
 - ❌ Allows subpath-imports (strict)
 
@@ -5778,20 +5778,20 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve subpath imports under dist/src and a package entry under dist without an explicit rootDir
 
 </details>
-<details><summary>❌ test/resolution/subpath-imports-to-dist.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/subpath-imports-to-dist.test.ts: 1 of 1</summary>
 
-- ❌ Resolve \`#\`-subpath import pointing to outDir build artifact via source map
+- ✅ Resolve \`#\`-subpath import pointing to outDir build artifact via source map
 
 </details>
-<details><summary>❌ test/resolution/subpath-imports-unused.test.ts: 0 of 2</summary>
+<details><summary>❌ test/resolution/subpath-imports-unused.test.ts: 1 of 2</summary>
 
-- ❌ Report unused subpath imports and their target files
+- ✅ Report unused subpath imports and their target files
 - ❌ Report unused target files of subpath imports, not the subpaths (production)
 
 </details>
-<details><summary>❌ test/resolution/subpath-patterns.test.ts: 0 of 3</summary>
+<details><summary>❌ test/resolution/subpath-patterns.test.ts: 1 of 3</summary>
 
-- ❌ Allows subpath-patterns
+- ✅ Allows subpath-patterns
 - ❌ Allows subpath-patterns (production)
 - ❌ Allows subpath-patterns (strict)
 
@@ -5801,9 +5801,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Should not use files of tsconfigs referenced outside the project directory
 
 </details>
-<details><summary>❌ test/resolution/tsc-files-mode-references.test.ts: 0 of 2</summary>
+<details><summary>❌ test/resolution/tsc-files-mode-references.test.ts: 1 of 2</summary>
 
-- ❌ Should report unimported files as unused (solution-style tsconfig)
+- ✅ Should report unimported files as unused (solution-style tsconfig)
 - ❌ Should use files of referenced tsconfigs as project files (solution-style tsconfig)
 
 </details>
@@ -5814,9 +5814,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Glob compiler-extension files from the workspace dir when tsconfig has no include
 
 </details>
-<details><summary>❌ test/resolution/tsc-files-mode.test.ts: 0 of 2</summary>
+<details><summary>❌ test/resolution/tsc-files-mode.test.ts: 1 of 2</summary>
 
-- ❌ Should report unimported files as unused
+- ✅ Should report unimported files as unused
 - ➖ Should use tsconfig files with lowercase drive letter in cwd
 - ❌ Should use tsconfig files/include/exclude as project boundaries
 
@@ -5841,9 +5841,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Handle bare directory names in tsconfig include
 
 </details>
-<details><summary>❌ test/resolution/tsconfig-nested-paths.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/tsconfig-nested-paths.test.ts: 1 of 1</summary>
 
-- ❌ Resolve modules using paths from nested tsconfig references
+- ✅ Resolve modules using paths from nested tsconfig references
 
 </details>
 <details><summary>❌ test/resolution/tsconfig-paths-extends-svelte.test.ts: 0 of 1</summary>
@@ -5851,9 +5851,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Resolve custom tsconfig paths inherited from a subdirectory config for non-TS importers
 
 </details>
-<details><summary>❌ test/resolution/tsconfig-paths-extends.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/tsconfig-paths-extends.test.ts: 1 of 1</summary>
 
-- ❌ Resolve modules properly using tsconfig paths from extended config
+- ✅ Resolve modules properly using tsconfig paths from extended config
 
 </details>
 <details><summary>❌ test/resolution/tsconfig-plugins-extends.test.ts: 0 of 1</summary>
@@ -5866,19 +5866,19 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ tsconfig presets in devDependencies should not be unlisted in strict mode
 
 </details>
-<details><summary>❌ test/resolution/tsconfig-references-source-map.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/tsconfig-references-source-map.test.ts: 1 of 1</summary>
 
-- ❌ Source map pairs are derived from referenced tsconfigs (e.g. tsconfig.build.json)
-
-</details>
-<details><summary>❌ test/resolution/tsconfig-rootdirs.test.ts: 0 of 1</summary>
-
-- ❌ Resolve modules properly with rootDirs
+- ✅ Source map pairs are derived from referenced tsconfigs (e.g. tsconfig.build.json)
 
 </details>
-<details><summary>❌ test/resolution/tsconfig-solution-references.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/tsconfig-rootdirs.test.ts: 1 of 1</summary>
 
-- ❌ Source-map dist→src when outDir/rootDir live in a referenced tsconfig
+- ✅ Resolve modules properly with rootDirs
+
+</details>
+<details><summary>✅ test/resolution/tsconfig-solution-references.test.ts: 1 of 1</summary>
+
+- ✅ Source-map dist→src when outDir/rootDir live in a referenced tsconfig
 
 </details>
 <details><summary>❌ test/resolution/tsconfig-types-as-type-only.test.ts: 0 of 1</summary>
@@ -5896,9 +5896,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Attribute referenced tsconfig.json compilerOptions.types to the owning workspace
 
 </details>
-<details><summary>❌ test/resolution/unresolved-rtl.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/unresolved-rtl.test.ts: 1 of 1</summary>
 
-- ❌ Report unresolved imports (rtl)
+- ✅ Report unresolved imports (rtl)
 
 </details>
 <details><summary>❌ test/resolution/url-import-meta-url.test.ts: 0 of 1</summary>
@@ -5906,9 +5906,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Support URL constructor using import.meta.url
 
 </details>
-<details><summary>❌ test/resolution/worker-path-join.test.ts: 0 of 1</summary>
+<details><summary>✅ test/resolution/worker-path-join.test.ts: 1 of 1</summary>
 
-- ❌ Resolve inline path.join(\_\_dirname, ...) in Worker and child\_process calls
+- ✅ Resolve inline path.join(\_\_dirname, ...) in Worker and child\_process calls
 
 </details>
 <details><summary>➖ test/resolution/workspace-export-fallback-array.test.ts: 0 of 0</summary>
@@ -6051,27 +6051,27 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Suppressed issues keep their position, so an editor can render them
 
 </details>
-<details><summary>❌ test/suppressions-workspaces.test.ts: 1 of 4</summary>
+<details><summary>❌ test/suppressions-workspaces.test.ts: 2 of 4</summary>
 
 - ❌ --suppress-all -W accumulates across workspaces
-- ❌ --suppress-all without workspace filter covers both workspaces
+- ✅ --suppress-all without workspace filter covers both workspaces
 - ✅ Pruning after fix in one workspace preserves the other
 - ❌ Pruning in a workspace-scoped run leaves other workspaces untouched
 
 </details>
-<details><summary>❌ test/suppressions.test.ts: 6 of 12</summary>
+<details><summary>❌ test/suppressions.test.ts: 11 of 12</summary>
 
 - ✅ --suppress-all with --include merges with existing
 - ❌ A consumer can rename its namespace alias without invalidating a suppression
-- ❌ Baseline: fixture produces expected issues without suppressions
-- ❌ Keep the declaring enum and namespace in member suppressions
+- ✅ Baseline: fixture produces expected issues without suppressions
+- ✅ Keep the declaring enum and namespace in member suppressions
 - ✅ Regular run auto-prunes stale suppressions
 - ✅ Regular run detects no change when suppressions match
-- ❌ Suppress type exports by their own names
+- ✅ Suppress type exports by their own names
 - ✅ applySuppressions filters matching issues
 - ✅ applySuppressions skips warn-level issue types
-- ❌ generateSuppressions creates correct structure
-- ❌ generateSuppressions skips warn-level issue types
+- ✅ generateSuppressions creates correct structure
+- ✅ generateSuppressions skips warn-level issue types
 - ✅ generateSuppressions with --include only includes that type
 - ➖ mergeSuppressions combines two suppressions objects
 - ➖ mergeSuppressions preserves existing symbol metadata
@@ -6103,9 +6103,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Support all sorts of pragmas/docblocks
 
 </details>
-<details><summary>❌ test/tags-hints/rules.test.ts: 0 of 1</summary>
+<details><summary>✅ test/tags-hints/rules.test.ts: 1 of 1</summary>
 
-- ❌ Respect warnings in rules
+- ✅ Respect warnings in rules
 
 </details>
 <details><summary>❌ test/tags-hints/stale-internal-tag.test.ts: 0 of 2</summary>
@@ -6125,21 +6125,21 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Report the members a tag suppresses when the tag is not configured
 
 </details>
-<details><summary>❌ test/tags-hints/tags-cli.test.ts: 0 of 3</summary>
+<details><summary>❌ test/tags-hints/tags-cli.test.ts: 2 of 3</summary>
 
-- ❌ Include or exclude tagged exports (package.json)
+- ✅ Include or exclude tagged exports (package.json)
 - ❌ Include or exclude tagged exports (package.json/exclude)
-- ❌ Include or exclude tagged exports (package.json/include)
+- ✅ Include or exclude tagged exports (package.json/include)
 
 </details>
-<details><summary>❌ test/tags-hints/tags-exclude.test.ts: 0 of 1</summary>
+<details><summary>✅ test/tags-hints/tags-exclude.test.ts: 1 of 1</summary>
 
-- ❌ Include or exclude tagged exports (exclude)
+- ✅ Include or exclude tagged exports (exclude)
 
 </details>
-<details><summary>❌ test/tags-hints/tags-include.test.ts: 0 of 1</summary>
+<details><summary>✅ test/tags-hints/tags-include.test.ts: 1 of 1</summary>
 
-- ❌ Include or exclude tagged exports (include)
+- ✅ Include or exclude tagged exports (include)
 
 </details>
 <details><summary>❌ test/types/basic.test.ts: 0 of 1</summary>
@@ -6147,29 +6147,29 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find @types/pkg that are obsolete, since pkg has types included
 
 </details>
-<details><summary>❌ test/types/declaration-emit-inferred-router.test.ts: 0 of 1</summary>
+<details><summary>✅ test/types/declaration-emit-inferred-router.test.ts: 1 of 1</summary>
 
-- ❌ Keep types required by inferred declaration emit alive
-
-</details>
-<details><summary>❌ test/types/declare-module-ambient-stub.test.ts: 0 of 1</summary>
-
-- ❌ Ambient module declaration in a script file does not count as dependency usage
+- ✅ Keep types required by inferred declaration emit alive
 
 </details>
-<details><summary>❌ test/types/declare-module-augmentation-external.test.ts: 0 of 1</summary>
+<details><summary>✅ test/types/declare-module-ambient-stub.test.ts: 1 of 1</summary>
 
-- ❌ A declare module augmentation does not count as external dependency usage
-
-</details>
-<details><summary>❌ test/types/declare-module-augmentation.test.ts: 0 of 1</summary>
-
-- ❌ Type used only in a declare module augmentation is not reported unused
+- ✅ Ambient module declaration in a script file does not count as dependency usage
 
 </details>
-<details><summary>❌ test/types/dts-baseurl-implicit-relative.test.ts: 0 of 1</summary>
+<details><summary>✅ test/types/declare-module-augmentation-external.test.ts: 1 of 1</summary>
 
-- ❌ Include js files referred by the declaration files
+- ✅ A declare module augmentation does not count as external dependency usage
+
+</details>
+<details><summary>✅ test/types/declare-module-augmentation.test.ts: 1 of 1</summary>
+
+- ✅ Type used only in a declare module augmentation is not reported unused
+
+</details>
+<details><summary>✅ test/types/dts-baseurl-implicit-relative.test.ts: 1 of 1</summary>
+
+- ✅ Include js files referred by the declaration files
 
 </details>
 <details><summary>❌ test/types/dts-compiled.test.ts: 0 of 1</summary>
@@ -6177,41 +6177,41 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Include compiled files referred by the declaration files
 
 </details>
-<details><summary>❌ test/types/dts-imports-are-type-only.test.ts: 0 of 1</summary>
+<details><summary>✅ test/types/dts-imports-are-type-only.test.ts: 1 of 1</summary>
 
-- ❌ Treat imports in .d.ts files as type-only when matching @types/X is listed
-
-</details>
-<details><summary>❌ test/types/dts.test.ts: 0 of 1</summary>
-
-- ❌ Include declaration files and allow unknown extensions
+- ✅ Treat imports in .d.ts files as type-only when matching @types/X is listed
 
 </details>
-<details><summary>❌ test/types/enum-members-element-access-resolution.test.ts: 0 of 1</summary>
+<details><summary>✅ test/types/dts.test.ts: 1 of 1</summary>
 
-- ❌ Consider enum members used through element access on aliases, re-exports and namespaces
-
-</details>
-<details><summary>❌ test/types/enum-members-element-access-string-key.test.ts: 0 of 1</summary>
-
-- ❌ Resolve named string-key access precisely and treat numeric-key access as a whole read
+- ✅ Include declaration files and allow unknown extensions
 
 </details>
-<details><summary>❌ test/types/enum-members-element-access.test.ts: 0 of 1</summary>
+<details><summary>✅ test/types/enum-members-element-access-resolution.test.ts: 1 of 1</summary>
 
-- ❌ Consider enum members used through element access
-
-</details>
-<details><summary>❌ test/types/enum-members-enumerated.test.ts: 0 of 2</summary>
-
-- ❌ Consider enum enumerated enum members used
-- ❌ Consider enum enumerated enum members used (nsTypes)
+- ✅ Consider enum members used through element access on aliases, re-exports and namespaces
 
 </details>
-<details><summary>❌ test/types/enum-members.test.ts: 0 of 2</summary>
+<details><summary>✅ test/types/enum-members-element-access-string-key.test.ts: 1 of 1</summary>
 
-- ❌ Find unused enum members
-- ❌ Find unused enum members (isIncludeEntryExports)
+- ✅ Resolve named string-key access precisely and treat numeric-key access as a whole read
+
+</details>
+<details><summary>✅ test/types/enum-members-element-access.test.ts: 1 of 1</summary>
+
+- ✅ Consider enum members used through element access
+
+</details>
+<details><summary>✅ test/types/enum-members-enumerated.test.ts: 2 of 2</summary>
+
+- ✅ Consider enum enumerated enum members used
+- ✅ Consider enum enumerated enum members used (nsTypes)
+
+</details>
+<details><summary>✅ test/types/enum-members.test.ts: 2 of 2</summary>
+
+- ✅ Find unused enum members
+- ✅ Find unused enum members (isIncludeEntryExports)
 
 </details>
 <details><summary>❌ test/types/skip-exports-analysis.test.ts: 0 of 3</summary>
@@ -6221,39 +6221,39 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ ignore exports (production)
 
 </details>
-<details><summary>❌ test/types/type-in-type-alias.test.ts: 0 of 1</summary>
+<details><summary>✅ test/types/type-in-type-alias.test.ts: 1 of 1</summary>
 
-- ❌ Flag types referenced only inside other exported types/interfaces
-
-</details>
-<details><summary>❌ test/types/type-in-type.test.ts: 0 of 1</summary>
-
-- ❌ Flag exported types referenced only inside other exported types (per tsc semantics)
+- ✅ Flag types referenced only inside other exported types/interfaces
 
 </details>
-<details><summary>❌ test/types/type-in-value-export.test.ts: 0 of 1</summary>
+<details><summary>✅ test/types/type-in-type.test.ts: 1 of 1</summary>
 
-- ❌ Find unused types in value exports (explicit and inferred returns)
-
-</details>
-<details><summary>❌ test/types/type-visibility.test.ts: 0 of 1</summary>
-
-- ❌ Keep types referenced in exported value signatures alive (declaration emit / TS4023)
+- ✅ Flag exported types referenced only inside other exported types (per tsc semantics)
 
 </details>
-<details><summary>❌ test/types/typeof-class-in-type-alias.test.ts: 0 of 1</summary>
+<details><summary>✅ test/types/type-in-value-export.test.ts: 1 of 1</summary>
 
-- ❌ Find unused exports in exported types (default)
-
-</details>
-<details><summary>❌ test/types/typeof-in-type-alias.test.ts: 0 of 1</summary>
-
-- ❌ Flag values referenced only via typeof inside an exported type alias
+- ✅ Find unused types in value exports (explicit and inferred returns)
 
 </details>
-<details><summary>❌ test/types/without-runtime.test.ts: 0 of 1</summary>
+<details><summary>✅ test/types/type-visibility.test.ts: 1 of 1</summary>
 
-- ❌ Report runtime imports as unlisted when only @types/X is installed
+- ✅ Keep types referenced in exported value signatures alive (declaration emit / TS4023)
+
+</details>
+<details><summary>✅ test/types/typeof-class-in-type-alias.test.ts: 1 of 1</summary>
+
+- ✅ Find unused exports in exported types (default)
+
+</details>
+<details><summary>✅ test/types/typeof-in-type-alias.test.ts: 1 of 1</summary>
+
+- ✅ Flag values referenced only via typeof inside an exported type alias
+
+</details>
+<details><summary>✅ test/types/without-runtime.test.ts: 1 of 1</summary>
+
+- ✅ Report runtime imports as unlisted when only @types/X is installed
 
 </details>
 <details><summary>➖ test/util/binary-policy.test.ts: 0 of 0</summary>
@@ -6743,9 +6743,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ syncGlob should not traverse circular symlinks
 
 </details>
-<details><summary>❌ test/workspaces/circular.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/circular.test.ts: 1 of 1</summary>
 
-- ❌ Find unused dependencies, exports and files in workspaces (circular)
+- ✅ Find unused dependencies, exports and files in workspaces (circular)
 
 </details>
 <details><summary>❌ test/workspaces/config-hints.test.ts: 0 of 4</summary>
@@ -6756,9 +6756,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Report config hints for the selected workspace only (--workspace)
 
 </details>
-<details><summary>❌ test/workspaces/cross-ref.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/cross-ref.test.ts: 1 of 1</summary>
 
-- ❌ Root scripts referencing files in child workspace are not false positives
+- ✅ Root scripts referencing files in child workspace are not false positives
 
 </details>
 <details><summary>❌ test/workspaces/cross-reference.test.ts: 0 of 4</summary>
@@ -6779,14 +6779,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find stories across workspaces with the Storybook config in the root workspace
 
 </details>
-<details><summary>❌ test/workspaces/ignore-exports-used-in-file-inherit.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/ignore-exports-used-in-file-inherit.test.ts: 1 of 1</summary>
 
-- ❌ Respect ignoreExportsUsedInFile per workspace (inherit root, override disables)
+- ✅ Respect ignoreExportsUsedInFile per workspace (inherit root, override disables)
 
 </details>
-<details><summary>❌ test/workspaces/ignore-exports-used-in-file.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/ignore-exports-used-in-file.test.ts: 1 of 1</summary>
 
-- ❌ Respect ignoreExportsUsedInFile per workspace (override enables)
+- ✅ Respect ignoreExportsUsedInFile per workspace (override enables)
 
 </details>
 <details><summary>❌ test/workspaces/ignored-root.test.ts: 0 of 1</summary>
@@ -6810,9 +6810,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Skip workspace with invalid JSON in package.json (warn, continue)
 
 </details>
-<details><summary>❌ test/workspaces/module-resolution.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/module-resolution.test.ts: 1 of 1</summary>
 
-- ❌ Resolve modules properly across multiple workspaces
+- ✅ Resolve modules properly across multiple workspaces
 
 </details>
 <details><summary>❌ test/workspaces/negated-reinclude.test.ts: 0 of 1</summary>
@@ -6839,14 +6839,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find unused dependencies, exports and files in workspaces (w/ paths + compilers)
 
 </details>
-<details><summary>❌ test/workspaces/paths.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/paths.test.ts: 1 of 1</summary>
 
-- ❌ Find unused dependencies, exports and files in workspaces (w/ paths)
+- ✅ Find unused dependencies, exports and files in workspaces (w/ paths)
 
 </details>
-<details><summary>❌ test/workspaces/plugin-circular.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/plugin-circular.test.ts: 1 of 1</summary>
 
-- ❌ Does not loop infinitely when configuration files have circular dependencies
+- ✅ Does not loop infinitely when configuration files have circular dependencies
 
 </details>
 <details><summary>❌ test/workspaces/plugin-config.test.ts: 0 of 2</summary>
@@ -6860,10 +6860,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Handles config file shared by multiple plugins in workspaces
 
 </details>
-<details><summary>❌ test/workspaces/pnpm.test.ts: 1 of 2</summary>
+<details><summary>✅ test/workspaces/pnpm.test.ts: 2 of 2</summary>
 
 - ✅ Find no false unused workspace dependencies when run from workspace dir
-- ❌ Find unused dependencies, exports and files in workspaces (loose)
+- ✅ Find unused dependencies, exports and files in workspaces (loose)
 
 </details>
 <details><summary>❌ test/workspaces/self-reference.test.ts: 0 of 1</summary>
@@ -6871,9 +6871,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Find unused dependencies, exports and files in workspaces with cross self-references
 
 </details>
-<details><summary>❌ test/workspaces/special-chars.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/special-chars.test.ts: 1 of 1</summary>
 
-- ❌ Find unused files in workspace with regex characters in its path
+- ✅ Find unused files in workspace with regex characters in its path
 
 </details>
 <details><summary>❌ test/workspaces/stale-config.test.ts: 0 of 1</summary>
@@ -6891,10 +6891,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Include transitive workspace dependencies of the selected workspace
 
 </details>
-<details><summary>❌ test/workspaces/type-only-dev-dependencies.test.ts: 0 of 3</summary>
+<details><summary>❌ test/workspaces/type-only-dev-dependencies.test.ts: 1 of 3</summary>
 
 - ❌ Require type-only dependencies in the importing workspace in strict mode
-- ❌ Type-only workspace dependencies are not flagged in default mode
+- ✅ Type-only workspace dependencies are not flagged in default mode
 - ❌ Type-only workspace dependencies are not flagged in production mode
 
 </details>
@@ -6903,14 +6903,14 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Discover workspace whose package.json starts with a UTF-8 BOM
 
 </details>
-<details><summary>❌ test/workspaces/workspace-export-fallback-array.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/workspace-export-fallback-array.test.ts: 1 of 1</summary>
 
-- ❌ Map fallback-array workspace exports to source in matching condition order
+- ✅ Map fallback-array workspace exports to source in matching condition order
 
 </details>
-<details><summary>❌ test/workspaces/workspace-scoped-paths.test.ts: 0 of 1</summary>
+<details><summary>✅ test/workspaces/workspace-scoped-paths.test.ts: 1 of 1</summary>
 
-- ❌ Scope path aliases per workspace (same alias key across workspaces)
+- ✅ Scope path aliases per workspace (same alias key across workspaces)
 
 </details>
 <details><summary>❌ test/workspaces/workspace-selectors-errors.test.ts: 0 of 6</summary>
@@ -6946,15 +6946,15 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Strict mode: only analyze explicitly selected workspaces
 
 </details>
-<details><summary>❌ test/workspaces/workspace-sibling-undeclared.test.ts: 0 of 2</summary>
+<details><summary>❌ test/workspaces/workspace-sibling-undeclared.test.ts: 1 of 2</summary>
 
-- ❌ Undeclared sibling import is unlisted in a published workspace, suppressed in a private one
+- ✅ Undeclared sibling import is unlisted in a published workspace, suppressed in a private one
 - ❌ strict mode flags undeclared sibling workspace regardless of visibility
 
 </details>
-<details><summary>❌ test/workspaces/workspace-tspaths-undeclared.test.ts: 0 of 2</summary>
+<details><summary>❌ test/workspaces/workspace-tspaths-undeclared.test.ts: 1 of 2</summary>
 
 - ❌ strict mode flags undeclared sibling workspace regardless of visibility
-- ❌ undeclared sibling import is unlisted in a published workspace, not in a private one
+- ✅ undeclared sibling import is unlisted in a published workspace, not in a private one
 
 </details>

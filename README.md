@@ -28,7 +28,7 @@ It reads JavaScript, JSX, TypeScript, Vue, Svelte, CoffeeScript, Sass, GraphQL, 
 depclean --knip [--directory DIR] [--include files,exports,types] [--reporter json]
 ```
 
-This finds dependencies, files, exports, types, enum members and namespace members that nothing uses, duplicate exports, imports of missing files, unused entries of catalogs and of `imports` in `package.json`, and with `--cycles` files that import each other. It has the rules and the configuration of [Knip]. It is new: entry files that Knip gets from its plugins, scripts and compilers aren't known yet, so it can report files and exports that are in use.
+This finds dependencies, files, exports, types, enum members and namespace members that nothing uses, duplicate exports, imports of missing files, programs in `package.json` scripts that no package provides, unused entries of catalogs and of `imports` in `package.json`, and with `--cycles` files that import each other. It has the rules and the configuration of [Knip]. It is new: what Knip gets from its plugins and compilers isn't known yet, so it can report files, exports and dependencies that are in use. For unused dependencies, `depclean` without `--knip` knows more tools.
 
 ## Compatibility
 
@@ -36,12 +36,12 @@ This finds dependencies, files, exports, types, enum members and namespace membe
 | Test cases of | passed | failed | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 33 | 1496 | 547 | 2.1% |
+| [Knip](https://knip.dev) 6.58.0 | 310 | 1219 | 547 | 20.2% |
 <!-- /compat -->
 
-[COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. Most of Knip's fail because they check every type of issue at once, and depclean doesn't report all of them yet. It also doesn't have Knip's plugins.
+[COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case and whether it passes. Most of Knip's that fail need its plugins or options that depclean doesn't have yet.
 
-For single checks, depclean and Knip give the same result in this many of Knip's 428 other fixtures: 418 for unused exports, 422 for unresolved imports, 426 for circular dependencies, 425 for catalogs, 425 for subpaths, 425 for unlisted packages, 361 for unused dependencies and 367 for unused files. The last two need `package.json` scripts and plugins, which `--knip` doesn't read yet.
+For single checks, depclean and Knip give the same result in this many of Knip's 428 other fixtures: 421 for unused exports, 422 for unresolved imports, 426 for circular dependencies, 428 for catalogs, 425 for subpaths, 425 for unlisted packages, 425 for unlisted binaries, 375 for unused dependencies and 376 for unused files. The last two need plugins, which `--knip` doesn't have yet.
 
 For unused dependencies, `depclean` without `--knip` and Knip give the same result in 447 of Knip's 602 plugin fixtures. It reports 191 dependencies as unused that Knip doesn't, and Knip reports 70 that depclean doesn't.
 
