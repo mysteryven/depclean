@@ -41,6 +41,23 @@ pub fn relative<'a>(dir: &str, path: &'a str) -> Option<&'a str> {
     path.strip_prefix(dir)?.strip_prefix('/')
 }
 
+/// The path from `dir` to another one, as in `./a` and `../a`. Both are absolute.
+pub fn path_between(dir: &str, path: &str) -> String {
+    let split = |path: &str| -> Vec<String> {
+        let parts = path.split('/').filter(|part| !part.is_empty());
+        parts.map(String::from).collect()
+    };
+    let (from, to) = (split(dir), split(path));
+    let shared = from.iter().zip(&to).take_while(|(from, to)| from == to);
+    let shared = shared.count();
+    let mut parts = vec!["..".to_string(); from.len() - shared];
+    if parts.is_empty() {
+        parts.push(".".to_string());
+    }
+    parts.extend_from_slice(&to[shared..]);
+    parts.join("/")
+}
+
 pub fn dirname(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(dir, _)| dir)
 }
@@ -66,6 +83,19 @@ pub fn is_declaration(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn between() {
+        let cases = [
+            ("/a", "/a", "."),
+            ("/a", "/a/b", "./b"),
+            ("/a/b", "/a/c", "../c"),
+            ("/a/b/c", "/a", "../.."),
+        ];
+        for (dir, path, expected) in cases {
+            assert_eq!(path_between(dir, path), expected);
+        }
+    }
 
     #[test]
     fn joins() {

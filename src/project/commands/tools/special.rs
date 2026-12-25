@@ -4,7 +4,11 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::project::{args::Args, path::join};
+use crate::project::{
+    args::Args,
+    path::join,
+    plugins::{self, markdown},
+};
 
 use super::{
     super::{is_internal, Context, Input, Kind},
@@ -38,19 +42,12 @@ fn config(tool: &'static str, path: impl Into<String>) -> Input {
     Input::new(Kind::Config(tool), path)
 }
 
-fn is_dir(context: &Context, path: &str) -> bool {
+pub fn is_dir(context: &Context, path: &str) -> bool {
     Path::new(&join(&context.dir, path)).is_dir()
 }
 
 fn is_listed(context: &Context, name: &str) -> bool {
-    let kinds = [
-        "dependencies",
-        "devDependencies",
-        "peerDependencies",
-        "optionalDependencies",
-    ];
-    let mut kinds = kinds.iter().filter_map(|kind| context.manifest.get(kind));
-    kinds.any(|packages| packages.get(name).is_some())
+    plugins::lists(context.manifest, name)
 }
 
 /// The first number of the version range.
@@ -136,25 +133,6 @@ fn rollup_plugins(args: &Args, context: &Context) -> Vec<Input> {
         module(listed.unwrap_or(&candidates[0]))
     });
     names.collect()
-}
-
-/// `toc` is `remark-toc`, if that is listed or nothing is.
-fn remark_plugin(name: &str, context: &Context) -> String {
-    const PREFIX: &str = "remark-";
-    let parts: Vec<&str> = name.split('/').collect();
-    let candidate = match parts[..] {
-        _ if is_internal(name) => return name.to_string(),
-        [scope] if scope.starts_with('@') => return format!("{scope}/{PREFIX}"),
-        [scope, rest] if scope.starts_with('@') && !rest.starts_with(PREFIX) => {
-            format!("{scope}/{PREFIX}{rest}")
-        }
-        [rest] if !rest.starts_with(PREFIX) => format!("{PREFIX}{rest}"),
-        _ => return name.to_string(),
-    };
-    match !is_listed(context, &candidate) && is_listed(context, name) {
-        true => name.to_string(),
-        false => candidate,
-    }
 }
 
 fn eslint_formatter(name: &str, context: &Context) -> Input {
@@ -630,10 +608,33 @@ pub fn find(binary: &str) -> Option<Tool> {
                     .all("use")
                     .map(|name| name.split('=').next().unwrap_or(name));
                 names
-                    .map(|name| module_or_package(remark_plugin(name, context)))
+                    .map(|name| module_or_package(markdown::remark_plugin(name, context.manifest)))
                     .collect()
             },
             ..TOOL
+        },
+        "textlint" => Tool {
+            plugin: "textlint",
+            strings: &[&["rule", "preset", "plugin"]],
+            others: |args, context| {
+                let list = |option| {
+                    let names = args.all(option).flat_map(|names| names.split(','));
+                    names.map(str::trim).filter(|name| !name.is_empty())
+                };
+                let presets = list("preset").map(|name| match name.contains("preset-") {
+                    false if !is_internal(name) => format!("preset-{name}"),
+                    _ => name.to_string(),
+                });
+                let rules = list("rule").map(String::from).chain(presets);
+                let rules = rules.map(|name| ("textlint-rule-", name));
+                let plugins = list("plugin").map(|name| ("textlint-plugin-", name.to_string()));
+                let names = rules.chain(plugins);
+                names
+                    .map(|(prefix, name)| markdown::textlint_name(prefix, &name, context.manifest))
+                    .map(|input| input.at(Some(context.dir.clone())))
+                    .collect()
+            },
+            ..CONFIGURED
         },
         "postcss" => Tool {
             plugin: "postcss",

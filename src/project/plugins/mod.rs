@@ -14,35 +14,92 @@ use super::{
     commands::{self, Context},
     config::Workspace,
     glob::{self, is_glob, Globs},
-    inputs::Input,
+    inputs::{Input, Kind},
     path::{dirname, extension, join, relative},
     shell::Word,
 };
 use crate::{package::keys, scan, value};
 
+mod angular;
 mod ast;
 mod babel;
 mod bun;
+mod ci;
+mod commits;
 mod data;
+mod deploy;
 pub mod eslint;
+mod git_hooks;
 mod jest;
 mod lint_staged;
+mod linters;
+pub mod markdown;
 mod node;
+mod package_managers;
 mod prettier;
 mod run;
+mod tasks;
 mod typescript;
 
 pub use run::{run, Found};
 
 /// The plugins that do more than what `data.rs` has fields for.
 const RESOLVING: &[&Plugin] = &[
+    &angular::PLUGIN,
     &babel::PLUGIN,
     &bun::PLUGIN,
+    &ci::GITHUB_ACTION,
+    &ci::GITHUB_ACTIONS,
+    &ci::TRAVIS,
+    &commits::CHANGESETS,
+    &commits::COMMITIZEN,
+    &commits::COMMITLINT,
+    &commits::RELEASE_IT,
+    &commits::SEMANTIC_RELEASE,
+    &deploy::AWS_CDK,
+    &deploy::CLOUDFLARE,
+    &deploy::NETLIFY,
+    &deploy::OSLS,
+    &deploy::PM2,
+    &deploy::SERVERLESS,
+    &deploy::SST,
+    &deploy::SUPABASE,
+    &deploy::TRIGGER_DEV,
+    &deploy::VERCEL,
+    &deploy::WRANGLER,
     &eslint::PLUGIN,
+    &git_hooks::GIT_HOOKS,
+    &git_hooks::HUSKY,
+    &git_hooks::LEFTHOOK,
+    &git_hooks::NANO_STAGED,
+    &git_hooks::PRE_COMMIT,
+    &git_hooks::SIMPLE_GIT_HOOKS,
+    &git_hooks::YORKIE,
     &jest::PLUGIN,
     &lint_staged::PLUGIN,
+    &linters::BIOME,
+    &linters::CSPELL,
+    &linters::EMBER_TEMPLATE_LINT,
+    &linters::LINTHTML,
+    &linters::NPM_PACKAGE_JSON_LINT,
+    &linters::OXLINT,
+    &linters::SIZE_LIMIT,
+    &linters::STYLELINT,
+    &linters::XO,
+    &markdown::MARKDOWNLINT,
+    &markdown::MDXLINT,
+    &markdown::REMARK,
+    &markdown::TEXTLINT,
     &node::PLUGIN,
+    &package_managers::PNPM,
+    &package_managers::YARN,
     &prettier::PLUGIN,
+    &tasks::MISE,
+    &tasks::MOONREPO,
+    &tasks::NX,
+    &tasks::TASKFILE,
+    &tasks::TURBO,
+    &tasks::WIREIT,
     &typescript::PLUGIN,
 ];
 
@@ -69,6 +126,9 @@ pub struct Plugin {
     pub needs_config: fn(&ConfigFile) -> bool,
     /// Finds what the code of a configuration file uses.
     pub resolve_program: Option<fn(&Program, &ConfigFile) -> FromProgram>,
+    /// Finds what files without an extension or with `.sh` use, instead of
+    /// reading a value.
+    pub resolve_text: Option<fn(&str, &ConfigFile) -> Vec<Input>>,
     /// Finds what is used whatever the configuration is.
     pub resolve: Option<fn(&Project) -> Vec<Input>>,
 }
@@ -87,6 +147,7 @@ const PLUGIN: Plugin = Plugin {
     resolve_config: None,
     needs_config: |_| true,
     resolve_program: None,
+    resolve_text: None,
     resolve: None,
 };
 
@@ -96,9 +157,34 @@ pub struct FromProgram {
     pub is_complete: bool,
 }
 
+impl FromProgram {
+    /// Everything is found, so the value isn't needed.
+    fn complete(inputs: Vec<Input>) -> Self {
+        Self {
+            inputs,
+            is_complete: true,
+        }
+    }
+}
+
 pub fn all() -> impl Iterator<Item = &'static Plugin> {
     data::PLUGINS.iter().chain(RESOLVING.iter().copied())
 }
+
+/// Where tools with https://github.com/cosmiconfig/cosmiconfig look for their
+/// configuration, besides `package.json`.
+macro_rules! cosmiconfig {
+    ($name:literal) => {
+        concat!(
+            "{{.,.config/}",
+            $name,
+            "rc{,.{json,yaml,yml,js,ts,cjs,mjs}},",
+            $name,
+            ".config.{js,ts,cjs,mjs}}"
+        )
+    };
+}
+use cosmiconfig;
 
 /// What the configuration has for a plugin.
 #[derive(Default)]
@@ -325,6 +411,23 @@ impl<'p> Project<'p> {
         let context = Context::new(self.root, self.dir, file, self.manifest, &manifests);
         commands::find(scripts, &context)
     }
+
+    /// Whether a file or directory is there.
+    pub fn has(&self, path: &str) -> bool {
+        Path::new(&join(self.dir, path)).exists()
+    }
+}
+
+/// Whether the manifest has a dependency, of whatever kind.
+pub fn lists(manifest: &Value, name: &str) -> bool {
+    let kinds = [
+        "dependencies",
+        "devDependencies",
+        "peerDependencies",
+        "optionalDependencies",
+    ];
+    let mut kinds = kinds.iter().filter_map(|kind| manifest.get(kind));
+    kinds.any(|packages| packages.get(name).is_some())
 }
 
 /// The major version of a dependency.
@@ -365,6 +468,42 @@ impl ConfigFile<'_> {
         self.project.commands(scripts, self.path)
     }
 
+    /// The same, for commands that run in `dir`.
+    pub fn commands_in<S: AsRef<str>>(
+        &self,
+        dir: &str,
+        scripts: impl IntoIterator<Item = S>,
+    ) -> Vec<Input> {
+        self.find_commands(dir, scripts, false)
+    }
+
+    /// The same, but programs may come from elsewhere.
+    pub fn optional_commands_in<S: AsRef<str>>(
+        &self,
+        dir: &str,
+        scripts: impl IntoIterator<Item = S>,
+    ) -> Vec<Input> {
+        self.find_commands(dir, scripts, true)
+    }
+
+    fn find_commands<S: AsRef<str>>(
+        &self,
+        dir: &str,
+        scripts: impl IntoIterator<Item = S>,
+        is_optional: bool,
+    ) -> Vec<Input> {
+        let project = self.project;
+        let manifests = |dir: &str| project.manifest_for(dir);
+        let manifest = project.manifest_for(dir).unwrap_or(project.manifest);
+        let mut context = Context::new(project.root, dir, self.path, manifest, &manifests);
+        context.is_optional = is_optional;
+        let mut inputs = commands::find(scripts, &context);
+        for input in &mut inputs {
+            input.dir.get_or_insert_with(|| dir.to_string());
+        }
+        inputs
+    }
+
     fn resolve(&self, plugin: &Plugin) -> Vec<Input> {
         let to_inputs = |value: Option<&Value>| match (plugin.resolve_config, value) {
             (Some(resolve), Some(value)) if !value.is_null() => resolve(value, self),
@@ -377,11 +516,17 @@ impl ConfigFile<'_> {
                 .try_fold(self.project.manifest, |value, key| value.get(key));
             return to_inputs(value);
         }
-        if plugin.resolve_config.is_none() && plugin.resolve_program.is_none() {
+        let resolve_text = plugin.resolve_text;
+        let resolve_text = resolve_text.filter(|_| matches!(extension(self.path), "" | ".sh"));
+        let is_resolving = plugin.resolve_config.is_some() || plugin.resolve_program.is_some();
+        if !is_resolving && resolve_text.is_none() {
             return Vec::new();
         }
         let source = std::fs::read(self.path).unwrap_or_default();
         let source = String::from_utf8_lossy(&source);
+        if let Some(resolve) = resolve_text {
+            return resolve(&source, self);
+        }
         let mut inputs = Vec::new();
         if let Some(resolve) = plugin.resolve_program.filter(|_| is_module(self.path)) {
             let types = [SourceType::mjs().with_jsx(true), SourceType::ts()];
@@ -410,6 +555,44 @@ fn is_module(path: &str) -> bool {
 /// Whether a specifier is a path.
 fn is_internal(specifier: &str) -> bool {
     (specifier.starts_with(['.', '/'])) && !super::path::is_in_node_modules(specifier)
+}
+
+/// A path leads to a file, and a name to a package.
+fn module_or_package(name: &str) -> Input {
+    match is_internal(name) {
+        true => Input::module(name),
+        false => Input::package(name),
+    }
+}
+
+/// An entry file, with or without its extension.
+fn file(path: impl Into<String>) -> Input {
+    Input::new(Kind::File, path)
+}
+
+/// The text of a property, if there is any.
+fn text<'v>(value: &'v Value, key: &str) -> Option<&'v str> {
+    let text = value.get(key)?.as_str()?;
+    (!text.is_empty()).then_some(text)
+}
+
+/// A command with these words.
+fn quote(words: &[&str]) -> String {
+    let words = words.iter().map(|word| word.replace('\'', r"'\''"));
+    let words: Vec<String> = words.map(|word| format!("'{word}'")).collect();
+    words.join(" ")
+}
+
+/// The values of an object.
+fn values(value: Option<&Value>) -> impl Iterator<Item = &Value> {
+    let map = value.and_then(Value::as_object);
+    map.into_iter().flat_map(|map| map.values())
+}
+
+/// The items of a list.
+fn items(value: Option<&Value>) -> &[Value] {
+    let items = value.and_then(Value::as_array);
+    items.map_or(&[], Vec::as_slice)
 }
 
 /// The names in a list of names, or of lists that start with one.

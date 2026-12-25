@@ -589,6 +589,18 @@ pub fn find(binary: &str) -> Option<Tool> {
             },
             ..TOOL
         },
+        "cdk" => Tool {
+            plugin: "aws-cdk",
+            strings: &[&["app"]],
+            aliases: &[("app", &["a"])],
+            others: |args, context| {
+                // Otherwise it's a directory, or a file to run.
+                let is_command = |app: &&str| app.contains(' ') && !special::is_dir(context, app);
+                let command = args.all("app").last().filter(is_command);
+                command.map_or_else(Vec::new, |app| context.run(&[raw(app)]))
+            },
+            ..TOOL
+        },
         "firebase" | "firebase-tools" => Tool {
             plugin: "firebase",
             booleans: &["debug", "interactive", "json", "non-interactive", "ui"],
