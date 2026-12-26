@@ -8,9 +8,12 @@ use super::{
     compilers::Compilers,
     glob::{escape, is_glob, Glob, Globs},
     path::{dirname, extension, join, relative, to_text},
-    validate,
+    tsconfig, validate,
 };
-use crate::{package::read_json, value};
+use crate::{
+    package::{read_json, resolve_module},
+    value,
+};
 
 const LOCATIONS: &[&str] = &[
     "knip.json",
@@ -134,7 +137,19 @@ impl Config {
         let parsed = match extension(&file) {
             ".json" | ".jsonc" => load("JSON", value::parse_json)?,
             ".yaml" | ".yml" => load("YAML", value::parse_yaml)?,
-            _ => value::parse_module(Path::new(&file), &source),
+            _ => {
+                let paths = LazyLock::new(|| {
+                    let config = tsconfig::read(root);
+                    config.map_or(Vec::new(), |config| config.paths)
+                });
+                let find_module = |specifier: &str| {
+                    let mut targets = tsconfig::targets_of(&paths, specifier);
+                    targets.find_map(|(target, rest)| {
+                        resolve_module(Path::new(&target.replacen('*', rest, 1)))
+                    })
+                };
+                value::parse_module_with(Path::new(&file), &source, &find_module)
+            }
         };
         let raw = match parsed {
             Some(Value::Object(raw)) => Some(raw),
