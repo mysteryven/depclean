@@ -48,6 +48,7 @@ mod mocks;
 mod packages;
 mod pino;
 mod published;
+mod remove;
 mod report;
 mod resolve;
 mod scripts;
@@ -197,7 +198,12 @@ pub fn run(args: &[String], repository: Option<&str>) -> Result<Output, String> 
         Format::Json => report::to_json(&report, &settings),
         Format::Details => to_details(&report, &settings, &workspaces),
         Format::Text => {
-            let mut text = report::to_text(&report, &config);
+            // What production doesn't need can be there for the rest.
+            let commands = match config.mode.is_production() {
+                true => Vec::new(),
+                false => remove::find_commands(&root, &options.dir, &workspaces, &report.issues),
+            };
+            let mut text = report::to_text(&report, &config, &commands);
             if let Some(repository) = repository {
                 let repository = path::join("", &path::to_text(Path::new(repository)));
                 text += &report::to_annotations(&report, &settings, &root, &repository);
