@@ -609,3 +609,34 @@ fn configuration_can_import() {
         assert_eq!(find_unused("config-imports", &files), ["b"], "{source}");
     }
 }
+
+#[test]
+fn reads_shared_configuration_of_installed_packages() {
+    let files = [
+        (
+            "package.json",
+            r#"{
+                "scripts": { "test": "vitest" },
+                "devDependencies": { "vitest": "1", "@org/vitest-config": "1", "a": "1" }
+            }"#,
+        ),
+        (
+            "vitest.config.ts",
+            "export { default } from '@org/vitest-config/strict';",
+        ),
+        ("spec/a.js", "import 'a';"),
+        ("node_modules/vitest/package.json", r#"{ "bin": "a.js" }"#),
+        (
+            "node_modules/@org/vitest-config/package.json",
+            r#"{ "exports": { "./strict": "./b.js" }, "dependencies": { "its-own": "1" } }"#,
+        ),
+        (
+            "node_modules/@org/vitest-config/b.js",
+            "export default { test: { include: ['spec/*.js'], reporters: ['its-own'] } };",
+        ),
+        ("node_modules/its-own/package.json", "{}"),
+        ("other.js", ""),
+    ];
+    let output = run_with("installed-config", &files, &["--include", "files,unlisted"]);
+    assert_eq!(output.unwrap().0, "Unused files (1)\n  other.js");
+}

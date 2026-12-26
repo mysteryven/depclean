@@ -4,7 +4,11 @@
 //! configuration, write a function that finds them, and call it in `read.rs`.
 //! What the arguments of its program mean is in `arguments.rs`.
 
-use std::path::{Path, PathBuf};
+use std::{
+    cell::RefCell,
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
 use oxc_ast::ast::{Expression, Program};
 use oxc_span::SourceType;
@@ -15,8 +19,8 @@ use super::{
     config::Workspace,
     glob::{self, is_glob, Globs},
     inputs::{Input, Kind},
-    path::{dirname, extension, join, relative},
-    resolve::{find_export, first_target},
+    path::{dirname, extension, is_in_node_modules, join, relative},
+    resolve::{find_export, first_target, installed_name},
     shell::Word,
 };
 use crate::{
@@ -375,22 +379,11 @@ impl<'p> Project<'p> {
 
     /// The values that a configuration file can have, for a tool in `dir`.
     fn values_in(&self, path: &str, source: &str, dir: &str) -> Vec<Value> {
-        self.values_with(path, source, dir, None)
-    }
-
-    /// The same, for a tool that calls an exported function with `argument`.
-    fn values_with(
-        &self,
-        path: &str,
-        source: &str,
-        dir: &str,
-        argument: Option<&str>,
-    ) -> Vec<Value> {
         let find_module = |specifier: &str| self.find_module(specifier);
         let place = Place {
             cwd: dir,
             find_module: &find_module,
-            argument,
+            argument: None,
         };
         value::parse_variants(Path::new(path), source, place)
     }
@@ -400,21 +393,37 @@ impl<'p> Project<'p> {
         let name = package_name(specifier)?;
         let mut workspaces = self.workspaces.iter();
         let workspace = workspaces.find(|workspace| workspace.package_name() == name)?;
-        let dir = Path::new(&workspace.dir);
         let rest = &specifier[name.len()..];
-        let Some(exports) = workspace.manifest.get("exports") else {
-            return resolve_module(&dir.join(rest.trim_start_matches('/')));
-        };
-        let found = find_export(exports, format!(".{rest}").into())?;
-        let target = first_target(found.target)?;
-        let target = target.replace('*', found.rest.as_deref().unwrap_or_default());
-        resolve_module(&dir.join(target))
+        find_in_package(Path::new(&workspace.dir), &workspace.manifest, rest)
+    }
+
+    /// The same for an installed package with a shared configuration, and the
+    /// packages that it brings itself. Those of tools have their whole program.
+    fn find_shared(&self, specifier: &str) -> Option<(PathBuf, Vec<String>)> {
+        let name = package_name(specifier)?;
+        if !name.contains("config") && !name.contains("preset") {
+            return None;
+        }
+        let (dir, manifest) = find_installed(Path::new(self.dir), &name)?;
+        let file = find_in_package(&dir, &manifest, &specifier[name.len()..])?;
+        Some((file, keys(&manifest, "dependencies")))
     }
 
     /// Whether a file or directory is there.
     pub fn has(&self, path: &str) -> bool {
         Path::new(&join(self.dir, path)).exists()
     }
+}
+
+/// The file for a subpath of a package, such as `/a` or nothing.
+fn find_in_package(dir: &Path, manifest: &Value, subpath: &str) -> Option<PathBuf> {
+    let Some(exports) = manifest.get("exports") else {
+        return resolve_module(&dir.join(subpath.trim_start_matches('/')));
+    };
+    let found = find_export(exports, format!(".{subpath}").into())?;
+    let target = first_target(found.target)?;
+    let target = target.replace('*', found.rest.as_deref().unwrap_or_default());
+    resolve_module(&dir.join(target))
 }
 
 /// Finds what code in `dir` gets when it imports a package.
@@ -560,13 +569,32 @@ impl ConfigFile<'_> {
         // The name of the configuration to use.
         let argument = (self.key == "mikro-orm").then_some("default");
         let project = self.project;
-        let mut values = project.values_with(self.path, source, project.dir, argument);
+        let brought = RefCell::new(HashSet::new());
+        let find_module = |specifier: &str| {
+            project.find_module(specifier).or_else(|| {
+                let (file, packages) = project.find_shared(specifier)?;
+                brought.borrow_mut().extend(packages);
+                Some(file)
+            })
+        };
+        let place = Place {
+            cwd: project.dir,
+            find_module: &find_module,
+            argument,
+        };
+        let mut values = value::parse_variants(Path::new(self.path), source, place);
         if values.is_empty() {
             // The files that a tool finds by itself don't depend on its value.
             values.push(Value::Null);
         }
         let mut inputs = Vec::new();
-        for input in values.iter().flat_map(|value| find(value, self)) {
+        for mut input in values.iter().flat_map(|value| find(value, self)) {
+            // Those only count if the project has them as well.
+            let name = match is_in_node_modules(&input.name) {
+                true => Some(installed_name(&input.name)),
+                false => package_name(&input.name),
+            };
+            input.is_optional |= name.is_some_and(|name| brought.borrow().contains(&name));
             if !inputs.contains(&input) {
                 inputs.push(input);
             }
