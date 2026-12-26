@@ -31,9 +31,13 @@ impl GitIgnore {
         {
             return true;
         }
-        self.has_rule(Path::new(path), |rules, path| {
-            rules.matched_path_or_any_parents(path, false)
-        })
+        let path = Path::new(path);
+        // No rule brings back what is in an ignored directory.
+        let above = path.ancestors().skip(1);
+        self.is_named(path, false)
+            || above
+                .take_while(|dir| !self.rules(dir).is_root)
+                .any(|dir| self.is_named(dir, true))
     }
 
     /// Whether a rule names this file or directory, and not one that it is in.

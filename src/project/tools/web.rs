@@ -13,8 +13,12 @@ use super::{
 use crate::{
     package::package_name,
     project::{
+        args::{self, Options},
+        commands,
         inputs::Kind,
         path::{dirname, extension, join},
+        shell::Word,
+        tsconfig::SourceMap,
     },
     scan,
     value::strings,
@@ -689,6 +693,43 @@ pub fn lunaria(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let used = used.chain(icon).chain(text(config, "renderer"));
     let used = used.map(|path| super::file(path).production());
     files.chain(used).map(|input| input.within(dir)).collect()
+}
+
+/// What `svelte-package` builds. See https://svelte.dev/docs/kit/packaging.
+pub fn svelte_source_maps(project: &Project) -> Vec<SourceMap> {
+    if !project.is_listed("@sveltejs/package") {
+        return Vec::new();
+    }
+    let options = Options {
+        strings: &["input", "output"],
+        aliases: &[("input", &["i"]), ("output", &["o"])],
+        ..Options::default()
+    };
+    let to_map = |args: &[&str]| {
+        let args = args::parse(args, options);
+        SourceMap {
+            src_dir: join(project.dir, args.get("input").unwrap_or("src/lib")),
+            out_dir: join(project.dir, args.get("output").unwrap_or("dist")),
+        }
+    };
+    let maps = RefCell::new(Vec::new());
+    let read = |name: &str, args: &[Word]| {
+        if name == "svelte-package" {
+            let args: Vec<&str> = args.iter().map(|arg| arg.value.as_str()).collect();
+            maps.borrow_mut().push(to_map(&args));
+        }
+        false
+    };
+    let scripts = project.manifest.get("scripts").and_then(Value::as_object);
+    let scripts = scripts.into_iter().flat_map(|scripts| scripts.values());
+    for script in scripts.filter_map(Value::as_str) {
+        commands::runs(script, &read);
+    }
+    let mut maps = maps.into_inner();
+    if maps.is_empty() {
+        maps.push(to_map(&[]));
+    }
+    maps
 }
 
 /// See https://svelte.dev/docs/kit/project-structure.

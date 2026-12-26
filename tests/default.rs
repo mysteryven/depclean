@@ -489,6 +489,37 @@ fn knows_faster_builds_of_docusaurus() {
 }
 
 #[test]
+fn files_can_need_a_compiler_that_nothing_names() {
+    let manifest = r#"{ "devDependencies": { "@tsrx/solid": "1", "imported": "1" } }"#;
+    let files = [
+        ("package.json", manifest),
+        ("src/Document.tsrx", "import 'imported';"),
+    ];
+    assert_eq!(run("tsrx", &files), (String::new(), 0));
+}
+
+#[test]
+fn aliases_can_start_with_a_hash() {
+    let files = [
+        (
+            "package.json",
+            r#"{ "main": "a.js", "devDependencies": { "webpack": "1" }, "dependencies": { "b": "1" } }"#,
+        ),
+        (
+            "tsconfig.json",
+            r#"{ "compilerOptions": { "baseUrl": "." } }"#,
+        ),
+        (
+            "webpack.config.js",
+            "module.exports = { resolve: { alias: { '#*': './src/*' } } };",
+        ),
+        ("a.js", "import '#file';"),
+        ("src/file.js", "import 'b';"),
+    ];
+    assert_eq!(run("hash", &files), (String::new(), 0));
+}
+
+#[test]
 fn next_can_need_the_compiler_of_react() {
     let manifest = r#"{
         "scripts": { "dev": "next dev" },

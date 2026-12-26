@@ -59,6 +59,8 @@ pub struct Place<'p> {
     pub cwd: &'p str,
     /// Finds the file for an import of another package of the project.
     pub find_module: &'p dyn Fn(&str) -> Option<PathBuf>,
+    /// What the tool calls an exported function with.
+    pub argument: Option<&'p str>,
 }
 
 #[derive(Clone, Copy)]
@@ -438,7 +440,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                 Statement::ExportDefaultDeclaration(export) => {
                     exports = match &export.declaration {
                         ExportDefaultDeclarationKind::FunctionDeclaration(function) => {
-                            self.returned_by(function, &[], MAX_DEPTH)
+                            self.returned_by(function, &self.given(), MAX_DEPTH)
                         }
                         declaration => declaration
                             .as_expression()
@@ -642,8 +644,12 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                 self.evaluate(&expression.expression, depth)
             }
             Expression::AwaitExpression(expression) => self.evaluate(&expression.argument, depth),
-            Expression::ArrowFunctionExpression(function) => self.arrow(function, &[], depth),
-            Expression::FunctionExpression(function) => self.returned_by(function, &[], depth),
+            Expression::ArrowFunctionExpression(function) => {
+                self.arrow(function, &self.given(), depth)
+            }
+            Expression::FunctionExpression(function) => {
+                self.returned_by(function, &self.given(), depth)
+            }
             Expression::CallExpression(call) => self.call(call, depth),
             Expression::NewExpression(new) if new.callee.is_specific_id("URL") => {
                 let cwd = self.limits.variant?.place.cwd;
@@ -931,6 +937,13 @@ impl<'p, 'a> Evaluator<'p, 'a> {
         }
     }
 
+    /// The arguments for a function that is the value of something.
+    fn given(&self) -> Vec<Option<Value>> {
+        let variant = self.limits.variant.as_ref();
+        let argument = variant.and_then(|variant| variant.place.argument);
+        argument.map(|text| Some(text.into())).into_iter().collect()
+    }
+
     fn arrow(
         &self,
         function: &'p ArrowFunctionExpression<'a>,
@@ -945,6 +958,19 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                 .enter(&function.params, &[], arguments, depth)?
                 .evaluate(body.as_expression()?, depth),
         }
+    }
+
+    /// The directory of a package, for a file that a configuration imports. That
+    /// can be in another package of the project, which has its own dependencies.
+    fn installed(&self, name: &Value) -> Option<String> {
+        let name = name.as_str()?;
+        if self.limits.files == MAX_DEPTH_OF_FILES || name.starts_with(['.', '/']) {
+            return None;
+        }
+        self.limits.variant?;
+        let dirs = self.path.ancestors().skip(1);
+        let mut paths = dirs.map(|dir| dir.join("node_modules").join(name));
+        Some(to_text(&paths.find(|path| path.exists())?))
     }
 
     /// The file that an import leads to.
@@ -968,19 +994,6 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             let extension = path.extension()?.to_str()?.replace("js", "ts");
             Some(path.with_extension(extension)).filter(|path| path.is_file())
         })
-    }
-
-    /// The directory of a package, for a file that a configuration imports. That
-    /// can be in another package of the project, which has its own dependencies.
-    fn installed(&self, name: &Value) -> Option<String> {
-        let name = name.as_str()?;
-        if self.limits.files == MAX_DEPTH_OF_FILES || name.starts_with(['.', '/']) {
-            return None;
-        }
-        self.limits.variant?;
-        let dirs = self.path.ancestors().skip(1);
-        let mut paths = dirs.map(|dir| dir.join("node_modules").join(name));
-        Some(to_text(&paths.find(|path| path.exists())?))
     }
 
     /// Reads an export of another file of the project.
@@ -1226,6 +1239,7 @@ mod tests {
         Place {
             cwd,
             find_module: &|_| None,
+            argument: None,
         }
     }
 

@@ -15,6 +15,10 @@ pub fn resolve(config: &Value, file: &ConfigFile) -> Vec<Input> {
             .into_iter()
             .flatten()
     };
+    let tool = match file.key {
+        "tsrs" => "tsrs",
+        _ => "typescript",
+    };
     let mut inputs = Vec::new();
     for mapper in items(config.get("contentMappers")) {
         let name = mapper.get("package").and_then(Value::as_str);
@@ -27,14 +31,14 @@ pub fn resolve(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let node = node.filter(|_| file.project.uses("ts-node"));
     inputs.extend(node.into_iter().flat_map(ts_node));
     let extended = strings(config.get("extends")).into_iter();
-    inputs.extend(extended.map(|path| Input::config("typescript", path)));
+    inputs.extend(extended.map(|path| Input::config(tool, path)));
     let references = list("references").filter_map(|reference| reference.get("path")?.as_str());
     inputs.extend(references.map(|path| {
         let path = match path.ends_with(".json") {
             true => path.to_string(),
             false => join(file.dir(), &join(path, "tsconfig.json")),
         };
-        Input::config("typescript", path)
+        Input::config(tool, path)
     }));
 
     let Some(options) = config.get("compilerOptions") else {

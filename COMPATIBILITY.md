@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 1030 | 131 | 290 | 625 | 88.7% |
+| [Knip](https://knip.dev) 6.58.0 | 1036 | 125 | 290 | 625 | 89.2% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs something about a tool that depclean doesn't know yet.
@@ -953,12 +953,12 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | ignore | 19 | 1 | 0 | 0 | 95.0% |
 | ignore-exports-used-in-file | 16 | 0 | 0 | 0 | 100.0% |
 | imports | 25 | 1 | 1 | 5 | 96.1% |
-| infra | 25 | 2 | 9 | 0 | 92.5% |
+| infra | 26 | 1 | 9 | 0 | 96.2% |
 | language | 10 | 0 | 2 | 0 | 100.0% |
 | namespaces | 15 | 0 | 0 | 0 | 100.0% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
 | plugin-config | 19 | 8 | 4 | 44 | 70.3% |
-| plugins | 579 | 61 | 55 | 44 | 90.4% |
+| plugins | 584 | 56 | 55 | 44 | 91.2% |
 | re-exports | 28 | 0 | 0 | 18 | 100.0% |
 | resolution | 45 | 2 | 11 | 3 | 95.7% |
 | session | 0 | 0 | 2 | 68 | – |
@@ -2392,10 +2392,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - 🚫 Gitignore negation is honored for compiler-extension glob results
 
 </details>
-<details><summary>❌ test/infra/gitignore-nested-negation.test.ts: 2 of 3</summary>
+<details><summary>✅ test/infra/gitignore-nested-negation.test.ts: 3 of 3</summary>
 
 - ✅ A literal development entry that is gitignored stays out in production mode
-- ❌ A literal plugin entry includes the named file while entry and config globs respect gitignore
+- ✅ A literal plugin entry includes the named file while entry and config globs respect gitignore
 - ✅ A nested gitignore negation inside a gitignored dot-directory does not leak files
 
 </details>
@@ -3777,12 +3777,12 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the Metro plugin
 
 </details>
-<details><summary>❌ test/plugins/mikro-orm.test.ts: 2 of 4</summary>
+<details><summary>✅ test/plugins/mikro-orm.test.ts: 4 of 4</summary>
 
 - ✅ Find MikroORM entities, migrations and default seeders in production
 - ✅ Ignore package.json MikroORM options without configPaths
-- ❌ Resolve MikroORM configuration factory members in arrays
-- ❌ Resolve package.json configPaths and await its configuration factory
+- ✅ Resolve MikroORM configuration factory members in arrays
+- ✅ Resolve package.json configPaths and await its configuration factory
 
 </details>
 <details><summary>❌ test/plugins/mise-global-binaries.test.ts: 0 of 1</summary>
@@ -4780,10 +4780,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Keep template imports inside custom elements named style-\*
 
 </details>
-<details><summary>❌ test/plugins/sveltejs-package.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugins/sveltejs-package.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies with the @sveltejs/package plugin (custom -i/-o)
-- ❌ Find dependencies with the @sveltejs/package plugin (defaults)
+- ✅ Find dependencies with the @sveltejs/package plugin (custom -i/-o)
+- ✅ Find dependencies with the @sveltejs/package plugin (defaults)
 - ➖ Read svelte-package options through redirects and shell command wrappers
 
 </details>
@@ -4974,9 +4974,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find dependencies with the TypeScript plugin when using stable TypeScript 7
 
 </details>
-<details><summary>❌ test/plugins/tsrs.test.ts: 0 of 1</summary>
+<details><summary>✅ test/plugins/tsrs.test.ts: 1 of 1</summary>
 
-- ❌ Find dependencies in default, extended and project configs when using tsrs without TypeScript
+- ✅ Find dependencies in default, extended and project configs when using tsrs without TypeScript
 
 </details>
 <details><summary>✅ test/plugins/tsup.test.ts: 1 of 1</summary>
