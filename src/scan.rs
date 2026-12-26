@@ -321,8 +321,10 @@ impl Scanner<'_> {
         };
         // Check the name first: walking the chain for every call in it would
         // take quadratic time.
-        if !matches!(property, "resolve" | "import" | "loadNpmTasks" | "set")
-            || in_optional_chain(&call.callee)
+        if !matches!(
+            property,
+            "resolve" | "import" | "loadNpmTasks" | "set" | "setViewEngine"
+        ) || in_optional_chain(&call.callee)
         {
             return;
         }
@@ -346,6 +348,9 @@ impl Scanner<'_> {
                 && string(argument) == Some("view engine")
             {
                 string(call.arguments.get(1))
+            } else if detectors.express_view_engine && property == "setViewEngine" {
+                // The same in NestJS
+                string(argument)
             } else {
                 None
             };

@@ -5,8 +5,9 @@
 //! A mention only shows that a declared package is used. It never makes a
 //! package count as missing.
 
-use std::path::Path;
+use std::{path::Path, sync::LazyLock};
 
+use regex::Regex;
 use serde_json::Value;
 
 use crate::{package::package_name, scan, value};
@@ -69,7 +70,17 @@ const DESCRIPTIVE: &[&str] = &[
 /// Finds packages that strings in any code name. Names without a `-`, `/` or
 /// `.` may be ordinary words, so those only count with the path of a file.
 pub fn find_in_code(source: &str, deps: &[String]) -> Vec<String> {
-    let mut found = Vec::new();
+    static VIEW_ENGINE: LazyLock<Regex> = LazyLock::new(|| {
+        let pattern = r#"(?:\bsetViewEngine\(|["']view engine["'],)\s*["']([\w-]+)["']"#;
+        Regex::new(pattern).unwrap()
+    });
+    // Of `unplugin-icons`
+    static ICONS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"["']~icons/([\w-]+)/"#).unwrap());
+    let engines = VIEW_ENGINE.captures_iter(source);
+    let mut found: Vec<String> = engines.map(|engine| engine[1].to_string()).collect();
+    let icons = ICONS.captures_iter(source);
+    found.extend(icons.map(|icons| format!("@iconify-json/{}", &icons[1])));
     literals::visit(source, &mut |text| {
         found.extend(installed_names(text));
         // Tests write the code of small projects.
@@ -102,13 +113,19 @@ fn installed_names(text: &str) -> impl Iterator<Item = String> + '_ {
 
 /// Finds what the file mentions.
 pub fn find(path: &Path, kind: Kind, source: &str, index: &Index) -> Vec<String> {
-    let mut names = Names::new(index, files::tool(path));
+    let tool = match kind {
+        Kind::EslintConfig => "eslint".to_string(),
+        _ => files::tool(path),
+    };
+    let mut names = Names::new(index, tool);
     match kind {
         Kind::Manifest => {
             let manifest = value::parse_json(source).unwrap_or_default();
             find_in_manifest(&manifest, &mut names);
         }
-        Kind::Script => literals::visit(source, &mut |text| names.add_literal(text)),
+        Kind::Script | Kind::EslintConfig => {
+            literals::visit(source, &mut |text| names.add_literal(text))
+        }
         Kind::Data => {
             // Windows paths
             let source = source.replace("\\\\", "/");
@@ -150,6 +167,15 @@ fn find_in_manifest(manifest: &Value, names: &mut Names) {
         .flatten()
         .map(|(name, _)| name.clone())
         .collect();
+    // Husky 0 runs scripts by their names.
+    let hooks = ["commitmsg", "precommit", "prepush"];
+    if names
+        .scripts
+        .iter()
+        .any(|name| hooks.contains(&name.as_str()))
+    {
+        names.add_package("husky");
+    }
     for command in scripts.into_iter().flat_map(|scripts| scripts.values()) {
         names.add_command(command.as_str().unwrap_or_default());
     }

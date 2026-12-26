@@ -20,6 +20,7 @@ use super::{
     resolve::package_of,
 };
 use crate::{
+    lockfile::Locked,
     mentions::companions_of,
     package::{keys, read_json},
 };
@@ -138,6 +139,8 @@ pub struct Packages<'w> {
     cache: Cache,
     listed: Vec<Listed<'w>>,
     names: HashSet<String>,
+    /// What the lockfile says about packages that aren't installed.
+    pub locked: Arc<Locked>,
 }
 
 impl<'w> Packages<'w> {
@@ -167,6 +170,7 @@ impl<'w> Packages<'w> {
             cache,
             listed,
             names: workspaces.iter().map(Workspace::package_name).collect(),
+            locked: Arc::default(),
         }
     }
 
@@ -346,18 +350,21 @@ impl<'w> Packages<'w> {
         let mut used: Vec<(usize, String)> = used.collect();
         while let Some((workspace, name)) = used.pop() {
             let dir = &self.listed[workspace].workspace.dir;
-            let installed = find_installed(&name, dir, &self.cache);
-            let implied = installed.iter().flat_map(|installed| {
-                let names = installed.peers.iter().chain(&installed.optional);
-                names.map(String::as_str)
-            });
-            let companions = match knows_companions(&name, dir) {
-                true => &[],
-                false => companions_of(&name),
+            let mut implied = match find_installed(&name, dir, &self.cache) {
+                Some(installed) => [&installed.peers[..], &installed.optional].concat(),
+                None => self.locked.get(&name).map_or(Vec::new(), |manifest| {
+                    let sections = ["peerDependencies", "optionalDependencies"];
+                    sections.map(|section| keys(manifest, section)).concat()
+                }),
             };
-            for name in implied.chain(companions.iter().copied()) {
-                if let Some(workspace) = self.credit_name(workspace, name) {
-                    used.push((workspace, name.to_string()));
+            if !knows_companions(&name, dir) {
+                implied.extend(companions_of(&name).iter().map(ToString::to_string));
+            }
+            let types: Vec<String> = implied.iter().filter_map(|name| types_for(name)).collect();
+            implied.extend(types);
+            for name in implied {
+                if let Some(workspace) = self.credit_name(workspace, &name) {
+                    used.push((workspace, name));
                 }
             }
         }

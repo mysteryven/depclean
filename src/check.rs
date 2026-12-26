@@ -200,6 +200,7 @@ impl<'a> Checker<'a> {
             detectors: match &options.detectors {
                 Some(names) => Detectors::from_names(names),
                 None => Detectors {
+                    express_view_engine: is_complete,
                     literals: is_complete,
                     ..Detectors::defaults()
                 },

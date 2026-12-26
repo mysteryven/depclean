@@ -8,6 +8,7 @@ use super::{angular, file, module_or_package, quote, text, values, ConfigFile, I
 use crate::{
     project::{
         inputs::Kind,
+        packages::without_scope,
         path::{dirname, join, path_between},
     },
     value::{self, strings},
@@ -97,7 +98,13 @@ fn resolve_nx_project(config: &Value, file: &ConfigFile) -> Vec<Input> {
         let path = path.replace("{projectRoot}", file.dir());
         path.replace("{workspaceRoot}", root)
     };
-    let mut inputs = Vec::new();
+    // Those of the workspace, by the names of their projects.
+    let needed = super::items(config.get("implicitDependencies")).iter();
+    let needed: Vec<&str> = needed.filter_map(Value::as_str).collect();
+    let kinds = ["dependencies", "devDependencies"].into_iter();
+    let listed = kinds.flat_map(|kind| file.project.listed(kind));
+    let listed = listed.filter(|name| needed.contains(&without_scope(name)));
+    let mut inputs: Vec<Input> = listed.map(Input::package).collect();
     let targets = config.get("targets").and_then(Value::as_object);
     for (name, target) in targets.into_iter().flatten() {
         let options = target.get("options").unwrap_or(&Value::Null);
