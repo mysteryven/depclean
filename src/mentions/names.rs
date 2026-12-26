@@ -10,6 +10,7 @@ use crate::package::{keys, package_name, Packages};
 /// Commands of packages that have another name. This is for projects that aren't
 /// installed. Otherwise the packages say which commands they have.
 const COMMANDS: &[(&str, &[&str])] = &[
+    ("all-contributors", &["all-contributors-cli"]),
     ("api-extractor", &["@microsoft/api-extractor"]),
     ("attw", &["@arethetypeswrong/cli"]),
     ("babel", &["@babel/cli"]),
@@ -23,22 +24,28 @@ const COMMANDS: &[(&str, &[&str])] = &[
     ("conventional-changelog", &["conventional-changelog-cli"]),
     ("cross-env-shell", &["cross-env"]),
     ("docusaurus", &["@docusaurus/core"]),
+    ("dotenv", &["dotenv-cli"]),
     ("electron-forge", &["@electron-forge/cli"]),
     ("electron-rebuild", &["@electron/rebuild"]),
     ("eleventy", &["@11ty/eleventy"]),
     ("ember", &["ember-cli"]),
+    ("flow", &["flow-bin"]),
     ("formatjs", &["@formatjs/cli"]),
     ("fusv", &["find-unused-sass-variables"]),
+    ("glint", &["@glint/core"]),
     ("graphql-codegen", &["@graphql-codegen/cli"]),
     ("grunt", &["grunt-cli"]),
     ("gulp", &["gulp-cli"]),
+    ("jest", &["jest-cli"]),
     ("jsonlint", &["@prantlf/jsonlint"]),
     ("karma", &["karma-cli"]),
     ("ladle", &["@ladle/react"]),
+    ("lhci", &["@lhci/cli"]),
     ("lingui", &["@lingui/cli"]),
     ("manypkg", &["@manypkg/cli"]),
     ("markdownlint", &["markdownlint-cli"]),
     ("mikro-orm", &["@mikro-orm/cli"]),
+    ("mmdc", &["@mermaid-js/mermaid-cli"]),
     ("nest", &["@nestjs/cli"]),
     ("ng", &["@angular/cli"]),
     ("ngc", &["@angular/compiler-cli"]),
@@ -53,7 +60,11 @@ const COMMANDS: &[(&str, &[&str])] = &[
     ("percy", &["@percy/cli"]),
     ("playwright", &["@playwright/test"]),
     ("postcss", &["postcss-cli"]),
-    ("react-native", &["@react-native-community/cli"]),
+    ("prettier-eslint", &["prettier-eslint-cli"]),
+    (
+        "react-native",
+        &["@react-native-community/cli", "react-native-cli"],
+    ),
     ("react-router", &["@react-router/dev"]),
     ("redocly", &["@redocly/cli"]),
     ("remix", &["@remix-run/dev"]),
@@ -198,6 +209,9 @@ impl<'a> Names<'a> {
                 "yarn" | "pnpm" | "bun" | "npm" => self.scripts.iter().any(|name| name == word),
                 _ => false,
             };
+            if (previous, word) == ("nx", "format") {
+                self.add_package("prettier");
+            }
             if !is_script {
                 self.add_package(word);
                 self.add_short(word);

@@ -8,6 +8,8 @@ pub enum Kind {
     Manifest,
     /// Configuration in JavaScript or TypeScript.
     Script,
+    /// Part of a package with configuration of ESLint for others.
+    EslintConfig,
     /// JSON, YAML, TOML and shell scripts.
     Data,
     TsConfig,
@@ -46,6 +48,7 @@ const CONFIGURATION: &[&str] = &[
     "ember-cli-build.js",
     "gridsome.server.js",
     "gruntfile.js",
+    "gulpfile.babel.js",
     "gulpfile.js",
     "nx.json",
     "project.json",
@@ -85,17 +88,26 @@ impl Kind {
                 (is_root || is_configuration).then_some(Self::Data)
             }
             "js" | "mjs" | "cjs" | "jsx" | "ts" | "mts" | "cts" | "tsx" => {
-                (is_configuration).then_some(Self::Script)
+                if is_configuration {
+                    return Some(Self::Script);
+                }
+                let package = root.file_name()?.to_str()?;
+                let is_shared = ["eslint-config", "config-eslint"]
+                    .iter()
+                    .any(|name| package.contains(name));
+                (is_shared || package == "eslint").then_some(Self::EslintConfig)
             }
             "css" | "pcss" | "postcss" | "less" | "scss" | "sass" | "styl" => Some(Self::Style),
             "astro" | "gjs" | "gts" | "html" | "marko" | "mdx" | "svelte" | "vue" => {
                 Some(Self::Markup)
             }
+            // Native modules of React Native are only linked.
+            "gradle" | "pbxproj" => Some(Self::Data),
             "sh" | "bash" | "schema" => (is_root || is_hidden).then_some(Self::Data),
             "" => {
                 let is_known = matches!(
                     name.as_str(),
-                    "dockerfile" | "makefile" | "justfile" | "procfile"
+                    "dockerfile" | "makefile" | "justfile" | "podfile" | "procfile"
                 );
                 (is_hidden || is_known).then_some(Self::Data)
             }
@@ -128,6 +140,10 @@ pub fn compilers(path: &Path, source: &str) -> Vec<&'static str> {
         ("styl", &["stylus"]),
         ("stylus", &["stylus"]),
     ];
+    // Tools such as webpack load it for `webpack.config.babel.js`.
+    if path.to_string_lossy().ends_with(".babel.js") {
+        return vec!["@babel/register", "babel-register"];
+    }
     let extension = path.extension().unwrap_or_default().to_string_lossy();
     let is_used = |language: &str| match extension.as_ref() {
         // `<style lang="scss">`

@@ -247,3 +247,165 @@ fn next_can_need_the_compiler_of_react() {
     assert!(output.contains("babel-plugin-react-compiler"), "{output}");
     assert_eq!(code, 1);
 }
+
+/// Gives the names of the unused packages.
+fn find_unused(name: &str, files: &[(&str, &str)]) -> Vec<String> {
+    let (output, _) = run(name, files);
+    let lines = output
+        .lines()
+        .filter(|line| line.contains("  package.json:") || line.contains("/package.json:"));
+    let names = lines.filter_map(|line| line.split_whitespace().next());
+    names.map(String::from).collect()
+}
+
+#[test]
+fn knows_peers_from_lockfiles() {
+    let manifest =
+        r#"{ "dependencies": { "@a/b": "1", "peer": "1", "@types/peer": "1", "c": "1" } }"#;
+    let locks = [
+        (
+            "package-lock.json",
+            r#"{ "packages": { "node_modules/@a/b": { "peerDependencies": { "peer": "1" } } } }"#,
+        ),
+        (
+            "bun.lock",
+            r#"{ "packages": { "@a/b": ["@a/b@1.0.0", "", { "peerDependencies": { "peer": "1" }, }, "sha512"], } }"#,
+        ),
+        (
+            "pnpm-lock.yaml",
+            "packages:\n\n  '@a/b@1.0.0':\n    peerDependencies:\n      peer: 1\n",
+        ),
+        (
+            "yarn.lock",
+            "\"@a/b@npm:1\":\n  version: 1.0.0\n  peerDependencies:\n    peer: 1\n",
+        ),
+    ];
+    for (file, lock) in locks {
+        let files = [
+            ("package.json", manifest),
+            ("index.js", "import '@a/b'"),
+            (file, lock),
+        ];
+        assert_eq!(find_unused("lockfiles", &files), ["c"], "{file}");
+    }
+}
+
+#[test]
+fn knows_commands_from_lockfiles() {
+    let files = [
+        (
+            "package.json",
+            r#"{ "scripts": { "a": "run-it" }, "devDependencies": { "@a/cli": "1", "b": "1" } }"#,
+        ),
+        (
+            "package-lock.json",
+            r#"{ "packages": { "node_modules/@a/cli": { "bin": { "run-it": "cli.js" } } } }"#,
+        ),
+    ];
+    assert_eq!(find_unused("commands", &files), ["b"]);
+}
+
+#[test]
+fn knows_tools_by_their_configuration() {
+    let files = [
+        (
+            "package.json",
+            r#"{
+                "scripts": { "precommit": "true", "build": "webpack", "format": "nx format:write" },
+                "devDependencies": {
+                    "@babel/register": "1", "eslint": "1", "husky": "1", "prettier": "1", "webpack-cli": "1"
+                }
+            }"#,
+        ),
+        ("webpack.config.babel.js", "export default {}"),
+    ];
+    assert_eq!(find_unused("tools", &files), ["eslint"]);
+}
+
+#[test]
+fn knows_native_modules() {
+    let files = [
+        (
+            "package.json",
+            r#"{ "dependencies": { "react-native-a": "1", "react-native-b": "1", "react-native-c": "1", "react-native-d": "1" } }"#,
+        ),
+        ("android/settings.gradle", "include ':react-native-a'"),
+        (
+            "ios/App.xcodeproj/project.pbxproj",
+            "path = \"../node_modules/react-native-b/ios/B.xcodeproj\";",
+        ),
+        (
+            "ios/Podfile",
+            "pod 'C', :path => '../node_modules/react-native-c'",
+        ),
+    ];
+    assert_eq!(find_unused("native", &files), ["react-native-d"]);
+}
+
+#[test]
+fn knows_names_that_code_shortens() {
+    let files = [
+        (
+            "package.json",
+            r#"{
+                "main": "index.js",
+                "dependencies": {
+                    "@iconify-json/a": "1", "@iconify-json/b": "1", "ejs": "1", "hbs": "1", "pug": "1"
+                }
+            }"#,
+        ),
+        (
+            "index.js",
+            "import '~icons/a/x'; app.setViewEngine('hbs'); app.set('view engine', 'ejs')",
+        ),
+    ];
+    assert_eq!(find_unused("short", &files), ["@iconify-json/b", "pug"]);
+}
+
+#[test]
+fn knows_shared_configuration_of_eslint() {
+    let files = [
+        ("package.json", r#"{ "workspaces": ["packages/*"] }"#),
+        (
+            "packages/eslint-config/package.json",
+            r#"{
+                "exports": { "./a": "./src/a.js" },
+                "dependencies": { "eslint-plugin-jest": "1", "eslint-plugin-react": "1" }
+            }"#,
+        ),
+        (
+            "packages/eslint-config/src/a.js",
+            "module.exports = { extends: ['plugin:jest/recommended'] }",
+        ),
+    ];
+    assert_eq!(
+        find_unused("eslint-config", &files),
+        ["eslint-plugin-react"]
+    );
+}
+
+#[test]
+fn knows_implicit_dependencies_of_nx() {
+    let files = [
+        (
+            "package.json",
+            r#"{
+                "workspaces": ["apps/*", "libs/*"],
+                "scripts": { "build": "nx build web" },
+                "devDependencies": { "nx": "1" }
+            }"#,
+        ),
+        ("nx.json", "{}"),
+        ("libs/styles/package.json", r#"{ "name": "@a/styles" }"#),
+        ("libs/assets/package.json", r#"{ "name": "@a/assets" }"#),
+        (
+            "apps/web/package.json",
+            r#"{ "name": "@a/web", "devDependencies": { "@a/assets": "*", "@a/styles": "*" } }"#,
+        ),
+        (
+            "apps/web/project.json",
+            r#"{ "implicitDependencies": ["styles"] }"#,
+        ),
+    ];
+    assert_eq!(find_unused("nx", &files), ["@a/assets"]);
+}

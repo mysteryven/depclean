@@ -9,6 +9,8 @@ use std::{
 
 use serde_json::Value;
 
+use crate::lockfile::Locked;
+
 /// The package a specifier belongs to: `a/b` is `a`, and `@a/b/c` is `@a/b`.
 /// Relative paths give `.` or `..`.
 pub fn package_name(specifier: &str) -> Option<String> {
@@ -140,11 +142,20 @@ pub struct Packages {
     manifests: Mutex<HashMap<PathBuf, Option<Arc<Value>>>>,
     /// Whether a directory has a `node_modules`. Most of them don't.
     has_modules: Mutex<HashMap<PathBuf, bool>>,
+    /// What the lockfile says about packages that aren't installed.
+    locked: Arc<Locked>,
 }
 
 type Lookup = Option<Arc<Installed>>;
 
 impl Packages {
+    pub fn new(locked: Arc<Locked>) -> Self {
+        Self {
+            locked,
+            ..Self::default()
+        }
+    }
+
     /// Finds the package the way Node.js does, from `dir` upwards.
     pub fn find(&self, name: &str, dir: &Path) -> Lookup {
         let key = (dir.to_path_buf(), name.to_string());
@@ -183,9 +194,14 @@ impl Packages {
             }
         }
         let mut dirs = dir.ancestors().filter(|dir| self.has_modules(dir));
-        dirs.find_map(|dir| {
+        let found = dirs.find_map(|dir| {
             let dir = dir.join("node_modules").join(name);
             let manifest = self.manifest(&dir)?;
+            Some(Installed { dir, manifest })
+        });
+        found.or_else(|| {
+            let manifest = self.locked.get(name)?.clone();
+            let dir = dir.join("node_modules").join(name);
             Some(Installed { dir, manifest })
         })
     }

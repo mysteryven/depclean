@@ -4,6 +4,7 @@
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     path::Path,
+    sync::Arc,
 };
 
 use aho_corasick::AhoCorasick;
@@ -18,6 +19,7 @@ use super::{
 };
 use crate::{
     check::{build_ignorer, Checker, Reads},
+    lockfile,
     mentions::Kind,
     options::Options,
     package::{self, keys, read_json},
@@ -139,8 +141,12 @@ impl Names {
     }
 }
 
-/// What to look for: `@types/a` is there for `a`.
+/// What to look for: `@types/a` is there for `a`, and `~icons/a/…` comes from
+/// `@iconify-json/a`.
 fn to_text(name: &str) -> String {
+    if let Some(icons) = name.strip_prefix("@iconify-json") {
+        return icons.to_string();
+    }
     typed_by(name).unwrap_or_else(|| name.to_string())
 }
 
@@ -163,6 +169,9 @@ pub fn find(
     options: &Options,
     packages: &mut Packages,
 ) -> Result<(), String> {
+    if !packages.is_any_installed() {
+        packages.locked = Arc::new(lockfile::read(Path::new(root)));
+    }
     packages.credit_implied();
     let unused = packages.unused();
     if unused.is_empty() {
@@ -193,7 +202,7 @@ pub fn find(
             by_dir.entry(dir).or_default().push(file);
         }
     }
-    let installed = package::Packages::default();
+    let installed = package::Packages::new(packages.locked.clone());
     let found = by_dir.into_par_iter().map(|(dir, files)| {
         let Some((owner, manifest)) = packages.owner(&dir).zip(dirs.manifest(&dir)) else {
             return Ok(None);

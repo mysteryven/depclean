@@ -7,6 +7,7 @@
 use std::path::Path;
 
 mod check;
+mod lockfile;
 mod mentions;
 mod options;
 mod package;
