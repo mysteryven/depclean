@@ -18,7 +18,7 @@ mod literals;
 mod names;
 
 pub use companions::{add_companions, companions_of};
-pub use files::Kind;
+pub use files::{languages_of, Kind};
 pub use names::Index;
 use names::Names;
 
