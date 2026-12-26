@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The report has the commands that remove the unused dependencies, for npm, pnpm, Yarn and Bun, also in workspaces.
+
 ## 0.1.0
 
 The first version that is meant to be used. It is a new program: the earlier ones were a prototype.

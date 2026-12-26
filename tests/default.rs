@@ -43,12 +43,11 @@ fn reports_only_unused_dependencies() {
         ("other.js", ""),
     ];
     let (output, code) = run("default", &files);
-    assert_eq!(
-        output,
-        "Unused dependencies (1)\n  unused  package.json:4:6\n\n\
-         Remove them, or keep one with this in package.json:\n  \
-         \"depclean\": { \"ignoreDependencies\": [\"name\"] }"
-    );
+    let start = "Unused dependencies (1)\n  unused  package.json:4:6\n\nRemove them:\n  cd ";
+    let end = " && npm uninstall unused\n\nOr keep one with this in package.json:\n  \
+               \"depclean\": { \"ignoreDependencies\": [\"name\"] }";
+    assert!(output.starts_with(start), "{output}");
+    assert!(output.ends_with(end), "{output}");
     assert_eq!(code, 1);
 }
 
@@ -113,11 +112,14 @@ fn knows_indirect_uses() {
     let (output, _) = run("indirect", &files);
     let found: Vec<&str> = output
         .lines()
-        .filter(|line| line.starts_with("  "))
+        .filter(|line| line.contains("package.json:"))
         .collect();
     assert_eq!(
-        found[..found.len() - 1],
-        ["  unused  packages/generated/package.json:1:79"]
+        found,
+        [
+            "  unused  packages/generated/package.json:1:79",
+            "Or keep one with this in package.json:"
+        ]
     );
 }
 
@@ -639,4 +641,26 @@ fn reads_shared_configuration_of_installed_packages() {
     ];
     let output = run_with("installed-config", &files, &["--include", "files,unlisted"]);
     assert_eq!(output.unwrap().0, "Unused files (1)\n  other.js");
+}
+
+#[test]
+fn says_how_to_remove_them() {
+    let files = [
+        (
+            "package.json",
+            r#"{ "workspaces": ["packages/*"], "devDependencies": { "a": "1", "b": "1" } }"#,
+        ),
+        ("pnpm-lock.yaml", ""),
+        (
+            "packages/c/package.json",
+            r#"{ "name": "c", "dependencies": { "d": "1" } }"#,
+        ),
+    ];
+    let (output, _) = run("remove", &files);
+    assert!(output.contains(" && pnpm remove a b\n"), "{output}");
+    let command = " && pnpm --filter ./packages/c remove d\n";
+    assert!(output.contains(command), "{output}");
+    // Something else can need what production doesn't.
+    let (output, _) = run_with("remove-production", &files, &["--production"]).unwrap();
+    assert!(output.contains("Remove them, or keep one"), "{output}");
 }

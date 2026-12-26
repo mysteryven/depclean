@@ -12,7 +12,8 @@ use super::{
     path::{join, relative},
 };
 
-pub fn to_text(report: &Report, config: &Config) -> String {
+/// `commands` remove the unused dependencies.
+pub fn to_text(report: &Report, config: &Config, commands: &[String]) -> String {
     let mut parts = Vec::new();
     let config_file = config.file.as_ref();
     let config_file = config_file.map(|file| file.rsplit('/').next().unwrap_or(file));
@@ -25,11 +26,16 @@ pub fn to_text(report: &Report, config: &Config) -> String {
     }
     let has_unused = |issue: &Issue| matches!(issue.kind, "dependencies" | "devDependencies");
     if report.issues.iter().any(has_unused) {
+        let start = match commands {
+            [] => "Remove them, or".to_string(),
+            commands => format!("Remove them:\n  {}\n\nOr", commands.join("\n  ")),
+        };
         parts.push(match config_file {
-            Some(file) => format!("Remove them, or keep one with \"ignoreDependencies\" in {file}"),
-            None => "Remove them, or keep one with this in package.json:\n  \
-                     \"depclean\": { \"ignoreDependencies\": [\"name\"] }"
-                .to_string(),
+            Some(file) => format!("{start} keep one with \"ignoreDependencies\" in {file}"),
+            None => format!(
+                "{start} keep one with this in package.json:\n  \
+                 \"depclean\": {{ \"ignoreDependencies\": [\"name\"] }}"
+            ),
         });
         if !report.is_installed {
             parts.push(

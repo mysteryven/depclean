@@ -25,9 +25,12 @@ Run it in the directory of the project:
 $ npx depclean
 Unused dependencies (1)
   moment  package.json:7:6
+
+Remove them:
+  npm uninstall moment
 ```
 
-This says that `moment` is unused, and where it is: line 7 of `package.json`. Now you can run `npm uninstall moment`.
+This says that `moment` is unused, where it is (line 7 of `package.json`), and how to remove it, with npm, pnpm, Yarn or Bun.
 
 In CI, add one line after installing your packages. The step fails if there are unused ones:
 
