@@ -448,11 +448,20 @@ pub fn resolve_docusaurus(config: &Value, file: &ConfigFile) -> Vec<Input> {
         ignore(DOCUSAURUS_CORE),
         ignore("^@generated/.*"),
     ];
-    if config
-        .pointer("/future/experimental_faster")
-        .is_some_and(|value| *value != Value::Bool(false))
-    {
+    let is_on = |path: &str| {
+        let value = config.pointer(path);
+        value.is_some_and(|value| *value != Value::Bool(false))
+    };
+    let names = [
+        "/future/experimental_faster",
+        "/future/faster",
+        "/future/v4/fasterByDefault",
+    ];
+    if names.iter().any(|name| is_on(name)) {
         inputs.push(Input::package("@docusaurus/faster"));
+    } else if config.pointer("/future/v4") == Some(&Value::Bool(true)) {
+        // It depends on the version.
+        inputs.push(Input::package("@docusaurus/faster").optional(true));
     }
     inputs.extend(
         find("docusaurus")

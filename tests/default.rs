@@ -234,20 +234,6 @@ fn directories_can_have_names_of_packages() {
     assert_eq!(run("same-name", &files), (String::new(), 0));
 }
 
-#[test]
-fn next_can_need_the_compiler_of_react() {
-    let manifest = r#"{
-        "scripts": { "dev": "next dev" },
-        "dependencies": { "next": "1", "babel-plugin-react-compiler": "1" }
-    }"#;
-    let files = |config| [("package.json", manifest), ("next.config.js", config)];
-    let (output, code) = run("compiler", &files("export default { reactCompiler: true }"));
-    assert_eq!((output.as_str(), code), ("", 0));
-    let (output, code) = run("no-compiler", &files("export default {}"));
-    assert!(output.contains("babel-plugin-react-compiler"), "{output}");
-    assert_eq!(code, 1);
-}
-
 /// Gives the names of the unused packages.
 fn find_unused(name: &str, files: &[(&str, &str)]) -> Vec<String> {
     let (output, _) = run(name, files);
@@ -408,4 +394,110 @@ fn knows_implicit_dependencies_of_nx() {
         ),
     ];
     assert_eq!(find_unused("nx", &files), ["@a/assets"]);
+}
+
+#[test]
+fn knows_peers_of_workspaces() {
+    let files = [
+        ("package.json", r#"{ "workspaces": ["packages/*"] }"#),
+        (
+            "packages/a/package.json",
+            r#"{ "name": "@a/a", "peerDependencies": { "peer": "1" } }"#,
+        ),
+        (
+            "packages/b/package.json",
+            r#"{ "main": "b.js", "dependencies": { "@a/a": "*", "peer": "1", "c": "1" } }"#,
+        ),
+        ("packages/b/b.js", "import '@a/a'"),
+    ];
+    assert_eq!(find_unused("workspaces", &files), ["c"]);
+}
+
+#[test]
+fn keeps_settings_that_code_changes() {
+    let files = [
+        ("package.json", r#"{ "devDependencies": { "a": "1", "b": "1" } }"#),
+        (
+            "knip.config.js",
+            "const config = { workspaces: { '.': { ignoreDependencies: ['a'] } } };
+            if (!process.env.CI) {
+                config.workspaces = Object.fromEntries(
+                    Object.entries(config.workspaces).map(([name, value]) => [name, name ? value : {}]),
+                );
+            }
+            export default config;",
+        ),
+    ];
+    assert_eq!(find_unused("changed", &files), ["b"]);
+}
+
+#[test]
+fn knows_languages_of_components_in_tests() {
+    let files = [
+        (
+            "package.json",
+            r#"{ "main": "a.js", "devDependencies": { "pug": "1", "other": "1" } }"#,
+        ),
+        ("a.js", r#"compile('<template lang="pug">h1 A</template>')"#),
+    ];
+    assert_eq!(find_unused("languages", &files), ["other"]);
+}
+
+#[test]
+fn follows_aliases_without_the_extended_configuration() {
+    let files = [
+        ("package.json", "{}"),
+        (
+            "site/tsconfig.json",
+            r#"{
+                "extends": "missing/tsconfig",
+                "compilerOptions": { "paths": { "@libs/*": ["./src/libs/*"] } }
+            }"#,
+        ),
+        ("site/src/index.ts", "import '@libs/a'; import '@libs/b'"),
+        ("site/src/libs/a.ts", ""),
+    ];
+    let dir = create("aliases", &files);
+    let dir_name = dir.to_string_lossy().into_owned();
+    let args = ["--include", "unlisted,unresolved"].map(String::from);
+    let output = depclean::run(&[&[dir_name], &args[..]].concat()).unwrap();
+    fs::remove_dir_all(&dir).unwrap();
+    assert!(output.report.contains("1:26"), "{}", output.report);
+    assert!(!output.report.contains("1:8"), "{}", output.report);
+}
+
+#[test]
+fn knows_faster_builds_of_docusaurus() {
+    let manifest = r#"{
+        "scripts": { "build": "docusaurus build" },
+        "dependencies": { "@docusaurus/core": "3" },
+        "devDependencies": { "@docusaurus/faster": "3" }
+    }"#;
+    for (future, expected) in [
+        ("{ v4: { fasterByDefault: true } }", 0),
+        ("{ faster: true }", 0),
+        ("{ v4: true }", 0),
+        ("{ faster: false }", 1),
+    ] {
+        let config = format!("module.exports = {{ future: {future} }}");
+        let files = [
+            ("package.json", manifest),
+            ("docusaurus.config.js", &config),
+        ];
+        assert_eq!(find_unused("faster", &files).len(), expected, "{future}");
+    }
+}
+
+#[test]
+fn next_can_need_the_compiler_of_react() {
+    let manifest = r#"{
+        "scripts": { "dev": "next dev" },
+        "dependencies": { "next": "1", "babel-plugin-react-compiler": "1" }
+    }"#;
+    let files = |config| [("package.json", manifest), ("next.config.js", config)];
+    let (output, code) = run("compiler", &files("export default { reactCompiler: true }"));
+    assert_eq!((output.as_str(), code), ("", 0));
+    let (output, code) = run("no-compiler", &files("export default {}"));
+    assert!(output.contains("babel-plugin-react-compiler"), "{output}");
+    assert_eq!(code, 1);
 }

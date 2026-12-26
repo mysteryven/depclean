@@ -170,7 +170,13 @@ pub fn find(
     packages: &mut Packages,
 ) -> Result<(), String> {
     if !packages.is_any_installed() {
-        packages.locked = Arc::new(lockfile::read(Path::new(root)));
+        let mut locked = lockfile::read(Path::new(root));
+        // Lockfiles only have the packages of others.
+        locked.extend(dirs.workspaces.values().filter_map(|manifest| {
+            let name = manifest.get("name")?.as_str()?;
+            Some((name.to_string(), Arc::new(Value::clone(manifest))))
+        }));
+        packages.locked = Arc::new(locked);
     }
     packages.credit_implied();
     let unused = packages.unused();

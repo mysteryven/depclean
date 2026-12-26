@@ -77,9 +77,15 @@ pub fn find_in_code(source: &str, deps: &[String]) -> Vec<String> {
     // Of `unplugin-icons`
     static ICONS: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r#"["']~icons/([\w-]+)/"#).unwrap());
+    // Tests compile components.
+    static LANGUAGE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"\blang=\\?["']([a-z]+)"#).unwrap());
+    let languages = LANGUAGE.captures_iter(source);
+    let compilers = languages.flat_map(|language| files::compilers_of(&language[1]));
     let engines = VIEW_ENGINE.captures_iter(source);
     let mut found: Vec<String> = engines.map(|engine| engine[1].to_string()).collect();
     let icons = ICONS.captures_iter(source);
+    found.extend(compilers.map(String::from));
     found.extend(icons.map(|icons| format!("@iconify-json/{}", &icons[1])));
     literals::visit(source, &mut |text| {
         found.extend(installed_names(text));
