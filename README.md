@@ -4,22 +4,7 @@
   <a href="https://www.npmjs.com/package/depclean"><img src="https://img.shields.io/npm/dm/depclean" alt="npm downloads"></a>
 </p>
 
-Finds packages that are in your `package.json`, but that your JavaScript or TypeScript project doesn't use, so that you can remove them. Fast, and without configuration.
-
-For example, nothing in this project uses `moment` any more:
-
-```js
-// package.json
-"dependencies": {
-  "moment": "^2.30.1",
-  "react": "^19.0.0"
-}
-
-// index.js, the only file
-import React from "react";
-```
-
-Run it in the directory of the project:
+Finds packages in your `package.json` that your JavaScript or TypeScript project doesn't use. Fast, and without configuration.
 
 ```console
 $ npx depclean
@@ -30,49 +15,49 @@ Remove them:
   npm uninstall moment
 ```
 
-This says that `moment` is unused, where it is (line 7 of `package.json`), and how to remove it, with npm, pnpm, Yarn or Bun.
+Here nothing uses `moment`, which is in line 7 of `package.json`.
 
-In CI, add one line after installing your packages. The step fails if there are unused ones:
+## Usage
+
+Install your packages first, then run it in the directory of your project:
+
+```sh
+npx depclean          # or: npx depclean ./app
+```
+
+**In CI**, add it to your project with `npm install --save-dev depclean`, and run it after the installation. The step fails if something is unused, and GitHub marks the lines in the pull request:
 
 ```yaml
 - run: npm ci
 - run: npx depclean
 ```
 
-On GitHub, the lines of unused dependencies are marked in the pull request.
+**In a monorepo**, run it at the root. It checks each workspace.
 
-Workspaces work too. A package counts as used if code imports it, or if a script, a configuration file, a style or another package needs it.
-
-If an unused package runs code whenever it is installed, the report warns about it. Many malicious packages work like this. It is not a virus scanner, though: it doesn't know which packages are malicious.
-
-## Installation
-
-```sh
-npm install --save-dev depclean
-```
-
-Or try it once with `npx depclean`. There are binaries for macOS, Linux and Windows, and nothing to compile.
-
-## Keep a package
-
-If a package is in use anyway, add it to `package.json`, and please [open an issue](https://github.com/mysteryven/depclean/issues):
+**To keep a package** that is reported, add it to `package.json`. If it is in use, please [open an issue](https://github.com/mysteryven/depclean/issues) too:
 
 ```json
 { "depclean": { "ignoreDependencies": ["moment"] } }
 ```
 
-## More checks
+**To check more**, there are a few options:
 
-```sh
-depclean --include unlisted     # imported, but not in package.json
-depclean --include files        # files that nothing imports
-depclean --include exports      # exports that nothing imports
-depclean --include all
-depclean --production           # without tests and tools
-depclean --reporter json
-```
+| Option | |
+| --- | --- |
+| `--include unlisted` | Packages that are imported, but not in `package.json` |
+| `--include files` | Files that nothing imports |
+| `--include exports` | Exports that nothing imports |
+| `--include all` | Everything |
+| `--production` | Leave out tests and tools |
+| `--reporter json` | JSON, for scripts |
 
-Coming from [depcheck] or [Knip]? Their configuration files and the main options work here as well.
+Coming from [depcheck] or [Knip]? Their configuration files and main options work here too.
+
+## What counts as used
+
+A package is used if code imports it, or if a script, a configuration file, a style or another package needs it.
+
+If an unused package runs code whenever it is installed, there is a warning, because many malicious packages work like this. depclean doesn't know which ones are malicious, though.
 
 ## Limits
 
