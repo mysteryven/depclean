@@ -7,7 +7,8 @@ use serde_json::{Map, Value};
 use super::{
     compilers::Compilers,
     glob::{escape, is_glob, Glob, Globs},
-    path::{dirname, join, relative, to_text},
+    path::{dirname, extension, join, relative, to_text},
+    validate,
 };
 use crate::{package::read_json, value};
 
@@ -113,6 +114,7 @@ impl Config {
             let mut keys = ["depclean", "knip"].iter();
             let found = keys.find_map(|key| Some((key, manifest.get(key)?.as_object()?)));
             let (key, raw) = found.unzip();
+            raw.map_or(Ok(()), validate::check)?;
             let place = key.map(|key| format!("package.json → {key}"));
             return Ok(Self {
                 mode,
@@ -123,11 +125,16 @@ impl Config {
             });
         };
         let source = fs::read_to_string(&file).map_err(|error| format!("{file}: {error}"))?;
-        let parsed = if file.ends_with("json") || file.ends_with("jsonc") {
-            let parsed = value::parse_json(&source);
-            Some(parsed.ok_or_else(|| format!("Error loading {file}: invalid JSON"))?)
-        } else {
-            value::parse_module(Path::new(&file), &source)
+        let load = |name: &str, parse: fn(&str) -> Option<Value>| match parse(&source) {
+            Some(Value::Object(raw)) => validate::check(&raw).map(|()| Some(Value::Object(raw))),
+            Some(_) => Err(format!("Expected an object as configuration from {file}")),
+            None => Err(format!("Error loading {file}: invalid {name}")),
+        };
+        // Code can have settings that aren't known without running it.
+        let parsed = match extension(&file) {
+            ".json" | ".jsonc" => load("JSON", value::parse_json)?,
+            ".yaml" | ".yml" => load("YAML", value::parse_yaml)?,
+            _ => value::parse_module(Path::new(&file), &source),
         };
         let raw = match parsed {
             Some(Value::Object(raw)) => Some(raw),

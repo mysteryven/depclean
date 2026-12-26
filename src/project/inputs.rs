@@ -147,7 +147,11 @@ impl<'r, 'w> Handler<'r, 'w> {
         let issues = self.issues.into_iter().filter(|(workspace, issue)| {
             !ignores.has(issue.kind, &issue.file, *workspace, &issue.symbol)
         });
-        issues.map(|(_, issue)| issue).collect()
+        let with_workspace = |(workspace, issue): (usize, Issue)| Issue {
+            workspace: Some(self.workspaces[workspace].name.clone()),
+            ..issue
+        };
+        issues.map(with_workspace).collect()
     }
 
     /// Returns the file of the project that `input` in `file` leads to.
@@ -201,6 +205,7 @@ impl<'r, 'w> Handler<'r, 'w> {
         let key = (kind, file.to_string(), name.to_string());
         if self.seen.insert(key) {
             let issue = Issue {
+                workspace: None,
                 kind,
                 file: file.to_string(),
                 symbol: name.to_string(),

@@ -127,6 +127,7 @@ fn to_issue(
     position: Option<Position>,
 ) -> Issue {
     Issue {
+        workspace: None,
         kind,
         file: relative(root, file).unwrap_or(file).to_string(),
         symbol: name.clone(),

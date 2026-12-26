@@ -60,6 +60,11 @@ pub mod web;
 
 pub use run::{run, Found};
 
+/// Whether there is a tool with this name.
+pub fn is_known(name: &str) -> bool {
+    table::TOOLS.iter().any(|tool| tool.name == name)
+}
+
 /// A tool, and where it has its files.
 pub struct Tool {
     /// Its key in the configuration.

@@ -163,6 +163,7 @@ pub fn find_issues(
             .filter(|file| !found.development.contains(*file) && !found.referenced.contains(*file));
         let unused = unused.filter_map(|file| relative(root, file));
         issues.extend(unused.map(|file| Issue {
+            workspace: None,
             kind: "files",
             file: file.to_string(),
             symbol: file.to_string(),
@@ -517,6 +518,7 @@ fn find_subpaths(root: &str, workspaces: &[Workspace], used: &UsedSubpaths) -> V
             let position = manifest::locate(&source, &[section, key]);
             let position = position.or_else(|| manifest::locate(&source, &[section]));
             issues.push(Issue {
+                workspace: None,
                 kind: "subpaths",
                 file: relative(root, &file).unwrap_or(&file).to_string(),
                 symbol: key.to_string(),
@@ -562,6 +564,7 @@ fn find_unresolved(
                 continue;
             }
             issues.push(Issue {
+                workspace: None,
                 kind: "unresolved",
                 file: file.to_string(),
                 symbol: specifier.clone(),
@@ -664,6 +667,7 @@ fn find_cycles(
             });
             let names: Vec<&str> = cycle.iter().map(|file| name(*file)).collect();
             Some(Issue {
+                workspace: None,
                 kind: "cycles",
                 file: name(cycle[0]).to_string(),
                 symbol: names.join(" → "),

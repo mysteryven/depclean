@@ -426,6 +426,7 @@ impl<'w> Packages<'w> {
                     kind => kind,
                 };
                 Issue {
+                    workspace: None,
                     kind,
                     file: file.clone(),
                     symbol: name.clone(),
@@ -563,6 +564,7 @@ impl<'w> Listed<'w> {
 /// The issue for a package that isn't listed.
 pub fn unlisted(file: &str, name: &str, position: Position) -> Issue {
     Issue {
+        workspace: None,
         kind: "unlisted",
         file: file.to_string(),
         symbol: name.to_string(),

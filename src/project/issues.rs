@@ -23,6 +23,8 @@ pub struct Issue {
     /// Relative to the root.
     pub file: String,
     pub symbol: String,
+    /// The one that has to have the package or the file, if a tool uses it.
+    pub workspace: Option<String>,
     /// The export or namespace it is in.
     pub parent: Option<String>,
     pub symbol_kind: &'static str,
@@ -49,6 +51,9 @@ impl Issue {
         let mut value = position(&self.position);
         value["symbol"] = json!(self.symbol);
         value["symbolType"] = json!(self.symbol_kind);
+        if let Some(workspace) = &self.workspace {
+            value["workspace"] = json!(workspace);
+        }
         if let Some(parent) = &self.parent {
             value["parentSymbol"] = json!(parent);
         }
@@ -333,6 +338,7 @@ pub fn find_in_file(
     let mut add = |kind, name: &str, parent: Option<String>, symbol_kind, position| {
         if settings.has(kind) {
             issues.push(Issue {
+                workspace: None,
                 kind,
                 file: path.to_string(),
                 symbol: name.to_string(),
@@ -388,6 +394,7 @@ pub fn find_in_file(
                 })
                 .collect();
             issues.push(Issue {
+                workspace: None,
                 kind: "duplicates",
                 file: path.to_string(),
                 symbol: names.join("|"),
