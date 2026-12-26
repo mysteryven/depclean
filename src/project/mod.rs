@@ -52,6 +52,7 @@ mod shell;
 mod tools;
 mod tsconfig;
 mod uses;
+mod validate;
 
 /// Whether this is an option of `run`, with or without its value.
 pub fn has_option(arg: &str) -> bool {

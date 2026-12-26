@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 1036 | 125 | 290 | 625 | 89.2% |
+| [Knip](https://knip.dev) 6.58.0 | 1048 | 132 | 309 | 626 | 88.8% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs something about a tool that depclean doesn't know yet.
@@ -942,15 +942,15 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 
 | Group | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| cli | 18 | 44 | 150 | 0 | 29.0% |
+| cli | 28 | 45 | 150 | 1 | 38.3% |
 | compilers | 9 | 4 | 5 | 28 | 69.2% |
 | dependencies | 64 | 3 | 3 | 3 | 95.5% |
-| e2e | 0 | 2 | 0 | 0 | 0.0% |
+| e2e | 0 | 10 | 19 | 0 | 0.0% |
 | entry | 49 | 0 | 1 | 1 | 100.0% |
 | exports | 10 | 0 | 0 | 0 | 100.0% |
 | fix | 0 | 0 | 15 | 0 | – |
 | graph-explorer | 0 | 0 | 0 | 81 | – |
-| ignore | 19 | 1 | 0 | 0 | 95.0% |
+| ignore | 20 | 0 | 0 | 0 | 100.0% |
 | ignore-exports-used-in-file | 16 | 0 | 0 | 0 | 100.0% |
 | imports | 25 | 1 | 1 | 5 | 96.1% |
 | infra | 26 | 1 | 9 | 0 | 96.2% |
@@ -958,7 +958,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | namespaces | 15 | 0 | 0 | 0 | 100.0% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
 | plugin-config | 19 | 8 | 4 | 44 | 70.3% |
-| plugins | 584 | 56 | 55 | 44 | 91.2% |
+| plugins | 585 | 55 | 55 | 44 | 91.4% |
 | re-exports | 28 | 0 | 0 | 18 | 100.0% |
 | resolution | 45 | 2 | 11 | 3 | 95.7% |
 | session | 0 | 0 | 2 | 68 | – |
@@ -976,9 +976,21 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Report one contextual configuration error for invalid-sync
 
 </details>
-<details><summary>❌ test/cli/cli-config.test.ts: 0 of 1</summary>
+<details><summary>❌ test/cli/cli-config.test.ts: 10 of 12</summary>
 
-- ❌ test/cli/cli-config.test.ts
+- ➖ Configuration types accept explicit undefined with exactOptionalPropertyTypes
+- ❌ Report configuration that is not an object
+- ✅ Report configuration validation errors with locations and exit code 2
+- ❌ Resolve tsconfig from project root instead of parent directory when loading ts config
+- ✅ Support loading js async function for configuration
+- ✅ Support loading js object files for configuration
+- ✅ Support loading json files for configuration
+- ✅ Support loading mjs async function files for configuration
+- ✅ Support loading package.json for configuration
+- ✅ Support loading ts async function for configuration
+- ✅ Support loading ts function for configuration
+- ✅ Support loading ts object files for configuration
+- ✅ Support loading yaml files for configuration
 
 </details>
 <details><summary>✅ test/cli/cli-gitignore-scope.test.ts: 3 of 3</summary>
@@ -1694,9 +1706,36 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Find unused @types dependencies
 
 </details>
-<details><summary>❌ test/e2e/fix-tsc.test.ts: 0 of 1</summary>
+<details><summary>❌ test/e2e/fix-tsc.test.ts: 0 of 9</summary>
 
-- ❌ test/e2e/fix-tsc.test.ts
+- ❌ consume built dist after knip --fix: e2e-lib-arrow-inferred-return
+- ❌ consume built dist after knip --fix: e2e-lib-as-cast-in-body
+- ❌ consume built dist after knip --fix: e2e-lib-call-arg
+- ❌ consume built dist after knip --fix: e2e-lib-call-arg-in-body
+- ❌ consume built dist after knip --fix: e2e-lib-call-forward-decl
+- 🚫 consume built dist after knip --fix: e2e-lib-export-star-as
+- ❌ consume built dist after knip --fix: e2e-lib-member-call
+- ❌ consume built dist after knip --fix: e2e-lib-private-helper-param
+- ❌ consume built dist after knip --fix: e2e-lib-typed-exports
+- 🚫 tsc clean before and after knip --fix: entry/js
+- 🚫 tsc clean before and after knip --fix: entry/package-entry-bare
+- ❌ tsc clean before and after knip --fix: fix
+- 🚫 tsc clean before and after knip --fix: fix-members
+- 🚫 tsc clean before and after knip --fix: ignore-exports-used-in-file/re-export-specifier
+- 🚫 tsc clean before and after knip --fix: infra/zero-config
+- 🚫 tsc clean before and after knip --fix: namespaces/barrel-namespace-chain
+- 🚫 tsc clean before and after knip --fix: namespaces/ns-spread-reexport
+- 🚫 tsc clean before and after knip --fix: re-exports/aliased-ns
+- 🚫 tsc clean before and after knip --fix: re-exports/destructure-spread
+- 🚫 tsc clean before and after knip --fix: re-exports/recursive
+- 🚫 tsc clean before and after knip --fix: re-exports/spread
+- 🚫 tsc clean before and after knip --fix: resolution/tsc-files-mode
+- 🚫 tsc clean before and after knip --fix: types/type-in-type
+- 🚫 tsc clean before and after knip --fix: types/type-in-type-alias
+- 🚫 tsc clean before and after knip --fix: types/type-in-value-export
+- 🚫 tsc clean before and after knip --fix: types/type-visibility
+- 🚫 tsc clean before and after knip --fix: types/typeof-class-in-type-alias
+- 🚫 tsc clean before and after knip --fix: types/typeof-in-type-alias
 
 </details>
 <details><summary>❌ test/e2e/yarn-pnp.test.ts: 0 of 1</summary>
@@ -2175,9 +2214,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Respect ignored files
 
 </details>
-<details><summary>❌ test/ignore/global-binaries-workspace.test.ts: 0 of 1</summary>
+<details><summary>✅ test/ignore/global-binaries-workspace.test.ts: 1 of 1</summary>
 
-- ❌ Apply binary exemptions and explicit ignores in the command workspace
+- ✅ Apply binary exemptions and explicit ignores in the command workspace
 
 </details>
 <details><summary>✅ test/ignore/global-binaries.test.ts: 2 of 2</summary>
@@ -3407,9 +3446,9 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ✅ Resolve scripts from the working directory of a step, job or workflow
 
 </details>
-<details><summary>❌ test/plugins/github-actions-workspaces.test.ts: 1 of 2</summary>
+<details><summary>✅ test/plugins/github-actions-workspaces.test.ts: 2 of 2</summary>
 
-- ❌ Find dependencies with the GitHub Actions plugin (w/ workspaces)
+- ✅ Find dependencies with the GitHub Actions plugin (w/ workspaces)
 - ✅ Find dependencies with the GitHub Actions plugin (w/ workspaces, production)
 
 </details>

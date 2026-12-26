@@ -12,10 +12,20 @@ fn create(name: &str, files: &[(&str, &str)]) -> PathBuf {
 
 /// Runs without options, as in CI.
 fn run(name: &str, files: &[(&str, &str)]) -> (String, u8) {
+    run_with(name, files, &[]).unwrap()
+}
+
+fn run_with(
+    name: &str,
+    files: &[(&str, &str)],
+    options: &[&str],
+) -> Result<(String, u8), (String, u8)> {
     let dir = create(name, files);
-    let output = depclean::run(&[dir.to_string_lossy().into_owned()]).unwrap();
+    let mut args = vec![dir.to_string_lossy().into_owned()];
+    args.extend(options.iter().map(ToString::to_string));
+    let output = depclean::run(&args);
     fs::remove_dir_all(&dir).unwrap();
-    (output.report, output.code)
+    output.map(|output| (output.report, output.code))
 }
 
 #[test]
@@ -531,4 +541,30 @@ fn next_can_need_the_compiler_of_react() {
     let (output, code) = run("no-compiler", &files("export default {}"));
     assert!(output.contains("babel-plugin-react-compiler"), "{output}");
     assert_eq!(code, 1);
+}
+
+#[test]
+fn mistakes_in_the_configuration_are_errors() {
+    let manifest = r#"{ "depclean": { "ignoreDependency": ["a"] }, "dependencies": { "a": "1" } }"#;
+    let error = run_with("mistake", &[("package.json", manifest)], &[]).unwrap_err();
+    assert_eq!(
+        error,
+        (
+            "ERROR: Invalid input (unrecognized_keys: ignoreDependency)".to_string(),
+            2
+        )
+    );
+}
+
+#[test]
+fn configuration_can_be_yaml() {
+    let files = [
+        (
+            "package.json",
+            r#"{ "dependencies": { "a": "1", "b": "1" } }"#,
+        ),
+        ("knip.yaml", "ignoreDependencies: [a, b]"),
+    ];
+    let output = run_with("yaml", &files, &["--config", "knip.yaml"]);
+    assert_eq!(output, Ok((String::new(), 0)));
 }

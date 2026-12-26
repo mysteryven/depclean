@@ -46,6 +46,9 @@ async function knipCases() {
   cpSync(knip, copy, { recursive: true, verbatimSymlinks: true });
   const runs = path.join(temp, 'runs');
   writeFileSync(runs, '');
+  // A helper of the tests looks for TypeScript, which Knip's sources come without.
+  const NODE_PATH = path.resolve(scripts, '../node_modules');
+  const env = { ...process.env, KNIP_DIR: copy, DEPCLEAN_RUNS: runs, NODE_PATH, NO_COLOR: '1' };
   try {
     const { stdout, stderr } = await run(
       [
@@ -56,7 +59,7 @@ async function knipCases() {
         `--test-reporter=${pathToFileURL(path.join(scripts, 'knip/reporter.mjs'))}`,
         ...files,
       ],
-      { cwd: copy, env: { ...process.env, KNIP_DIR: copy, DEPCLEAN_RUNS: runs, NO_COLOR: '1' } },
+      { cwd: copy, env },
     );
     if (!stdout) throw new Error(`Knip's tests didn't run: ${stderr}`);
     const parse = (text) =>
