@@ -664,3 +664,32 @@ fn says_how_to_remove_them() {
     let (output, _) = run_with("remove-production", &files, &["--production"]).unwrap();
     assert!(output.contains("Remove them, or keep one"), "{output}");
 }
+
+#[test]
+fn warns_about_unused_packages_that_run_code() {
+    let files = [
+        (
+            "package.json",
+            r#"{ "dependencies": { "a": "1", "b": "1", "c": "1", "used": "1" } }"#,
+        ),
+        (
+            "node_modules/a/package.json",
+            r#"{ "scripts": { "postinstall": "node a.js" } }"#,
+        ),
+        (
+            "node_modules/b/package.json",
+            r#"{ "scripts": { "test": "node a.js", "prepare": "node b.js" } }"#,
+        ),
+        ("node_modules/c/package.json", "{}"),
+        ("node_modules/c/binding.gyp", "{}"),
+        (
+            "node_modules/used/package.json",
+            r#"{ "scripts": { "install": "node a.js" } }"#,
+        ),
+        ("index.js", "import 'used'"),
+    ];
+    let (output, _) = run("install-scripts", &files);
+    let warning =
+        "Warning: nothing uses these, but they run code whenever they are installed:\n  a\n  c\n\n";
+    assert!(output.contains(warning), "{output}");
+}

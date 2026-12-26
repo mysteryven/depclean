@@ -1,10 +1,19 @@
-//! The commands that remove unused dependencies.
+//! The commands that remove unused dependencies, and which ones are the most urgent.
 
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+};
 
 use serde_json::Value;
 
-use super::{config::Workspace, issues::Issue, path::dirname};
+use super::{
+    config::Workspace,
+    issues::Issue,
+    path::{dirname, join},
+};
+use crate::package::read_json;
 
 /// With more than these, nobody reads them.
 const MAX_COMMANDS: usize = 5;
@@ -81,7 +90,7 @@ pub fn find_commands(
 ) -> Vec<String> {
     let mut unused: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for issue in issues {
-        if matches!(issue.kind, "dependencies" | "devDependencies") {
+        if is_unused(issue) {
             unused.entry(&issue.file).or_default().push(&issue.symbol);
         }
     }
@@ -105,6 +114,37 @@ pub fn find_commands(
         format!("{start}{command}")
     });
     commands.collect()
+}
+
+/// The unused dependencies that run code when they are installed, if they are.
+/// Most malicious packages do it like this, so there is no reason to keep one that
+/// nothing needs. This only looks at the packages themselves, not at theirs.
+pub fn find_scripts(root: &str, issues: &[Issue]) -> Vec<String> {
+    let runs_code = |issue: &&Issue| {
+        let dir = join(root, dirname(&issue.file));
+        let mut dirs = Path::new(&dir).ancestors();
+        let found = dirs.find_map(|dir| {
+            let package = dir.join("node_modules").join(&issue.symbol);
+            Some((read_json(&package.join("package.json")).ok()?, package))
+        });
+        found.is_some_and(|(manifest, package)| {
+            let scripts = manifest.get("scripts");
+            let has = |name| scripts.is_some_and(|scripts| scripts.get(name).is_some());
+            // Without a script, npm compiles these.
+            let is_native = || package.join("binding.gyp").is_file();
+            ["preinstall", "install", "postinstall"]
+                .into_iter()
+                .any(has)
+                || is_native()
+        })
+    };
+    let unused = issues.iter().filter(|issue| is_unused(issue));
+    let names = unused.filter(runs_code).map(|issue| issue.symbol.clone());
+    names.collect::<BTreeSet<_>>().into_iter().collect()
+}
+
+fn is_unused(issue: &Issue) -> bool {
+    matches!(issue.kind, "dependencies" | "devDependencies")
 }
 
 /// Yarn 2 and later have another configuration file and lockfile, and no `-W`.

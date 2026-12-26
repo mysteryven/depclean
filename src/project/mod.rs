@@ -203,7 +203,8 @@ pub fn run(args: &[String], repository: Option<&str>) -> Result<Output, String> 
                 true => Vec::new(),
                 false => remove::find_commands(&root, &options.dir, &workspaces, &report.issues),
             };
-            let mut text = report::to_text(&report, &config, &commands);
+            let scripts = remove::find_scripts(&root, &report.issues);
+            let mut text = report::to_text(&report, &config, &commands, &scripts);
             if let Some(repository) = repository {
                 let repository = path::join("", &path::to_text(Path::new(repository)));
                 text += &report::to_annotations(&report, &settings, &root, &repository);
