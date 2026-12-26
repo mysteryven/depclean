@@ -191,7 +191,8 @@ fn with_prefix(prefix: &str, name: &str, dir: &str) -> String {
     let full = format!("{prefix}{name}");
     let mut dirs = Path::new(dir).ancestors();
     let package = package_of(&full).unwrap_or(&full);
-    let is_installed = !name.starts_with(['.', '/', '<', '@'])
+    let is_installed = !crate::path::is_path(name)
+        && !name.starts_with(['<', '@'])
         && dirs.any(|dir| dir.join("node_modules").join(package).is_dir());
     match is_installed {
         true => full,

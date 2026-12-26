@@ -200,7 +200,7 @@ impl Packages {
             let manifest = self.manifest(&dir)?;
             return Some(Installed { dir, manifest });
         }
-        if name.is_empty() || name.starts_with(['.', '/']) {
+        if name.is_empty() || crate::path::is_path(name) {
             return None;
         }
         // Packages with `exports` can import themselves by name.

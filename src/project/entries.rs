@@ -258,7 +258,7 @@ fn manifest_entries(
                 false => Path::new(&literal).exists(),
             };
         let is_package = || {
-            let name = package_of(target).filter(|_| !target.starts_with('/'));
+            let name = package_of(target).filter(|_| !crate::path::is_absolute(target));
             name.is_some_and(|name| is_dependency(&workspace.manifest, name))
         };
         if !is_found && mark.is_empty() && !git.is_ignored(&literal) && !is_package() {

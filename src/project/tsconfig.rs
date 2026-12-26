@@ -235,7 +235,7 @@ fn find_base(dir: &str, base: &str) -> Option<String> {
         let files = ["", ".json", "/tsconfig.json"].map(|end| format!("{path}{end}"));
         files.into_iter().find(|file| Path::new(file).is_file())
     };
-    if base.starts_with(['.', '/']) {
+    if crate::path::is_path(base) {
         return find(join(dir, base));
     }
     let mut dirs = Path::new(dir).ancestors();

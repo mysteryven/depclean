@@ -157,10 +157,7 @@ pub fn run(args: &[String], repository: Option<&str>) -> Result<Output, String> 
     // Imports resolve to real paths, so the root has to be one.
     let root = fs::canonicalize(&options.dir)
         .map_err(|error| format!("Unable to open {} ({error})", options.dir))?;
-    let root = path::to_text(&root);
-    // Windows
-    let root = root.strip_prefix("//?/").unwrap_or(&root);
-    let root = path::join("", root);
+    let root = path::join("", &path::to_text(&root));
     let manifest = Path::new(&root).join("package.json");
     let problem = if manifest.exists() { "read" } else { "find" };
     let manifest = read_json(&manifest)
@@ -202,7 +199,8 @@ pub fn run(args: &[String], repository: Option<&str>) -> Result<Output, String> 
         Format::Text => {
             let mut text = report::to_text(&report, &config);
             if let Some(repository) = repository {
-                text += &report::to_annotations(&report, &settings, &root, repository);
+                let repository = path::join("", &path::to_text(Path::new(repository)));
+                text += &report::to_annotations(&report, &settings, &root, &repository);
             }
             text
         }

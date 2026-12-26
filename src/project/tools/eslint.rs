@@ -165,7 +165,7 @@ impl ImportSetting {
         Some(Input::module(match self {
             Self::Resolver if name == "node" => return None,
             Self::Resolver if is_internal(name) => name.to_string(),
-            _ if name.starts_with('/') => installed_name(name),
+            _ if crate::path::is_absolute(name) => installed_name(name),
             Self::Resolver => format!("eslint-import-resolver-{name}"),
             Self::Parsers => name.to_string(),
         }))

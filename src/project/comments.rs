@@ -86,7 +86,7 @@ pub fn find_imports(finder: &mut Finder, start: u32) {
             let start = found.get(0).map_or(0, |found| found.start());
             let (name, kind) = match (&found[1], &found[2]) {
                 (_, "node") => continue,
-                (_, path) if path.starts_with(['.', '/']) => (path, Kind::Entry),
+                (_, path) if crate::path::is_path(path) => (path, Kind::Entry),
                 ("jest", "jsdom") => ("jest-environment-jsdom", Kind::Import),
                 ("vitest", "edge-runtime") => ("@edge-runtime/vm", Kind::Import),
                 (_, name) => (name, Kind::Import),

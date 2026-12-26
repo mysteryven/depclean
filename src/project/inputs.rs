@@ -281,7 +281,7 @@ impl<'r, 'w> Handler<'r, 'w> {
         let Use { input, dir, .. } = used;
         let name = &input.name;
         let near = join(dir, "file.ts");
-        let path = match name.starts_with(['#', '~', '@', '/']) {
+        let path = match name.starts_with(['#', '~', '@']) || crate::path::is_absolute(name) {
             true => name.clone(),
             // Only a directory, and not a file with the same name.
             false if name.ends_with('/') => format!("{}/", join(dir, name)),
@@ -306,7 +306,7 @@ impl<'r, 'w> Handler<'r, 'w> {
             None if is_in_node_modules(name) => {
                 self.credit(used, &installed_name(name));
             }
-            None if !path.starts_with(['/', '#']) => {
+            None if !path.starts_with('#') && !crate::path::is_absolute(&path) => {
                 if let Some(package) = package_of(name) {
                     self.credit(used, package);
                 }

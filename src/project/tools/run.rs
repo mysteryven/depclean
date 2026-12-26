@@ -443,7 +443,7 @@ impl Groups {
             base.cloned(),
             is_unscoped && !project.workspace.negated.is_empty(),
         );
-        let path = match name.starts_with('/') {
+        let path = match crate::path::is_absolute(name) {
             true => relative(project.root, &join("", name)).map(String::from),
             false => {
                 let dir = base.map_or(project.dir, String::as_str);

@@ -555,7 +555,7 @@ fn resolve(command: &Command, context: &Context) -> Vec<Input> {
 /// Handles programs that aren't known, and some that only start others.
 fn resolve_other(binary: &str, words: &[Word], context: &Context) -> Vec<Input> {
     let mut inputs = Vec::new();
-    if binary.starts_with('.') || binary.contains('/') && !binary.starts_with('/') {
+    if binary.starts_with('.') || binary.contains('/') && !crate::path::is_absolute(binary) {
         inputs.push(Input::new(Kind::Glob, binary).at(context.known_dir()));
     } else if is_valid_binary(binary) {
         inputs.push(context.binary(binary));
@@ -680,7 +680,7 @@ fn is_valid_binary(name: &str) -> bool {
 }
 
 fn is_internal(name: &str) -> bool {
-    name.starts_with(['.', '/']) && !name.contains("node_modules/")
+    crate::path::is_path(name) && !name.contains("node_modules/")
 }
 
 #[cfg(test)]
@@ -720,10 +720,8 @@ mod tests {
     /// These come from Knip's own tests, see `record-scripts.mjs`.
     #[test]
     fn finds_what_the_reference_finds() {
-        let root = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/third_party/knip/packages/knip/fixtures/binaries"
-        );
+        let root = crate::path::to_text(std::path::Path::new(env!("CARGO_MANIFEST_DIR")));
+        let root = &join(&root, "third_party/knip/packages/knip/fixtures/binaries");
         let cases = include_str!("cases.json").replace("$ROOT", root);
         let cases: Vec<(Vec<String>, Vec<String>, Value)> = serde_json::from_str(&cases).unwrap();
         let mut failed = Vec::new();

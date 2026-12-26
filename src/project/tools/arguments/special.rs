@@ -40,7 +40,7 @@ fn tsconfig(path: &str) -> String {
 
 /// The full name of a preset or plugin of Babel.
 fn babel_name(name: &str, kind: &str) -> String {
-    if name.starts_with(['.', '/']) {
+    if crate::path::is_path(name) {
         return name.to_string();
     }
     if let Some(name) = name.strip_prefix("module:") {

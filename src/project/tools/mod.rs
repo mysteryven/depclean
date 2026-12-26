@@ -660,7 +660,7 @@ impl ConfigFile<'_> {
 
 /// Whether a specifier is a path.
 fn is_internal(specifier: &str) -> bool {
-    (specifier.starts_with(['.', '/'])) && !super::path::is_in_node_modules(specifier)
+    (crate::path::is_path(specifier)) && !super::path::is_in_node_modules(specifier)
 }
 
 /// A path leads to a file, and a name to a package.

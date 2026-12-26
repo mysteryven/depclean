@@ -31,6 +31,8 @@ echo "import './b';" > packages/a/src/index.ts
 echo "import 'used';" > packages/a/src/b.ts
 echo "" > packages/a/src/c.ts
 
+# In a workflow of GitHub, the report has other lines too.
+unset GITHUB_ACTIONS
 "$binary" --version
 status=0
 output=$("$binary" --include dependencies,files) || status=$?
