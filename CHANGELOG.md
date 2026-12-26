@@ -32,3 +32,4 @@ It passes all 841 test cases of depcheck, and 1,054 of the 1,180 of Knip that ap
 - It can be wrong, so look at the list before you remove something. It only reports, and never changes a file.
 - Optional peer dependencies of a package in use count as used, so some unused ones stay hidden.
 - In Vue, Svelte, Astro and MDX files, only the names of packages count.
+- The tests run on macOS, Linux and Windows, but only on macOS it was also tried with large projects.

@@ -75,7 +75,7 @@ Coming from [depcheck] or [Knip]? Their configuration files and the main options
 - Optional peer dependencies of a package in use count as used, so some unused ones stay hidden.
 - Configuration in JavaScript is read, but never run.
 - In Vue, Svelte, Astro and MDX files, only the names of packages count.
-- This version is only tested on macOS, not on Linux or Windows.
+- The tests run on macOS, Linux and Windows, but only on macOS it was also tried with large projects.
 
 ## Compatibility
 
