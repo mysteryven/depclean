@@ -12,6 +12,10 @@ test *names: build
 compare *dirs: build
   cd packages/depclean && npm run -s build && npm run -s compare -- {{dirs}}
 
+# What changes for real projects since another build: `just changes <binary> <dir>...`
+changes old +dirs: build
+  scripts/changes.sh {{old}} target/release/depclean {{dirs}}
+
 # Runs depcheck's and Knip's test cases, and writes which ones pass to
 # COMPATIBILITY.md and the README. `just compat --check` only compares.
 compat *args: build

@@ -10,5 +10,6 @@ git submodule update --init   # Knip, for its tests and fixtures
 just build
 just test jest   # one of depcheck's suites against the binary
 just compat      # update COMPATIBILITY.md and the pass rates in the README
+just changes old-depclean ~/a ~/b   # what differs for real projects since another build
 just verify      # everything
 ```
