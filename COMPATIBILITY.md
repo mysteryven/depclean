@@ -11,7 +11,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs something about a tool that depclean doesn't know yet.
-- 🚫 out of scope: depclean does what Knip does with its default configuration, or with `--production`. The case fails, and needs another option of Knip, such as `--fix`, `--trace` or `--workspace`, or its fixture has files in a language for components, such as Vue or Svelte. The lists are in `packages/depclean/scripts/knip/scope.mjs`. It doesn't count towards the pass rate.
+- 🚫 out of scope: depclean does what Knip does with its default configuration, or with `--production`. The case fails, and needs another option of Knip, such as `--fix`, `--trace` or `--workspace`, or its fixture has files in a language for components, such as Vue or Svelte. The lists are in `packages/reference/scripts/knip/scope.mjs`. It doesn't count towards the pass rate.
 - ➖ not applicable: the case is skipped upstream, or only tests Knip's own functions: it passes without starting depclean, or it replaces a method of a class in Knip's source. It doesn't count towards the pass rate.
 
 ## depcheck

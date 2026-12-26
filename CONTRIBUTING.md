@@ -5,7 +5,7 @@
 ```sh
 # We use just: https://github.com/casey/just
 git submodule update --init   # Knip, for its tests and fixtures
-(cd packages/depclean && npm ci --ignore-scripts)   # depcheck and Knip, the references
+(cd packages/reference && npm ci --ignore-scripts)   # depcheck and Knip, the references
 
 just build
 just test jest   # one of depcheck's suites against the binary

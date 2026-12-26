@@ -76,7 +76,7 @@ Coming from [depcheck] or [Knip]? Their configuration files and the main options
 
 ## Credits
 
-- [depcheck], which this started as a port of. Its test suite is in `packages/depclean`.
+- [depcheck], which this started as a port of. Its test suite is in `packages/reference`.
 - [Knip], which following the imports is a port of, and whose test cases this is checked against
 - [oxc], which parses the code
 
