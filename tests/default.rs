@@ -693,3 +693,13 @@ fn warns_about_unused_packages_that_run_code() {
         "Warning: nothing uses these, but they run code whenever they are installed:\n  a\n  c\n\n";
     assert!(output.contains(warning), "{output}");
 }
+
+/// `npm/depclean/package.json` starts a release, and `--version` has the other one.
+#[test]
+fn has_one_version() {
+    let manifest = include_str!("../npm/depclean/package.json");
+    let version = env!("CARGO_PKG_VERSION");
+    assert!(manifest.contains(&format!("\"version\": \"{version}\"")));
+    let changelog = include_str!("../CHANGELOG.md");
+    assert!(changelog.contains(&format!("\n## {version}\n")));
+}
