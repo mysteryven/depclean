@@ -701,5 +701,6 @@ fn has_one_version() {
     let version = env!("CARGO_PKG_VERSION");
     assert!(manifest.contains(&format!("\"version\": \"{version}\"")));
     let changelog = include_str!("../CHANGELOG.md");
-    assert!(changelog.contains(&format!("\n## {version}\n")));
+    let mut lines = changelog.lines();
+    assert!(lines.any(|line| line == format!("## {version}")));
 }
