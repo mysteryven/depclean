@@ -60,7 +60,7 @@ fn check(
             presets.push("eslint-config-prettier".to_string());
         }
     }
-    let is_path = |preset: &str| preset.starts_with(['.', '/']);
+    let is_path = |preset: &str| crate::path::is_path(preset);
     let packages = presets.iter().filter(|preset| !is_path(preset));
     found.extend(packages.filter_map(|preset| package_name(preset)));
 
@@ -109,7 +109,7 @@ fn check(
 }
 
 fn resolve_preset(preset: &str) -> String {
-    if preset.starts_with(['.', '/']) {
+    if crate::path::is_path(preset) {
         return preset.to_string();
     }
     match preset.strip_prefix("plugin:") {

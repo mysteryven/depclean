@@ -981,7 +981,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
     /// can be in another package of the project, which has its own dependencies.
     fn installed(&self, name: &Value) -> Option<String> {
         let name = name.as_str()?;
-        if self.limits.files == MAX_DEPTH_OF_FILES || name.starts_with(['.', '/']) {
+        if self.limits.files == MAX_DEPTH_OF_FILES || crate::path::is_path(name) {
             return None;
         }
         self.limits.variant?;

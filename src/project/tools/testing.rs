@@ -205,7 +205,7 @@ pub fn find_in_playwright(config: &Value, file: &ConfigFile) -> Vec<Input> {
     let reporters = reporters.filter(|name| !BUILT_IN.contains(name));
     // Another file can give the path to a package that is only for that file.
     let reporters = reporters.map(|name| {
-        Input::module(name).optional(name.starts_with('/') && is_in_node_modules(name))
+        Input::module(name).optional(crate::path::is_absolute(name) && is_in_node_modules(name))
     });
     inputs.extend(reporters);
     inputs

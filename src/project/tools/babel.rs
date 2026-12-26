@@ -103,7 +103,7 @@ fn imports_decorators(plugin: &Value) -> bool {
 }
 
 fn resolve_name(name: &str, kind: &str) -> String {
-    if is_internal(name) || name.starts_with('/') {
+    if is_internal(name) || crate::path::is_absolute(name) {
         return name.to_string();
     }
     if let Some(name) = name.strip_prefix("module:") {

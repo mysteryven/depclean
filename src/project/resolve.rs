@@ -245,7 +245,7 @@ impl Resolver {
     /// The resolver ignores a `tsconfig.json` that extends one of a package that
     /// isn't installed.
     fn find_closest_alias(&self, specifier: &str, file: &str) -> Option<String> {
-        if specifier.starts_with(['.', '/']) {
+        if crate::path::is_path(specifier) {
             return None;
         }
         let dir = dirname(file);
@@ -349,7 +349,7 @@ impl Resolver {
     /// Finds the subpath that an import of a workspace uses.
     pub fn subpath(&self, specifier: &str, file: &str, imported: Option<&str>) -> Option<Subpath> {
         let specifier = clean(specifier);
-        if specifier.starts_with(['.', '/']) {
+        if crate::path::is_path(specifier) {
             return None;
         }
         let (scope, found) = self.find_subpath(specifier, file)?;
@@ -488,7 +488,7 @@ pub fn without_extension(path: &str) -> &str {
 
 /// Removes queries and loaders: `!a?b` is `a`.
 pub fn clean(specifier: &str) -> &str {
-    if specifier.starts_with(['/', ':']) {
+    if specifier.starts_with(':') || crate::path::is_absolute(specifier) {
         return specifier;
     }
     let specifier = specifier.trim_start_matches(['!', '-']);

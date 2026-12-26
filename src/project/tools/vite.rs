@@ -577,7 +577,7 @@ pub fn checker(name: &str, root: &str) -> Input {
         _ if name.contains("node_modules/.bin/") => {
             Input::new(Kind::Binary, commands::extract_binary(name))
         }
-        _ if name.starts_with(['.', '/']) => Input::module(name).within(root),
+        _ if crate::path::is_path(name) => Input::module(name).within(root),
         _ => Input::new(Kind::Binary, name),
     }
 }
@@ -630,7 +630,7 @@ pub fn aliases_of(name: &str, targets: &[&str], dir: &str) -> Vec<Input> {
     }
     let packages = targets
         .iter()
-        .filter(|target| !target.starts_with(['.', '/']));
+        .filter(|target| !crate::path::is_path(target));
     inputs.extend(packages.map(|name| Input::package(*name).optional(true)));
     inputs
 }

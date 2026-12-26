@@ -5,17 +5,33 @@ use std::path::Path;
 pub fn to_text(path: &Path) -> String {
     let path = path.to_string_lossy();
     if cfg!(windows) {
-        path.replace('\\', "/")
+        let path = path.replace('\\', "/");
+        // What `canonicalize` puts before them.
+        path.strip_prefix("//?/").map_or(path.clone(), String::from)
     } else {
         path.into_owned()
     }
 }
 
+/// Whether it starts at the top, as in `/a`, or `C:/a` on Windows.
+pub fn is_absolute(path: &str) -> bool {
+    let mut chars = path.chars();
+    match chars.next() {
+        Some('/') => true,
+        Some(drive) => drive.is_ascii_alphabetic() && chars.as_str().starts_with(":/"),
+        None => false,
+    }
+}
+
+/// Whether a specifier is a path, and not a name.
+pub fn is_path(specifier: &str) -> bool {
+    specifier.starts_with('.') || is_absolute(specifier)
+}
+
 /// Joins and removes `.` and `..`. An absolute `path` replaces `dir`.
 pub fn join(dir: &str, path: &str) -> String {
-    let is_absolute = Path::new(path).is_absolute();
+    let dir = if is_absolute(path) { "" } else { dir };
     let mut parts: Vec<&str> = Vec::new();
-    let dir = if is_absolute { "" } else { dir };
     for part in dir.split('/').chain(path.split('/')) {
         match part {
             "" | "." => {}
@@ -26,7 +42,7 @@ pub fn join(dir: &str, path: &str) -> String {
         }
     }
     let joined = parts.join("/");
-    if (is_absolute || dir.starts_with('/')) && !cfg!(windows) {
+    if path.starts_with('/') || dir.starts_with('/') {
         format!("/{joined}")
     } else {
         joined
@@ -103,5 +119,17 @@ mod tests {
         assert_eq!(join("a", "**/*.js"), "a/**/*.js");
         assert_eq!(join("", "../a"), "../a");
         assert_eq!(join("/a", "/b/"), "/b");
+        assert_eq!(join("C:/a", "../b"), "C:/b");
+        assert_eq!(join("C:/a", "D:/b"), "D:/b");
+    }
+
+    #[test]
+    fn knows_paths() {
+        for path in ["./a", "../a", "/a", "C:/a"] {
+            assert!(is_path(path), "{path}");
+        }
+        for name in ["a", "a/b", "@a/b", "a:b", "ab:/c", ""] {
+            assert!(!is_path(name), "{name}");
+        }
     }
 }

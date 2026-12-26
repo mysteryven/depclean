@@ -19,10 +19,10 @@ For example, nothing in this project uses `moment` any more:
 import React from "react";
 ```
 
-Run `depclean` in its directory:
+Run it in the directory of the project:
 
 ```console
-$ depclean
+$ npx depclean
 Unused dependencies (1)
   moment  package.json:7:6
 ```
@@ -33,7 +33,7 @@ In CI, add one line after installing your packages. The step fails if there are 
 
 ```yaml
 - run: npm ci
-- run: depclean
+- run: npx depclean
 ```
 
 On GitHub, the lines of unused dependencies are marked in the pull request.
@@ -43,10 +43,10 @@ Workspaces work too. A package counts as used if code imports it, or if a script
 ## Installation
 
 ```sh
-cargo install --locked --git https://github.com/mysteryven/depclean   # needs Rust 1.97
+npm install --save-dev depclean
 ```
 
-The `depclean` package on npm is still an early prototype without most of this.
+Or try it once with `npx depclean`. There are binaries for macOS, Linux and Windows, and nothing to compile.
 
 ## Keep a package
 
@@ -75,7 +75,7 @@ Coming from [depcheck] or [Knip]? Their configuration files and the main options
 - Optional peer dependencies of a package in use count as used, so some unused ones stay hidden.
 - Configuration in JavaScript is read, but never run.
 - In Vue, Svelte, Astro and MDX files, only the names of packages count.
-- This version is only tested on macOS, not on Linux or Windows.
+- The tests run on macOS, Linux and Windows, but only on macOS it was also tried with large projects.
 
 ## Compatibility
 
@@ -98,7 +98,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) to work on it.
 
 ## LICENSE
 
-[MIT](./LICENSE)
+[MIT](./LICENSE), with parts [from others](./THIRD-PARTY-LICENSES)
 
 [oxc]: https://github.com/oxc-project/oxc
 [depcheck]: https://github.com/depcheck/depcheck

@@ -164,7 +164,7 @@ impl Follower<'_, '_> {
         let base = match &pattern.base {
             Base::File => dir.to_string(),
             Base::Workspace(dir) => join(workspace, dir),
-            Base::Import(name) if name.starts_with(['.', '/']) => join(dir, name),
+            Base::Import(name) if crate::path::is_path(name) => join(dir, name),
             Base::Import(name) => {
                 let mut dirs = self.resolver.expand(name, dir).into_iter();
                 match dirs.find(|dir| dir != name && Path::new(dir).exists()) {

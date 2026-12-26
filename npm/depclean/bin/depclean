@@ -126,7 +126,7 @@ if (binPath) {
   }
   console.error(
     `The depclean CLI package doesn't ship with prebuilt binaries for your platform (${target}) yet. ` +
-      "You can create an issue at https://github.com/oxc-project/oxc/issues for support."
+      "You can create an issue at https://github.com/mysteryven/depclean/issues for support."
   );
   process.exitCode = 1;
 }

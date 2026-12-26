@@ -121,7 +121,7 @@ pub fn find_styles(semantic: &Semantic) -> Vec<(String, u32)> {
         for key in ["styleUrl", "styleUrls"] {
             let paths = property_values(options, key).into_iter();
             found.extend(paths.map(|path| {
-                let path = match path.starts_with(['.', '/']) {
+                let path = match crate::path::is_path(&path) {
                     true => path,
                     false => format!("./{path}"),
                 };
