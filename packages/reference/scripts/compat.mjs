@@ -4,10 +4,11 @@
 //   npm run compat                writes the files
 //   npm run compat -- --check     fails if they are out of date
 import { execFile } from 'node:child_process';
-import { cpSync, globSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { REASONS } from './knip/reasons.mjs';
 
 const scripts = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(scripts, '../../..');
@@ -44,6 +45,12 @@ async function knipCases() {
   const copy = path.join(temp, 'packages/knip');
   // Without `verbatimSymlinks` the links lead back to the original.
   cpSync(knip, copy, { recursive: true, verbatimSymlinks: true });
+  // Knip's repository has these installed, and some fixtures use their commands.
+  // Nothing runs Prettier, so its name is enough.
+  const installed = path.join(copy, 'node_modules');
+  cpSync(path.join(scripts, '../node_modules/typescript'), path.join(installed, 'typescript'), { recursive: true });
+  mkdirSync(path.join(installed, 'prettier'), { recursive: true });
+  writeFileSync(path.join(installed, 'prettier/package.json'), '{ "name": "prettier", "bin": "prettier.js" }');
   const runs = path.join(temp, 'runs');
   writeFileSync(runs, '');
   // A helper of the tests looks for TypeScript, which Knip's sources come without.
@@ -108,6 +115,22 @@ const table = (title, rows) =>
     ...rows.map(([name, cases]) => `| ${[name, ...cells(cases)].join(' | ')} |`),
   ].join('\n');
 
+const reasonFor = new Map(Object.values(REASONS).flatMap(({ icon, files }) => files.map((file) => [file, icon])));
+
+/** Failures by reason, with those that nobody looked at yet. */
+function reasons(cases) {
+  const failed = cases.filter((test) => test.status === 'failed');
+  const stale = [...reasonFor.keys()].filter((file) => !failed.some((test) => test.file === file));
+  if (stale.length) throw new Error(`These don't fail any more, so remove them from reasons.mjs: ${stale.join(', ')}`);
+  const lines = Object.values(REASONS).map(({ icon, text }) => {
+    const { length } = failed.filter((test) => reasonFor.get(test.file) === icon);
+    return `- ❌${icon} ${length}: ${text}`;
+  });
+  const { length } = failed.filter((test) => !reasonFor.has(test.file));
+  if (length) lines.push(`- ❌ ${length}: not looked at yet, or still to do`);
+  return lines.join('\n');
+}
+
 const ICONS = { passed: '✅', failed: '❌', outside: '🚫', internal: '➖', skipped: '➖' };
 const escape = (text) => text.replace(/\s+/g, ' ').replace(/[\\`*_[\]<>|~]/g, '\\$&');
 
@@ -116,7 +139,7 @@ function details(cases) {
     .map(([file, tests]) => {
       const [passed, failed] = cells(tests);
       const sorted = tests.toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-      const lines = sorted.map((test) => `- ${ICONS[test.status]} ${escape(test.name)}`);
+      const lines = sorted.map((test) => `- ${ICONS[test.status]}${(test.status === 'failed' && reasonFor.get(file)) || ''} ${escape(test.name)}`);
       const icon = failed ? '❌' : passed ? '✅' : count(tests, 'outside') ? '🚫' : '➖';
       return `<details><summary>${icon} ${file}: ${passed} of ${passed + failed}</summary>\n\n${lines.join('\n')}\n\n</details>`;
     })
@@ -141,7 +164,7 @@ The unmodified test cases of depcheck and Knip, run against the \`depclean\` bin
 ${summary}
 
 - ✅ passed
-- ❌ failed. For Knip this is mostly because the case needs something about a tool that depclean doesn't know yet.
+- ❌ failed. The reasons for Knip are below. Failures count towards the pass rate, whatever the reason.
 - 🚫 out of scope: depclean does what Knip does with its default configuration, or with \`--production\`. The case fails, and needs another option of Knip, such as \`--fix\`, \`--trace\` or \`--workspace\`, or its fixture has files in a language for components, such as Vue or Svelte. The lists are in \`packages/reference/scripts/knip/scope.mjs\`. It doesn't count towards the pass rate.
 - ➖ not applicable: the case is skipped upstream, or only tests Knip's own functions: it passes without starting depclean, or it replaces a method of a class in Knip's source. It doesn't count towards the pass rate.
 
@@ -150,6 +173,10 @@ ${summary}
 ${details(depcheck)}
 
 ## Knip
+
+Why cases fail:
+
+${reasons(knipTests)}
 
 ${table(
   'Group',
