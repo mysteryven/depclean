@@ -57,15 +57,30 @@ function generateNativePackage(target) {
   console.log(`Create manifest ${manifestPath}`);
   fs.writeFileSync(manifestPath, JSON.stringify(manifest));
 
+  copyLicenses(packageRoot);
+
   // Copy the binary
   const ext = platform === "win32" ? ".exe" : "";
 
   const depcleanBinSource = resolve(REPO_ROOT, `${DEPCLEAN_BIN_NAME}-${target}${ext}`);
   const depcleanBinTarget = resolve(packageRoot, `${DEPCLEAN_BIN_NAME}${ext}`);
 
-  console.log(`Copy linter binary ${depcleanBinSource}`);
+  console.log(`Copy binary ${depcleanBinSource}`);
   fs.copyFileSync(depcleanBinSource, depcleanBinTarget);
   fs.chmodSync(depcleanBinTarget, 0o755);
+}
+
+function copyLicenses(packageRoot) {
+  for (const name of ["LICENSE", "THIRD-PARTY-LICENSES"]) {
+    fs.copyFileSync(resolve(REPO_ROOT, name), resolve(packageRoot, name));
+  }
+}
+
+/** The one of the repository, with links that also work on npm. */
+function writeReadme() {
+  const readme = fs.readFileSync(resolve(REPO_ROOT, "README.md"), "utf-8");
+  const links = "](https://github.com/mysteryven/depclean/blob/main/";
+  fs.writeFileSync(resolve(DEPCLEAN_ROOT, "README.md"), readme.replaceAll("](./", links));
 }
 
 function writeManifest() {
@@ -105,3 +120,5 @@ for (const target of TARGETS) {
 }
 
 writeManifest();
+writeReadme();
+copyLicenses(DEPCLEAN_ROOT);

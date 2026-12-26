@@ -3,4 +3,7 @@
 /tests/**/*.yaml
 /npm/*
 !/npm/depclean
+/npm/depclean/README.md
+/npm/depclean/LICENSE
+/npm/depclean/THIRD-PARTY-LICENSES
 /depclean-*

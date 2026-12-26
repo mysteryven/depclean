@@ -34,6 +34,20 @@ jobs:
         run: |
           echo "Version change found! New version: ${{ steps.version.outputs.version }} (${{ steps.version.outputs.version_type }})"
 
+  test:
+    name: Test ${{ matrix.os }}
+    needs: check
+    if: needs.check.outputs.version_changed == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: taiki-e/checkout-action@v1
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test
+
   build:
     needs: check
     if: needs.check.outputs.version_changed == 'true'
@@ -101,6 +115,11 @@ jobs:
           esac;
           cross build --release --target=${{ matrix.target }} --bin depclean
 
+      - name: Try it
+        # The runners can't start the other ones.
+        if: contains(fromJSON('["win32-x64", "linux-x64-gnu", "linux-x64-musl", "darwin-arm64"]'), matrix.code-target)
+        run: scripts/try-binary.sh target/${{ matrix.target }}/release/depclean
+
       # The binaries are zipped to fix permission loss https://github.com/actions/upload-artifact#permission-loss
       - name: Archive Binaries
         if: runner.os == 'Windows'
@@ -128,48 +147,59 @@ jobs:
 
   publish:
     name: Publish
-    needs: build
+    needs: [test, build]
+    # Started by hand on another branch, this only tests and builds.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      contents: write # for softprops/action-gh-release@v1
+      contents: write # for the release
       id-token: write # for `npm publish --provenance`
-    outputs:
-      version: ${{ steps.run.outputs.VERSION }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # for changelog
 
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
 
-      - name: Unzip
-        uses: montudor/action-zip@v1
-        with:
-          args: unzip -qq *.zip -d .
-
-      - name: Untar
-        run: ls *.gz | xargs -i tar xf {}
+      - name: Unpack
+        run: |
+          for file in *.zip; do unzip -qq "$file"; done
+          for file in *.tar.gz; do tar xf "$file"; done
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20.16.0
+          node-version: 24
           registry-url: "https://registry.npmjs.org"
 
       - name: Generate npm packages
         run: |
           node npm/depclean/scripts/gen.mjs
-          cat npm/depclean/package.json
           for package in npm/depclean*; do cat $package/package.json ; echo ; done
 
       - name: Publish npm packages as latest
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        # The one that needs the others comes last, so that it always works. What is
+        # already there is left out, so this can run again after a failure.
         # NOTE: The trailing slash on $package/ changes it to publishing the directory
         run: |
-          for package in npm/depclean*
+          for package in npm/depclean-* npm/depclean
           do
-            npm publish $package/ --tag latest --provenance --access public
-            echo '----'
+            name=$(node -p "const { name, version } = require('./$package/package.json'); name + '@' + version")
+            if [ -n "$(npm view "$name" version 2>/dev/null)" ]; then
+              echo "$name is already there"
+            else
+              npm publish $package/ --tag latest --provenance --access public
+            fi
           done
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # The notes are the part for this version of the changelog.
+        run: |
+          version=$(node -p "require('./npm/depclean/package.json').version")
+          awk -v title="## $version" '$0 == title { found = 1; next } /^## / { found = 0 } found' CHANGELOG.md > notes.md
+          test -s notes.md
+          gh release view "v$version" > /dev/null 2>&1 ||
+            gh release create "v$version" --target "$GITHUB_SHA" --title "v$version" --notes-file notes.md
