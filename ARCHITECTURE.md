@@ -35,4 +35,4 @@ With an option of depcheck, such as `--json`, `lib.rs` only runs `check.rs`, and
 
 - `tests/unused.rs`: common kinds of projects with exactly the packages that are unused. **A wrong report needs a case here or in `tests/default.rs`, and so does a missed package.**
 - The other files in `tests/`, and unit tests next to the code
-- `packages/depclean`: depcheck's code and tests, and the scripts that run its and Knip's test cases against the binary. This isn't part of the product.
+- `packages/reference`: depcheck's code and tests, and the scripts that run its and Knip's test cases against the binary. This isn't part of the product.

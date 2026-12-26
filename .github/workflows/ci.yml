@@ -53,7 +53,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     defaults:
       run:
-        working-directory: packages/depclean
+        working-directory: packages/reference
     steps:
       - uses: taiki-e/checkout-action@v1
       - uses: actions/setup-node@v4
