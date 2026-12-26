@@ -390,7 +390,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                     let exported = match specifier {
                         ImportDeclarationSpecifier::ImportDefaultSpecifier(_) => "default",
                         ImportDeclarationSpecifier::ImportSpecifier(specifier)
-                            if self.limits.variant.is_some() =>
+                            if self.limits.find_module.is_some() =>
                         {
                             match &specifier.imported {
                                 ModuleExportName::IdentifierName(name) => name.name.as_str(),

@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 1048 | 132 | 309 | 626 | 88.8% |
+| [Knip](https://knip.dev) 6.58.0 | 1049 | 131 | 309 | 626 | 88.8% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs something about a tool that depclean doesn't know yet.
@@ -942,7 +942,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 
 | Group | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| cli | 28 | 45 | 150 | 1 | 38.3% |
+| cli | 29 | 44 | 150 | 1 | 39.7% |
 | compilers | 9 | 4 | 5 | 28 | 69.2% |
 | dependencies | 64 | 3 | 3 | 3 | 95.5% |
 | e2e | 0 | 10 | 19 | 0 | 0.0% |
@@ -976,12 +976,12 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ❌ Report one contextual configuration error for invalid-sync
 
 </details>
-<details><summary>❌ test/cli/cli-config.test.ts: 10 of 12</summary>
+<details><summary>❌ test/cli/cli-config.test.ts: 11 of 12</summary>
 
 - ➖ Configuration types accept explicit undefined with exactOptionalPropertyTypes
 - ❌ Report configuration that is not an object
 - ✅ Report configuration validation errors with locations and exit code 2
-- ❌ Resolve tsconfig from project root instead of parent directory when loading ts config
+- ✅ Resolve tsconfig from project root instead of parent directory when loading ts config
 - ✅ Support loading js async function for configuration
 - ✅ Support loading js object files for configuration
 - ✅ Support loading json files for configuration

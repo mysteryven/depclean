@@ -591,12 +591,21 @@ fn compilers_need_something_to_compile() {
 }
 
 #[test]
-fn configuration_can_import_with_aliases() {
-    let files = [
-        ("package.json", r#"{ "dependencies": { "a": "1", "b": "1" } }"#),
-        ("tsconfig.json", r##"{ "compilerOptions": { "paths": { "#config/*": ["./config/*"] } } }"##),
-        ("knip.ts", "import { ignored } from '#config/ignored'; export default { ignoreDependencies: ignored };"),
-        ("config/ignored.ts", "export const ignored = ['a'];"),
-    ];
-    assert_eq!(find_unused("config-aliases", &files), ["b"]);
+fn configuration_can_import() {
+    for source in ["./config/ignored", "#config/ignored"] {
+        let config = format!(
+            "import {{ ignored }} from '{source}'; export default {{ ignoreDependencies: ignored }};"
+        );
+        let paths = r##"{ "compilerOptions": { "paths": { "#config/*": ["./config/*"] } } }"##;
+        let files = [
+            (
+                "package.json",
+                r#"{ "dependencies": { "a": "1", "b": "1" } }"#,
+            ),
+            ("tsconfig.json", paths),
+            ("knip.ts", &config),
+            ("config/ignored.ts", "export const ignored = ['a'];"),
+        ];
+        assert_eq!(find_unused("config-imports", &files), ["b"], "{source}");
+    }
 }
