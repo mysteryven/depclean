@@ -4,18 +4,32 @@
   <a href="https://www.npmjs.com/package/depclean"><img src="https://img.shields.io/npm/dm/depclean" alt="npm downloads"></a>
 </p>
 
-Finds the dependencies that your JavaScript or TypeScript project doesn't use. Fast, and without configuration.
+Finds packages that are in your `package.json`, but that your JavaScript or TypeScript project doesn't use, so that you can remove them. Fast, and without configuration.
+
+For example, nothing in this project uses `moment` any more:
+
+```js
+// package.json
+"dependencies": {
+  "moment": "^2.30.1",
+  "react": "^19.0.0"
+}
+
+// index.js, the only file
+import React from "react";
+```
+
+Run `depclean` in its directory:
 
 ```console
 $ depclean
 Unused dependencies (1)
-  left-pad  package.json:12:5
-
-Unused devDependencies (1)
-  sinon     package.json:31:5
+  moment  package.json:7:6
 ```
 
-It exits with 1 if it finds any, so in CI it only takes one line after installing your packages:
+This says that `moment` is unused, and where it is: line 7 of `package.json`. Now you can run `npm uninstall moment`.
+
+In CI, add one line after installing your packages. The step fails if there are unused ones:
 
 ```yaml
 - run: npm ci
@@ -39,7 +53,7 @@ The `depclean` package on npm is still an early prototype without most of this.
 If a package is in use anyway, add it to `package.json`, and please [open an issue](https://github.com/mysteryven/depclean/issues):
 
 ```json
-{ "depclean": { "ignoreDependencies": ["left-pad"] } }
+{ "depclean": { "ignoreDependencies": ["moment"] } }
 ```
 
 ## More checks
