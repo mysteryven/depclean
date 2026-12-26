@@ -55,6 +55,14 @@ depclean --reporter json
 
 Coming from [depcheck] or [Knip]? Their configuration files and the main options work here as well.
 
+## Limits
+
+- It can be wrong. Look at the list before you remove something: it only reports, and never changes a file.
+- Optional peer dependencies of a package in use count as used, so some unused ones stay hidden.
+- Configuration in JavaScript is read, but never run.
+- In Vue, Svelte, Astro and MDX files, only the names of packages count.
+- This version is only tested on macOS, not on Linux or Windows.
+
 ## Compatibility
 
 <!-- compat -->
@@ -66,24 +74,13 @@ Coming from [depcheck] or [Knip]? Their configuration files and the main options
 
 [COMPATIBILITY.md](./COMPATIBILITY.md) lists every test case. For Knip, the goal is what it does by default and with `--production`. Out of scope are its other options, and languages such as Vue and Svelte, where only the names of packages count.
 
-## Development
-
-```sh
-# We use just: https://github.com/casey/just
-git submodule update --init   # Knip, for its tests and fixtures
-(cd packages/depclean && npm ci --ignore-scripts)   # depcheck and Knip, the references
-
-just build
-just test jest   # one of depcheck's suites against the binary
-just compat      # update COMPATIBILITY.md and the pass rates above
-just verify      # everything
-```
-
 ## Credits
 
 - [depcheck], which this started as a port of. Its test suite is in `packages/depclean`.
 - [Knip], which following the imports is a port of, and whose test cases this is checked against
 - [oxc], which parses the code
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) to work on it.
 
 ## LICENSE
 
