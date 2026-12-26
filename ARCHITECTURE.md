@@ -14,9 +14,9 @@ The second one is there against false reports: a tool that nothing here knows st
 | Step | Where |
 | --- | --- |
 | Read the options, the configuration and the workspaces | `project/mod.rs`, `config.rs`, `validate.rs` |
-| List the files, without those that Git ignores | `project/files.rs` (`list_files`) |
+| List the files, without those that Git ignores | `project/entries.rs` (`list_files`) |
 | Find what scripts and the configuration of tools use | `project/tools/`, `project/commands/` |
-| Follow the imports from the entries | `project/files.rs` (`Follower`), `imports.rs`, `resolve.rs` |
+| Follow the imports from the entries | `project/follow.rs` (`Follower`), `imports.rs`, `resolve.rs` |
 | Count the packages that used ones need, such as peer dependencies | `project/packages.rs` (`credit_implied`) |
 | Look for the names of the ones that are left | `project/uses.rs`, then `check.rs` and `mentions/` |
 | Report | `project/issues.rs`, `project/report.rs` |
