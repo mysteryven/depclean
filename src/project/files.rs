@@ -98,7 +98,7 @@ pub fn find_issues(
     let mut resolver = Resolver::new(scopes, &reader.extensions);
     let mut packages = Packages::new(workspaces, config.mode);
     for (index, workspace) in workspaces.iter().enumerate() {
-        packages.credit_compilers(index, &workspace.compilers);
+        packages.credit_compilers(index, &workspace.compilers, &files);
     }
     let is_ignored = Ignored::new(config, workspaces);
     let mut ignores = Ignores::new(config, workspaces, settings, &is_ignored);

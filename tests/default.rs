@@ -568,3 +568,24 @@ fn configuration_can_be_yaml() {
     let output = run_with("yaml", &files, &["--config", "knip.yaml"]);
     assert_eq!(output, Ok((String::new(), 0)));
 }
+
+#[test]
+fn compilers_need_something_to_compile() {
+    let manifest = r#"{
+        "scripts": { "build": "vite build && ng build" },
+        "dependencies": { "sass": "1", "ui": "1", "vite": "1", "@angular/cli": "1" }
+    }"#;
+    let code = |source| [("package.json", manifest), ("index.js", source)];
+    assert_eq!(find_unused("sass-code", &code("import 'ui';")), ["sass"]);
+    assert!(find_unused("sass-import", &code("import 'ui/index.scss';")).is_empty());
+    let with = |file, source| {
+        [
+            ("package.json", manifest),
+            ("index.js", "import 'ui';"),
+            (file, source),
+        ]
+    };
+    assert!(find_unused("sass-file", &with("src/a.scss", "a {}")).is_empty());
+    let config = r#"{ "inlineStyleLanguage": "scss" }"#;
+    assert!(find_unused("sass-config", &with("angular.json", config)).is_empty());
+}

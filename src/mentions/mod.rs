@@ -77,11 +77,14 @@ pub fn find_in_code(source: &str, deps: &[String]) -> Vec<String> {
     // Of `unplugin-icons`
     static ICONS: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r#"["']~icons/([\w-]+)/"#).unwrap());
-    // Tests compile components.
-    static LANGUAGE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r#"\blang=\\?["']([a-z]+)"#).unwrap());
+    // Tests compile components, and styles can come from other packages.
+    static LANGUAGE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"\blang=\\?["']([a-z]+)|\.(less|sass|scss|styl)["'?]"#).unwrap()
+    });
     let languages = LANGUAGE.captures_iter(source);
-    let compilers = languages.flat_map(|language| files::compilers_of(&language[1]));
+    let compilers = languages
+        .filter_map(|language| language.get(1).or(language.get(2)))
+        .flat_map(|language| files::compilers_of(language.as_str()));
     let engines = VIEW_ENGINE.captures_iter(source);
     let mut found: Vec<String> = engines.map(|engine| engine[1].to_string()).collect();
     let icons = ICONS.captures_iter(source);
@@ -162,6 +165,14 @@ pub fn find(path: &Path, kind: Kind, source: &str, index: &Index) -> Vec<String>
     }
     for name in files::compilers(path, source) {
         names.add_package(name);
+    }
+    if matches!(kind, Kind::Script | Kind::Data) {
+        // Such as `"style": "scss"` in `angular.json`, or the path of a style.
+        static LANGUAGE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r#"["'.](less|sass|scss|styl|stylus)["']"#).unwrap());
+        for language in LANGUAGE.captures_iter(source) {
+            files::compilers_of(&language[1]).for_each(|name| names.add_package(name));
+        }
     }
     names.found
 }

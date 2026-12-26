@@ -16,7 +16,7 @@ use super::{
     issues::Issue,
     lines::Position,
     manifest::locate,
-    path::{join, relative},
+    path::{extension, join, relative},
     resolve::package_of,
 };
 use crate::{
@@ -221,8 +221,14 @@ impl<'w> Packages<'w> {
     }
 
     /// Compilers are there for their files, so nothing has to import them.
-    pub fn credit_compilers(&mut self, workspace: usize, compilers: &Compilers) {
-        let names = compilers.packages.iter().map(ToString::to_string);
+    pub fn credit_compilers(&mut self, workspace: usize, compilers: &Compilers, files: &[String]) {
+        let compiles = |extensions: &[&str]| {
+            let mut files = files.iter();
+            files.any(|file| extensions.contains(&extension(file)))
+        };
+        let packages = compilers.packages.iter();
+        let packages = packages.filter(|(_, extensions)| compiles(extensions));
+        let names = packages.map(|(name, _)| name.to_string());
         self.listed[workspace].used.extend(names);
     }
 
