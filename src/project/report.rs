@@ -12,8 +12,14 @@ use super::{
     path::{join, relative},
 };
 
-/// `commands` remove the unused dependencies.
-pub fn to_text(report: &Report, config: &Config, commands: &[String]) -> String {
+/// `commands` remove the unused dependencies, and `scripts` are the ones that run
+/// code when they are installed.
+pub fn to_text(
+    report: &Report,
+    config: &Config,
+    commands: &[String],
+    scripts: &[String],
+) -> String {
     let mut parts = Vec::new();
     let config_file = config.file.as_ref();
     let config_file = config_file.map(|file| file.rsplit('/').next().unwrap_or(file));
@@ -26,6 +32,12 @@ pub fn to_text(report: &Report, config: &Config, commands: &[String]) -> String 
     }
     let has_unused = |issue: &Issue| matches!(issue.kind, "dependencies" | "devDependencies");
     if report.issues.iter().any(has_unused) {
+        if !scripts.is_empty() {
+            parts.push(format!(
+                "Warning: nothing uses these, but they run code whenever they are installed:\n  {}",
+                scripts.join("\n  ")
+            ));
+        }
         let start = match commands {
             [] => "Remove them, or".to_string(),
             commands => format!("Remove them:\n  {}\n\nOr", commands.join("\n  ")),

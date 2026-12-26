@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The report has the commands that remove the unused dependencies, for npm, pnpm, Yarn and Bun, also in workspaces.
+- It warns about unused dependencies that run code whenever they are installed, with a script such as `postinstall`.
 
 ## 0.1.0
 

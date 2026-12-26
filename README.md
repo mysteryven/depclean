@@ -43,6 +43,8 @@ On GitHub, the lines of unused dependencies are marked in the pull request.
 
 Workspaces work too. A package counts as used if code imports it, or if a script, a configuration file, a style or another package needs it.
 
+If an unused package runs code whenever it is installed, the report warns about it. Many malicious packages work like this. It is not a virus scanner, though: it doesn't know which packages are malicious.
+
 ## Installation
 
 ```sh
