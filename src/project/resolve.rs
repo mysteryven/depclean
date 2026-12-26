@@ -14,7 +14,7 @@ use super::{
     config::EXTENSIONS,
     gitignore::GitIgnore,
     path::{dirname, extension, is_declaration, is_in_node_modules, join, relative, to_text},
-    tsconfig::{self, SourceMap},
+    tsconfig::{self, targets_of, SourceMap},
 };
 use crate::package::{is_core_module, read_json};
 
@@ -234,16 +234,11 @@ impl Resolver {
     }
 
     fn follow(&self, aliases: &Aliases, specifier: &str, file: &str) -> Option<String> {
-        aliases.iter().find_map(|(alias, targets)| {
-            let rest = match alias.split_once('*') {
-                Some((prefix, _)) => specifier.strip_prefix(prefix)?,
-                None if alias == specifier => "",
-                None => return None,
-            };
-            // The resolver takes a plain `#` for the end of the path.
+        let mut targets = targets_of(aliases, specifier);
+        // The resolver takes a plain `#` for the end of the path.
+        targets.find_map(|(target, rest)| {
             let rest = rest.replace('#', "\0#");
-            let mut targets = targets.iter();
-            targets.find_map(|target| self.locate(&target.replacen('*', &rest, 1), file))
+            self.locate(&target.replacen('*', &rest, 1), file)
         })
     }
 

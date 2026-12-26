@@ -44,6 +44,7 @@ pub fn parse_variants(path: &Path, source: &str, place: Place) -> Vec<Value> {
                 count: &count,
                 place,
             }),
+            find_module: Some(place.find_module),
             ..Limits::new(&loaded)
         };
         let value = parse_config_at(path, source, limits);
@@ -58,7 +59,7 @@ pub struct Place<'p> {
     /// The directory that it runs in.
     pub cwd: &'p str,
     /// Finds the file for an import of another package of the project.
-    pub find_module: &'p dyn Fn(&str) -> Option<PathBuf>,
+    pub find_module: FindModule<'p>,
     /// What the tool calls an exported function with.
     pub argument: Option<&'p str>,
 }
@@ -69,7 +70,11 @@ struct Limits<'l> {
     files: usize,
     loaded: &'l Loaded,
     variant: Option<Variant<'l>>,
+    find_module: Option<FindModule<'l>>,
 }
+
+/// Finds the file for an import that isn't a path.
+type FindModule<'f> = &'f dyn Fn(&str) -> Option<PathBuf>;
 
 /// What is known about the files of one evaluation.
 struct Loaded {
@@ -107,6 +112,7 @@ impl<'l> Limits<'l> {
             files: MAX_DEPTH_OF_FILES,
             loaded,
             variant: None,
+            find_module: None,
         }
     }
 
@@ -192,6 +198,16 @@ pub fn parse_module(path: &Path, source: &str) -> Option<Value> {
     parse_module_at(path, source, Limits::new(&Loaded::default()))
 }
 
+/// Like that, with imports that aren't paths.
+pub fn parse_module_with(path: &Path, source: &str, find_module: FindModule) -> Option<Value> {
+    let loaded = Loaded::default();
+    let limits = Limits {
+        find_module: Some(find_module),
+        ..Limits::new(&loaded)
+    };
+    parse_module_at(path, source, limits)
+}
+
 fn parse_module_at(path: &Path, source: &str, limits: Limits) -> Option<Value> {
     parse_export(path, source, "default", limits)
 }
@@ -219,6 +235,7 @@ pub fn evaluate(
     let loaded = Loaded::default();
     let limits = Limits {
         variant: Some(variant),
+        find_module: Some(place.find_module),
         ..Limits::new(&loaded)
     };
     Evaluator::new(program, path, limits).evaluate(expression, MAX_DEPTH)
@@ -373,7 +390,7 @@ impl<'p, 'a> Evaluator<'p, 'a> {
                     let exported = match specifier {
                         ImportDeclarationSpecifier::ImportDefaultSpecifier(_) => "default",
                         ImportDeclarationSpecifier::ImportSpecifier(specifier)
-                            if self.limits.variant.is_some() =>
+                            if self.limits.find_module.is_some() =>
                         {
                             match &specifier.imported {
                                 ModuleExportName::IdentifierName(name) => name.name.as_str(),
@@ -984,9 +1001,8 @@ impl<'p, 'a> Evaluator<'p, 'a> {
     }
 
     fn look_for_file(&self, source: &str) -> Option<PathBuf> {
-        let find_module = self.limits.variant.map(|variant| variant.place.find_module);
         if !source.starts_with('.') {
-            return find_module?(source);
+            return self.limits.find_module?(source);
         }
         let path = self.path.parent()?.join(source);
         resolve_module(&path).or_else(|| {

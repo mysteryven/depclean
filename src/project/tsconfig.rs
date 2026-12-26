@@ -205,6 +205,21 @@ pub fn resolve_paths(paths: &Map<String, Value>, base: &str) -> Vec<(String, Vec
     paths.collect()
 }
 
+/// The targets of the aliases that match, and what their `*` stands for.
+pub fn targets_of<'a>(
+    paths: &'a [(String, Vec<String>)],
+    specifier: &'a str,
+) -> impl Iterator<Item = (&'a str, &'a str)> {
+    paths.iter().flat_map(move |(alias, targets)| {
+        let rest = match alias.split_once('*') {
+            Some((prefix, _)) => specifier.strip_prefix(prefix),
+            None => (alias == specifier).then_some(""),
+        };
+        let targets = targets.iter();
+        targets.filter_map(move |target| Some((target.as_str(), rest?)))
+    })
+}
+
 fn strings(value: Option<&Value>) -> Option<Vec<String>> {
     value?;
     Some(

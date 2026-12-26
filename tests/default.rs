@@ -589,3 +589,23 @@ fn compilers_need_something_to_compile() {
     let config = r#"{ "inlineStyleLanguage": "scss" }"#;
     assert!(find_unused("sass-config", &with("angular.json", config)).is_empty());
 }
+
+#[test]
+fn configuration_can_import() {
+    for source in ["./config/ignored", "#config/ignored"] {
+        let config = format!(
+            "import {{ ignored }} from '{source}'; export default {{ ignoreDependencies: ignored }};"
+        );
+        let paths = r##"{ "compilerOptions": { "paths": { "#config/*": ["./config/*"] } } }"##;
+        let files = [
+            (
+                "package.json",
+                r#"{ "dependencies": { "a": "1", "b": "1" } }"#,
+            ),
+            ("tsconfig.json", paths),
+            ("knip.ts", &config),
+            ("config/ignored.ts", "export const ignored = ['a'];"),
+        ];
+        assert_eq!(find_unused("config-imports", &files), ["b"], "{source}");
+    }
+}
