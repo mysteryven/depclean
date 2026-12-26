@@ -9,7 +9,27 @@ use std::{
 
 use serde_json::Value;
 
-use crate::lockfile::Locked;
+use crate::{lockfile::Locked, mentions::languages_of};
+
+/// These work with any compiler of styles, which is only of use if there is something
+/// to compile.
+const BUNDLERS: &[&str] = &["@angular-devkit/build-angular", "@angular/build", "vite"];
+
+/// The peer dependencies that using a package uses too.
+pub fn peers_of(package: &str, manifest: &Value) -> Vec<String> {
+    let mut names = keys(manifest, "peerDependencies");
+    if BUNDLERS.contains(&package) {
+        names.retain(|name| languages_of(name).next().is_none());
+    }
+    names
+}
+
+/// Those, and the optional dependencies.
+pub fn implied_by(package: &str, manifest: &Value) -> Vec<String> {
+    let mut names = peers_of(package, manifest);
+    names.extend(keys(manifest, "optionalDependencies"));
+    names
+}
 
 /// The package a specifier belongs to: `a/b` is `a`, and `@a/b/c` is `@a/b`.
 /// Relative paths give `.` or `..`.

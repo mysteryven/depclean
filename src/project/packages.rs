@@ -22,14 +22,15 @@ use super::{
 use crate::{
     lockfile::Locked,
     mentions::companions_of,
-    package::{keys, read_json},
+    package::{implied_by, keys, peers_of, read_json},
 };
 
 /// What an installed package says about itself.
 struct Installed {
     binaries: Vec<String>,
     peers: Vec<String>,
-    optional: Vec<String>,
+    /// What using it uses too.
+    implied: Vec<String>,
     has_types: bool,
 }
 
@@ -63,8 +64,8 @@ fn find_installed(name: &str, dir: &str, cache: &Cache) -> Option<Arc<Installed>
                             .collect()
                     }
                 },
-                peers: keys(&manifest, "peerDependencies"),
-                optional: keys(&manifest, "optionalDependencies"),
+                peers: peers_of(name, &manifest),
+                implied: implied_by(name, &manifest),
                 has_types: has("types") || has("typings"),
             })
         });
@@ -357,11 +358,11 @@ impl<'w> Packages<'w> {
         while let Some((workspace, name)) = used.pop() {
             let dir = &self.listed[workspace].workspace.dir;
             let mut implied = match find_installed(&name, dir, &self.cache) {
-                Some(installed) => [&installed.peers[..], &installed.optional].concat(),
-                None => self.locked.get(&name).map_or(Vec::new(), |manifest| {
-                    let sections = ["peerDependencies", "optionalDependencies"];
-                    sections.map(|section| keys(manifest, section)).concat()
-                }),
+                Some(installed) => installed.implied.clone(),
+                None => self
+                    .locked
+                    .get(&name)
+                    .map_or(Vec::new(), |manifest| implied_by(&name, manifest)),
             };
             if !knows_companions(&name, dir) {
                 implied.extend(companions_of(&name).iter().map(ToString::to_string));
