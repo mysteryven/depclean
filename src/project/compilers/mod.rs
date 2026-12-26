@@ -118,8 +118,8 @@ const FROM_PLUGINS: &[(&str, Rule)] = &[
 pub struct Compilers {
     /// By extension.
     found: Vec<(String, Compiler)>,
-    /// The packages that turned one on, which is what they are there for.
-    pub packages: Vec<&'static str>,
+    /// The packages that turned one on, with the extensions they are there for.
+    pub packages: Vec<(&'static str, &'static [&'static str])>,
 }
 
 impl Compilers {
@@ -155,6 +155,8 @@ impl Compilers {
                     compilers.add(extension, rule.compiler);
                 }
             }
+            let packages = packages.into_iter();
+            let packages = packages.map(|name| (name, rule.extensions));
             compilers.packages.extend(packages);
         }
         for (plugin, rule) in FROM_PLUGINS {

@@ -149,6 +149,14 @@ const LANGUAGES: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// The languages that a package compiles.
+pub fn languages_of(package: &str) -> impl Iterator<Item = &'static str> + '_ {
+    let found = LANGUAGES
+        .iter()
+        .filter(move |(_, packages)| packages.contains(&package));
+    found.map(|(language, _)| *language)
+}
+
 /// The packages that compile a language.
 pub fn compilers_of(language: &str) -> impl Iterator<Item = &'static str> {
     let found = LANGUAGES.iter().find(|(name, _)| *name == language);

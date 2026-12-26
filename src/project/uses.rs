@@ -20,7 +20,7 @@ use super::{
 use crate::{
     check::{build_ignorer, Checker, Reads},
     lockfile,
-    mentions::Kind,
+    mentions::{languages_of, Kind},
     options::Options,
     package::{self, keys, read_json},
 };
@@ -125,7 +125,7 @@ impl Names {
         ];
         let manifests = workspaces.iter().map(|workspace| &workspace.manifest);
         let names = manifests.flat_map(|manifest| kinds.map(|kind| keys(manifest, kind)));
-        let names: BTreeSet<String> = names.flatten().map(|name| to_text(&name)).collect();
+        let names: BTreeSet<String> = names.flatten().flat_map(|name| to_texts(&name)).collect();
         let names: Vec<String> = names.into_iter().collect();
         let finder = AhoCorasick::new(&names).map_err(|error| error.to_string())?;
         Ok(Self { names, finder })
@@ -142,12 +142,14 @@ impl Names {
 }
 
 /// What to look for: `@types/a` is there for `a`, and `~icons/a/…` comes from
-/// `@iconify-json/a`.
-fn to_text(name: &str) -> String {
+/// `@iconify-json/a`. Compilers are there for their languages.
+fn to_texts(name: &str) -> Vec<String> {
     if let Some(icons) = name.strip_prefix("@iconify-json") {
-        return icons.to_string();
+        return vec![icons.to_string()];
     }
-    typed_by(name).unwrap_or_else(|| name.to_string())
+    let mut texts = vec![typed_by(name).unwrap_or_else(|| name.to_string())];
+    texts.extend(languages_of(name).map(String::from));
+    texts
 }
 
 /// What is known about files that were read before.
@@ -184,7 +186,7 @@ pub fn find(
         return Ok(());
     }
     // Most code doesn't name any of them, so it doesn't have to be parsed.
-    let texts: BTreeSet<String> = unused.iter().map(|name| to_text(name)).collect();
+    let texts: BTreeSet<String> = unused.iter().flat_map(|name| to_texts(name)).collect();
     let text: Vec<String> = texts.iter().map(|text| regex::escape(text)).collect();
     let text = Regex::new(&text.join("|")).map_err(|error| error.to_string())?;
     let is_wanted = |index: &usize| texts.contains(&seen.names.names[*index]);
