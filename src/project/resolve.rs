@@ -4,7 +4,7 @@ use std::{
     borrow::Cow,
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::RwLock,
+    sync::{Arc, Mutex, RwLock},
 };
 
 use oxc_resolver::{ResolveOptions, Resolver as OxcResolver, TsconfigDiscovery};
@@ -14,7 +14,7 @@ use super::{
     config::EXTENSIONS,
     gitignore::GitIgnore,
     path::{dirname, extension, is_declaration, is_in_node_modules, join, relative, to_text},
-    tsconfig::SourceMap,
+    tsconfig::{self, SourceMap},
 };
 use crate::package::{is_core_module, read_json};
 
@@ -26,7 +26,7 @@ pub struct Scope {
     pub aliases: HashMap<String, String>,
     pub exports: Value,
     pub imports: Value,
-    pub paths: Vec<(String, Vec<String>)>,
+    pub paths: Aliases,
     pub root_dirs: Vec<String>,
     pub source_maps: Vec<SourceMap>,
 }
@@ -82,7 +82,11 @@ pub struct Resolver {
     /// The extensions of files that have a compiler.
     compiled: Vec<String>,
     pub git: GitIgnore,
+    /// The aliases in the closest `tsconfig.json` of directories.
+    aliases: Mutex<HashMap<String, Arc<Aliases>>>,
 }
+
+type Aliases = Vec<(String, Vec<String>)>;
 
 impl Resolver {
     pub fn new(mut scopes: Vec<Scope>, compiled: &[&str]) -> Self {
@@ -110,6 +114,7 @@ impl Resolver {
             scopes,
             compiled: texts(compiled),
             git: GitIgnore::default(),
+            aliases: Mutex::default(),
         }
     }
 
@@ -138,6 +143,7 @@ impl Resolver {
         let found = self
             .locate(specifier, file)
             .or_else(|| self.find_alias(specifier, file))
+            .or_else(|| self.find_closest_alias(specifier, file))
             .or_else(|| self.find_in_root_dirs(specifier, file))
             .map(|path| match self.is_compiled(&path) {
                 true => path,
@@ -224,17 +230,40 @@ impl Resolver {
     fn find_alias(&self, specifier: &str, file: &str) -> Option<String> {
         let scopes = self.scopes.iter();
         let mut scopes = scopes.filter(|scope| relative(&scope.dir, file).is_some());
-        scopes.find_map(|scope| {
-            scope.paths.iter().find_map(|(alias, targets)| {
-                let rest = match alias.split_once('*') {
-                    Some((prefix, _)) => specifier.strip_prefix(prefix)?,
-                    None if alias == specifier => "",
-                    None => return None,
-                };
-                let mut targets = targets.iter();
-                targets.find_map(|target| self.locate(&target.replacen('*', rest, 1), file))
-            })
+        scopes.find_map(|scope| self.follow(&scope.paths, specifier, file))
+    }
+
+    fn follow(&self, aliases: &Aliases, specifier: &str, file: &str) -> Option<String> {
+        aliases.iter().find_map(|(alias, targets)| {
+            let rest = match alias.split_once('*') {
+                Some((prefix, _)) => specifier.strip_prefix(prefix)?,
+                None if alias == specifier => "",
+                None => return None,
+            };
+            let mut targets = targets.iter();
+            targets.find_map(|target| self.locate(&target.replacen('*', rest, 1), file))
         })
+    }
+
+    /// The resolver ignores a `tsconfig.json` that extends one of a package that
+    /// isn't installed.
+    fn find_closest_alias(&self, specifier: &str, file: &str) -> Option<String> {
+        if specifier.starts_with(['.', '/']) {
+            return None;
+        }
+        let dir = dirname(file);
+        let known = self.aliases.lock().unwrap().get(dir).cloned();
+        let aliases = known.unwrap_or_else(|| {
+            let mut dirs = Path::new(dir).ancestors().map(to_text);
+            let dirs = dirs.by_ref().take_while(|dir| self.scope(dir).is_some());
+            let mut configs = dirs.filter(|dir| Path::new(&join(dir, "tsconfig.json")).is_file());
+            let config = configs.next().and_then(|dir| tsconfig::read(&dir));
+            let aliases = Arc::new(config.map_or(Vec::new(), |config| config.paths));
+            let mut known = self.aliases.lock().unwrap();
+            known.insert(dir.to_string(), aliases.clone());
+            aliases
+        });
+        self.follow(&aliases, specifier, file)
     }
 
     /// Generated types can be in a directory that TypeScript merges with the code.

@@ -734,7 +734,10 @@ impl<'p, 'a> Evaluator<'p, 'a> {
             };
             match change.kind {
                 ChangeKind::Assign(new) => {
-                    if let Some(new) = self.evaluate(new, depth) {
+                    // What becomes something else than an object isn't understood.
+                    let new = self.evaluate(new, depth);
+                    let new = new.filter(|new| new.is_object() || !target.is_object());
+                    if let Some(new) = new {
                         *target = new;
                     }
                 }

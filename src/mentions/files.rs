@@ -130,16 +130,25 @@ pub fn tool(path: &Path) -> String {
     tool.strip_suffix("rc").unwrap_or(tool).to_string()
 }
 
+const LANGUAGES: &[(&str, &[&str])] = &[
+    ("less", &["less"]),
+    ("pug", &["pug"]),
+    ("sass", &["sass", "sass-embedded", "node-sass"]),
+    ("scss", &["sass", "sass-embedded", "node-sass"]),
+    ("styl", &["stylus"]),
+    ("stylus", &["stylus"]),
+];
+
+/// The packages that compile a language.
+pub fn compilers_of(language: &str) -> impl Iterator<Item = &'static str> {
+    let found = LANGUAGES.iter().find(|(name, _)| *name == language);
+    found
+        .into_iter()
+        .flat_map(|(_, packages)| packages.iter().copied())
+}
+
 /// The packages that compile a file, though nothing names them.
 pub fn compilers(path: &Path, source: &str) -> Vec<&'static str> {
-    const LANGUAGES: &[(&str, &[&str])] = &[
-        ("less", &["less"]),
-        ("pug", &["pug"]),
-        ("sass", &["sass", "sass-embedded", "node-sass"]),
-        ("scss", &["sass", "sass-embedded", "node-sass"]),
-        ("styl", &["stylus"]),
-        ("stylus", &["stylus"]),
-    ];
     // Tools such as webpack load it for `webpack.config.babel.js`.
     if path.to_string_lossy().ends_with(".babel.js") {
         return vec!["@babel/register", "babel-register"];
