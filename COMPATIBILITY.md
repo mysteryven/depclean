@@ -7,7 +7,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | Test cases of | passed | failed | out of scope | not applicable | pass rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [depcheck](https://github.com/depcheck/depcheck) 1.4.7 | 841 | 0 | 0 | 0 | 100.0% |
-| [Knip](https://knip.dev) 6.58.0 | 1049 | 131 | 309 | 626 | 88.8% |
+| [Knip](https://knip.dev) 6.58.0 | 1051 | 129 | 309 | 626 | 89.0% |
 
 - ✅ passed
 - ❌ failed. For Knip this is mostly because the case needs something about a tool that depclean doesn't know yet.
@@ -957,7 +957,7 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 | language | 10 | 0 | 2 | 0 | 100.0% |
 | namespaces | 15 | 0 | 0 | 0 | 100.0% |
 | other | 13 | 0 | 3 | 8 | 100.0% |
-| plugin-config | 19 | 8 | 4 | 44 | 70.3% |
+| plugin-config | 21 | 6 | 4 | 44 | 77.7% |
 | plugins | 585 | 55 | 55 | 44 | 91.4% |
 | re-exports | 28 | 0 | 0 | 18 | 100.0% |
 | resolution | 45 | 2 | 11 | 3 | 95.7% |
@@ -2652,10 +2652,10 @@ The unmodified test cases of depcheck and Knip, run against the `depclean` binar
 - ➖ Read git hooks without adding them as entry files
 
 </details>
-<details><summary>❌ test/plugin-config/cross-workspace-inputs.test.ts: 0 of 2</summary>
+<details><summary>✅ test/plugin-config/cross-workspace-inputs.test.ts: 2 of 2</summary>
 
-- ❌ Assign binaries, dependencies and configuration files to the correct workspace
-- ❌ Assign binaries, dependencies and configuration files to the correct workspace (production)
+- ✅ Assign binaries, dependencies and configuration files to the correct workspace
+- ✅ Assign binaries, dependencies and configuration files to the correct workspace (production)
 
 </details>
 <details><summary>❌ test/plugin-config/load-error-only.test.ts: 0 of 2</summary>
