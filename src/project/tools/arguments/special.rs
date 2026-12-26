@@ -385,17 +385,18 @@ const TYPESCRIPT: Program = Program {
         ("force", &["f"]),
         ("watch", &["w"]),
     ],
-    others: |args, context| {
-        let projects = args.all("project").map(tsconfig);
-        let projects =
-            projects.map(|path| Input::config("typescript", path).at(context.known_dir()));
-        let built = args.positionals.iter().filter(|_| args.has("build"));
-        let built = built
-            .map(|path| Input::config("typescript", tsconfig(path)).at(Some(context.dir.clone())));
-        projects.chain(built).collect()
-    },
+    others: |args, context| tsconfigs("typescript", args, context),
     ..PROGRAM
 };
+
+/// The files that `--project` and `--build` name.
+fn tsconfigs(tool: &'static str, args: &Args, context: &Context) -> Vec<Input> {
+    let projects = args.all("project").map(tsconfig);
+    let projects = projects.map(|path| Input::config(tool, path).at(context.known_dir()));
+    let built = args.positionals.iter().filter(|_| args.has("build"));
+    let built = built.map(|path| Input::config(tool, tsconfig(path)).at(Some(context.dir.clone())));
+    projects.chain(built).collect()
+}
 
 /// A tool that only has `--config` when there is no `--root`.
 const fn in_root(others: fn(&Args, &Context) -> Vec<Input>) -> Program {
@@ -408,7 +409,12 @@ const fn in_root(others: fn(&Args, &Context) -> Vec<Input>) -> Program {
 
 pub fn find(binary: &str) -> Option<Program> {
     Some(match binary {
-        "tsc" | "tsgo" | "tsrs" => TYPESCRIPT,
+        "tsc" | "tsgo" => TYPESCRIPT,
+        "tsrs" => Program {
+            tool: "tsrs",
+            others: |args, context| tsconfigs("tsrs", args, context),
+            ..TYPESCRIPT
+        },
         "tsdown" => TSDOWN,
         "playwright" => PLAYWRIGHT,
         "babel-node" => BABEL_NODE,

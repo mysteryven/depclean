@@ -240,8 +240,10 @@ impl Resolver {
                 None if alias == specifier => "",
                 None => return None,
             };
+            // The resolver takes a plain `#` for the end of the path.
+            let rest = rest.replace('#', "\0#");
             let mut targets = targets.iter();
-            targets.find_map(|target| self.locate(&target.replacen('*', rest, 1), file))
+            targets.find_map(|target| self.locate(&target.replacen('*', &rest, 1), file))
         })
     }
 

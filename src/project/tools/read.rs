@@ -137,7 +137,7 @@ pub fn read(tool: &str, file: &ConfigFile) -> Option<Vec<Input>> {
         "tsdown" => file.read_code_or_value(bundlers::tsdown_code, bundlers::tsup),
         "tsup" => file.read_code_or_value(bundlers::tsup_code, bundlers::tsup),
         "typedoc" => file.read_value(programs::typedoc),
-        "typescript" => file.read_value(typescript::resolve),
+        "tsrs" | "typescript" => file.read_value(typescript::resolve),
         "typescript-content-mapper" => file.read_value(typescript::content_mapper),
         "unbuild" => file.read_value(bundlers::unbuild),
         "varlock" if !file.is_manifest() => varlock::env_file(&file.source(), file),

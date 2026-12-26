@@ -56,7 +56,7 @@ pub mod testing;
 mod typescript;
 mod varlock;
 pub mod vite;
-mod web;
+pub mod web;
 
 pub use run::{run, Found};
 
@@ -370,10 +370,22 @@ impl<'p> Project<'p> {
 
     /// The values that a configuration file can have, for a tool in `dir`.
     fn values_in(&self, path: &str, source: &str, dir: &str) -> Vec<Value> {
+        self.values_with(path, source, dir, None)
+    }
+
+    /// The same, for a tool that calls an exported function with `argument`.
+    fn values_with(
+        &self,
+        path: &str,
+        source: &str,
+        dir: &str,
+        argument: Option<&str>,
+    ) -> Vec<Value> {
         let find_module = |specifier: &str| self.find_module(specifier);
         let place = Place {
             cwd: dir,
             find_module: &find_module,
+            argument,
         };
         value::parse_variants(Path::new(path), source, place)
     }
@@ -513,6 +525,7 @@ impl ConfigFile<'_> {
         let place = Place {
             cwd: self.project.dir,
             find_module: &find_module,
+            argument: None,
         };
         value::evaluate(program, Path::new(self.path), place, expression)
     }
@@ -539,7 +552,10 @@ impl ConfigFile<'_> {
     }
 
     fn read_value_of(&self, source: &str, find: InValue) -> Vec<Input> {
-        let mut values = self.project.values_in(self.path, source, self.project.dir);
+        // The name of the configuration to use.
+        let argument = (self.key == "mikro-orm").then_some("default");
+        let project = self.project;
+        let mut values = project.values_with(self.path, source, project.dir, argument);
         if values.is_empty() {
             // The files that a tool finds by itself don't depend on its value.
             values.push(Value::Null);

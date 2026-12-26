@@ -98,7 +98,7 @@ impl Kind {
                 (is_shared || package == "eslint").then_some(Self::EslintConfig)
             }
             "css" | "pcss" | "postcss" | "less" | "scss" | "sass" | "styl" => Some(Self::Style),
-            "astro" | "gjs" | "gts" | "html" | "marko" | "mdx" | "svelte" | "vue" => {
+            "astro" | "gjs" | "gts" | "html" | "marko" | "mdx" | "svelte" | "tsrx" | "vue" => {
                 Some(Self::Markup)
             }
             // Native modules of React Native are only linked.
@@ -137,6 +137,16 @@ const LANGUAGES: &[(&str, &[&str])] = &[
     ("scss", &["sass", "sass-embedded", "node-sass"]),
     ("styl", &["stylus"]),
     ("stylus", &["stylus"]),
+    (
+        "tsrx",
+        &[
+            "@tsrx/preact",
+            "@tsrx/react",
+            "@tsrx/ripple",
+            "@tsrx/solid",
+            "@tsrx/vue",
+        ],
+    ),
 ];
 
 /// The packages that compile a language.

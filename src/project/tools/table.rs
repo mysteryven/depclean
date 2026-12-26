@@ -1420,9 +1420,14 @@ pub const TOOLS: &[Tool] = &[
         "typescript",
         "@typescript/native",
         "@typescript/native-preview",
-        // Reads the same configuration.
-        "tsrs",
     ],
+        config: &["tsconfig.json"],
+        ..TOOL
+    },
+    // Reads the same configuration.
+    Tool {
+        name: "tsrs",
+        packages: &["tsrs"],
         config: &["tsconfig.json"],
         ..TOOL
     },
