@@ -55,6 +55,30 @@ pub fn find_dependencies(config: &Value, is_production: bool) -> Vec<Input> {
     {
         inputs.push(added("@babel/runtime").optional(true));
     }
+    // See https://babeljs.io/docs/babel-preset-env#usebuiltins, and `corejs` of the
+    // other. These add imports to the code.
+    let options = |key: &'static str, kind: &'static str, wanted: &'static str| {
+        let items = config.get(key).and_then(Value::as_array);
+        let items = items.into_iter().flatten().filter(move |item| {
+            let name = item.get(0).and_then(Value::as_str);
+            name.is_some_and(|name| resolve_name(name, kind) == wanted)
+        });
+        items.filter_map(|item| item.get(1))
+    };
+    for options in options("presets", "preset", "@babel/preset-env") {
+        if options.get("useBuiltIns").is_some_and(Value::is_string) {
+            inputs.push(added("core-js").optional(true));
+        }
+    }
+    for options in options("plugins", "plugin", "@babel/plugin-transform-runtime") {
+        let version = options.get("corejs");
+        let version = version.map(|value| value.get("version").unwrap_or(value));
+        let version = version.map(|value| value.to_string().trim_matches('"').to_string());
+        if let Some(version) = version.filter(|version| matches!(version.as_str(), "2" | "3")) {
+            let name = format!("@babel/runtime-corejs{version}");
+            inputs.push(added(&name).optional(true));
+        }
+    }
     let items = config.get("plugins").and_then(Value::as_array);
     if items.into_iter().flatten().any(imports_decorators) {
         inputs.push(added(DECORATORS));

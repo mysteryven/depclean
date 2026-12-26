@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 use crate::{
     mentions::{self, Kind},
     options::Options,
-    package::{is_core_module, keys, read_json, Packages},
+    package::{implied_by, is_core_module, keys, read_json, Packages},
     parsers::{describe_io_error, parse_file, Context, Parser},
     scan::Detectors,
     special::{self, Special},
@@ -270,8 +270,11 @@ impl<'a> Checker<'a> {
         // Using a package also uses the peer and optional dependencies it has.
         let implied: Vec<String> = found
             .iter()
-            .filter_map(|name| self.packages.find(name, root))
-            .flat_map(|package| {
+            .filter_map(|name| Some((name, self.packages.find(name, root)?)))
+            .flat_map(|(name, package)| {
+                if self.reads.is_some() {
+                    return implied_by(name, &package.manifest);
+                }
                 let mut names = keys(&package.manifest, "peerDependencies");
                 names.extend(keys(&package.manifest, "optionalDependencies"));
                 names
