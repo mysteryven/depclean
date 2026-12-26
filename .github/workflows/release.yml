@@ -44,9 +44,11 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: taiki-e/checkout-action@v1
+      - uses: actions/checkout@v4
+        with:
+          submodules: true # Knip's fixtures
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test
+      - run: cargo test --no-fail-fast
 
   build:
     needs: check
