@@ -6,14 +6,9 @@
 
 Finds packages in your `package.json` that your JavaScript or TypeScript project doesn't use. Fast, and without configuration.
 
-```console
-$ npx depclean
-Unused dependencies (1)
-  moment  package.json:7:6
-
-Remove them:
-  npm uninstall moment
-```
+<p align="center">
+  <img src="./assets/example.svg" width="640" alt="npx depclean prints: Unused dependencies (1), moment, package.json:7:6. Remove them: npm uninstall moment.">
+</p>
 
 Here nothing uses `moment`, which is in line 7 of `package.json`.
 
