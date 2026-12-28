@@ -71,6 +71,16 @@ If an unused package runs code whenever it is installed, there is a warning, bec
 - In Vue, Svelte, Astro and MDX files, only the names of packages count.
 - The tests run on macOS, Linux and Windows, but only on macOS it was also tried with large projects.
 
+## Performance
+
+| Project | depclean | Knip | depcheck |
+| --- | ---: | ---: | ---: |
+| [express](https://github.com/expressjs/express) | 0.03 s | 0.44 s | 0.96 s |
+| [three.js](https://github.com/mrdoob/three.js) | 0.32 s | 1.18 s | 15.72 s |
+| [vscode](https://github.com/microsoft/vscode) | 0.91 s | 2.38 s | 34.96 s |
+
+The time to look for unused dependencies on an Apple M1 Pro, without installed packages. `npm run bench` in `packages/reference` measures it.
+
 ## Compatibility
 
 <!-- compat -->
