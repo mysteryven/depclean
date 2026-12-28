@@ -174,7 +174,14 @@ fn marks_lines_on_github() {
     let dir = create("github", &[("app, 1/package.json", manifest)]);
     let root = fs::canonicalize(&dir).unwrap();
     let app = root.join("app, 1").to_string_lossy().into_owned();
-    let output = depclean::run_on_github(&[app], root.to_str()).unwrap();
+    let output = depclean::run_in(
+        &[app],
+        depclean::Place {
+            repository: root.to_str(),
+            has_colors: false,
+        },
+    )
+    .unwrap();
     fs::remove_dir_all(&dir).unwrap();
     let last = output.report.lines().last().unwrap();
     assert_eq!(
@@ -703,4 +710,29 @@ fn has_one_version() {
     let changelog = include_str!("../CHANGELOG.md");
     let mut lines = changelog.lines();
     assert!(lines.any(|line| line == format!("## {version}")));
+}
+
+#[test]
+fn colors_only_change_the_looks() {
+    let manifest = r#"{ "dependencies": { "a": "1", "longer": "1" } }"#;
+    let dir = create("colors", &[("package.json", manifest)]);
+    let dir_name = dir.to_string_lossy().into_owned();
+    let run = |args: &[&str], has_colors| {
+        let args: Vec<String> = args.iter().map(ToString::to_string).collect();
+        let place = depclean::Place {
+            has_colors,
+            ..depclean::Place::default()
+        };
+        depclean::run_in(&args, place).unwrap().report
+    };
+    let colored = run(&[&dir_name], true);
+    let plain = run(&[&dir_name], false);
+    let json = run(&[&dir_name, "--reporter", "json"], true);
+    fs::remove_dir_all(&dir).unwrap();
+    assert!(colored.contains("\u{1b}[31ma\u{1b}[0m       \u{1b}[2mpackage.json:1:22\u{1b}[0m"));
+    let mut parts = colored.split("\u{1b}[");
+    let first = parts.next().unwrap().to_string();
+    let rest = parts.map(|part| part.split_once('m').unwrap().1);
+    assert_eq!(first + &rest.collect::<String>(), plain);
+    assert!(!json.contains('\u{1b}'));
 }

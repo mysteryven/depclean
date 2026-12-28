@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde_json::{json, Map, Value};
 
 use super::{
+    color::Colors,
     config::Config,
     files::Report,
     issues::{Issue, Settings, KINDS},
@@ -19,7 +20,12 @@ pub fn to_text(
     config: &Config,
     commands: &[String],
     scripts: &[String],
+    colors: Colors,
 ) -> String {
+    let codes = |lines: &[String]| {
+        let lines = lines.iter().map(|line| format!("  {}", colors.code(line)));
+        lines.collect::<Vec<_>>().join("\n")
+    };
     let mut parts = Vec::new();
     let config_file = config.file.as_ref();
     let config_file = config_file.map(|file| file.rsplit('/').next().unwrap_or(file));
@@ -27,39 +33,42 @@ pub fn to_text(
         let issues = report.issues.iter().filter(|issue| issue.kind == kind);
         let lines = to_lines(kind, issues);
         if !lines.is_empty() {
-            parts.push(format!("{title} ({})\n{}", lines.len(), align(&lines)));
+            let title = colors.title(&format!("{title} ({})", lines.len()));
+            parts.push(format!("{title}\n{}", align(&lines, colors)));
         }
     }
     let has_unused = |issue: &Issue| matches!(issue.kind, "dependencies" | "devDependencies");
     if report.issues.iter().any(has_unused) {
         if !scripts.is_empty() {
             parts.push(format!(
-                "Warning: nothing uses these, but they run code whenever they are installed:\n  {}",
+                "{} nothing uses these, but they run code whenever they are installed:\n  {}",
+                colors.warning("Warning:"),
                 scripts.join("\n  ")
             ));
         }
         let start = match commands {
             [] => "Remove them, or".to_string(),
-            commands => format!("Remove them:\n  {}\n\nOr", commands.join("\n  ")),
+            commands => format!("Remove them:\n{}\n\nOr", codes(commands)),
         };
         parts.push(match config_file {
             Some(file) => format!("{start} keep one with \"ignoreDependencies\" in {file}"),
             None => format!(
-                "{start} keep one with this in package.json:\n  \
-                 \"depclean\": {{ \"ignoreDependencies\": [\"name\"] }}"
+                "{start} keep one with this in package.json:\n  {}",
+                colors.code("\"depclean\": { \"ignoreDependencies\": [\"name\"] }")
             ),
         });
         if !report.is_installed {
-            parts.push(
-                "Note: the packages aren't installed, so some of these can be in use. Install \
-                 them first for a better result."
-                    .to_string(),
-            );
+            parts.push(format!(
+                "{} the packages aren't installed, so some of these can be in use. Install \
+                 them first for a better result.",
+                colors.warning("Note:")
+            ));
         }
     }
     if let Some(file) = config_file.filter(|_| !config.is_readable) {
         parts.push(format!(
-            "Note: {file} was left out, because its settings aren't constant."
+            "{} {file} was left out, because its settings aren't constant.",
+            colors.warning("Note:")
         ));
     }
     parts.join("\n\n")
@@ -196,12 +205,16 @@ fn place_of(Issue { file, position, .. }: &Issue) -> String {
 }
 
 /// Puts the places in a column.
-fn align(lines: &[(String, String)]) -> String {
+fn align(lines: &[(String, String)], colors: Colors) -> String {
     let widths = lines.iter().map(|(name, _)| name.chars().count());
     let width = widths.filter(|width| *width <= 40).max().unwrap_or(0);
     let lines = lines.iter().map(|(name, place)| {
-        let line = format!("  {name:width$}  {place}");
-        line.trim_end().to_string()
+        if place.is_empty() {
+            return format!("  {}", colors.name(name));
+        }
+        // Codes for colors would count as characters.
+        let space = " ".repeat(width.saturating_sub(name.chars().count()));
+        format!("  {}{space}  {}", colors.name(name), colors.place(place))
     });
     lines.collect::<Vec<_>>().join("\n")
 }
