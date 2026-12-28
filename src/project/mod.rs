@@ -13,16 +13,18 @@ use std::{collections::BTreeMap, fs, path::Path};
 use serde_json::{json, Value};
 
 use self::{
+    color::Colors,
     config::{Mode, Workspace},
     files::Report,
     issues::{Settings, DEPENDENCIES, EXPORTS},
 };
 
-use crate::{package::read_json, path, Output};
+use crate::{package::read_json, path, Output, Place};
 
 mod args;
 mod calls;
 mod catalog;
+mod color;
 mod commands;
 mod comments;
 mod compilers;
@@ -105,9 +107,8 @@ struct Options {
     has_tag_hints: bool,
 }
 
-/// Returns what to print, and the exit code. `repository` is there if GitHub is to
-/// show the issues.
-pub fn run(args: &[String], repository: Option<&str>) -> Result<Output, String> {
+/// Returns what to print, and the exit code.
+pub fn run(args: &[String], place: Place) -> Result<Output, String> {
     let mut options = Options {
         dir: ".".to_string(),
         has_exit_code: true,
@@ -204,8 +205,14 @@ pub fn run(args: &[String], repository: Option<&str>) -> Result<Output, String> 
                 false => remove::find_commands(&root, &options.dir, &workspaces, &report.issues),
             };
             let scripts = remove::find_scripts(&root, &report.issues);
-            let mut text = report::to_text(&report, &config, &commands, &scripts);
-            if let Some(repository) = repository {
+            let mut text = report::to_text(
+                &report,
+                &config,
+                &commands,
+                &scripts,
+                Colors(place.has_colors),
+            );
+            if let Some(repository) = place.repository {
                 let repository = path::join("", &path::to_text(Path::new(repository)));
                 text += &report::to_annotations(&report, &settings, &root, &repository);
             }

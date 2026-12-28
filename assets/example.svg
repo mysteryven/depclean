@@ -5,11 +5,11 @@
   <circle cx="62" cy="21" r="6" fill="#28c840"/>
   <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="15" fill="#e6edf3" xml:space="preserve">
     <text x="24" y="66"><tspan fill="#8b949e">$ </tspan><tspan font-weight="bold">npx depclean</tspan></text>
-    <text x="24" y="88">Unused dependencies (1)</text>
-    <text x="24" y="110">  moment  package.json:7:6</text>
+    <text x="24" y="88" font-weight="bold">Unused dependencies (1)</text>
+    <text x="24" y="110">  <tspan fill="#ff7b72">moment</tspan>  <tspan fill="#8b949e">package.json:7:6</tspan></text>
     <text x="24" y="154">Remove them:</text>
-    <text x="24" y="176">  npm uninstall moment</text>
+    <text x="24" y="176" fill="#39c5cf">  npm uninstall moment</text>
     <text x="24" y="220">Or keep one with this in package.json:</text>
-    <text x="24" y="242">  "depclean": { "ignoreDependencies": ["name"] }</text>
+    <text x="24" y="242" fill="#39c5cf">  "depclean": { "ignoreDependencies": ["name"] }</text>
   </g>
 </svg>
