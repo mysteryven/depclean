@@ -136,7 +136,7 @@ pub fn scan(
 pub fn scan_text(source: &str) -> Vec<String> {
     static SPECIFIER: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-            r#"(?m)^\s*(?:import|export)\b[^'"`;()]*?\bfrom\s*['"]([^'"\n]+)['"]|^\s*import\s*['"]([^'"\n]+)['"]|\b(?:require|require\.resolve|import)\(\s*['"`]([^'"`$\n]+)['"`]\s*[,)]"#,
+            r#"(?m)^\s*(?:import|export)(?-u:\b)[^'"`;()]*?(?-u:\b)from\s*['"]([^'"\n]+)['"]|^\s*import\s*['"]([^'"\n]+)['"]|(?-u:\b)(?:require|require\.resolve|import)\(\s*['"`]([^'"`$\n]+)['"`]\s*[,)]"#,
         )
         .unwrap()
     });
