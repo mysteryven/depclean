@@ -80,7 +80,9 @@ function copyLicenses(packageRoot) {
 function writeReadme() {
   const readme = fs.readFileSync(resolve(REPO_ROOT, "README.md"), "utf-8");
   const links = "](https://github.com/mysteryven/depclean/blob/main/";
-  fs.writeFileSync(resolve(DEPCLEAN_ROOT, "README.md"), readme.replaceAll("](./", links));
+  const images = 'src="https://raw.githubusercontent.com/mysteryven/depclean/main/';
+  const text = readme.replaceAll("](./", links).replaceAll('src="./', images);
+  fs.writeFileSync(resolve(DEPCLEAN_ROOT, "README.md"), text);
 }
 
 function writeManifest() {
