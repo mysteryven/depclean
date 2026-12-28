@@ -70,8 +70,9 @@ const DESCRIPTIVE: &[&str] = &[
 /// Finds packages that strings in any code name. Names without a `-`, `/` or
 /// `.` may be ordinary words, so those only count with the path of a file.
 pub fn find_in_code(source: &str, deps: &[String]) -> Vec<String> {
+    // `\b` for Unicode is slow in text outside of ASCII, so these are for ASCII.
     static VIEW_ENGINE: LazyLock<Regex> = LazyLock::new(|| {
-        let pattern = r#"(?:\bsetViewEngine\(|["']view engine["'],)\s*["']([\w-]+)["']"#;
+        let pattern = r#"(?:(?-u:\b)setViewEngine\(|["']view engine["'],)\s*["']([\w-]+)["']"#;
         Regex::new(pattern).unwrap()
     });
     // Of `unplugin-icons`
@@ -79,7 +80,7 @@ pub fn find_in_code(source: &str, deps: &[String]) -> Vec<String> {
         LazyLock::new(|| Regex::new(r#"["']~icons/([\w-]+)/"#).unwrap());
     // Tests compile components, and styles can come from other packages.
     static LANGUAGE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"\blang=\\?["']([a-z]+)|\.(less|sass|scss|styl)["'?]"#).unwrap()
+        Regex::new(r#"(?-u:\b)lang=\\?["']([a-z]+)|\.(less|sass|scss|styl)["'?]"#).unwrap()
     });
     let languages = LANGUAGE.captures_iter(source);
     let compilers = languages

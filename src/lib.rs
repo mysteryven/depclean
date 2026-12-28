@@ -64,17 +64,25 @@ impl From<String> for Output {
     }
 }
 
+/// Where the report is shown.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Place<'p> {
+    /// The directory of the repository in a workflow of GitHub, which shows issues
+    /// next to the code.
+    pub repository: Option<&'p str>,
+    pub has_colors: bool,
+}
+
 /// A message, and the exit code.
 type Failure = (String, u8);
 
 /// Runs the command line interface.
 pub fn run(args: &[String]) -> Result<Output, Failure> {
-    run_on_github(args, None)
+    run_in(args, Place::default())
 }
 
-/// The same in a workflow of GitHub, which shows issues next to the code.
-/// `repository` is its directory.
-pub fn run_on_github(args: &[String], repository: Option<&str>) -> Result<Output, Failure> {
+/// The same with what the place can show.
+pub fn run_in(args: &[String], place: Place) -> Result<Output, Failure> {
     let has = |names: [&str; 2]| args.iter().any(|arg| names.contains(&arg.as_str()));
     if has(["-h", "--help"]) {
         return Ok(Output::from(HELP.to_string()));
@@ -84,7 +92,7 @@ pub fn run_on_github(args: &[String], repository: Option<&str>) -> Result<Output
     }
     match options::is_for_depcheck(args) {
         Ok(true) => run_as_depcheck(args).map_err(|error| (error, DEPCHECK_FAILURE)),
-        Ok(false) => project::run(args, repository).map_err(|error| (error, FAILURE)),
+        Ok(false) => project::run(args, place).map_err(|error| (error, FAILURE)),
         Err(error) => Err((error, FAILURE)),
     }
 }

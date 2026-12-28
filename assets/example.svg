@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="270" viewBox="0 0 640 270" role="img" aria-label="npx depclean finds that moment is unused">
+  <rect x="0.5" y="0.5" width="639" height="269" rx="10" fill="#0d1117" stroke="#30363d"/>
+  <circle cx="22" cy="21" r="6" fill="#ff5f57"/>
+  <circle cx="42" cy="21" r="6" fill="#febc2e"/>
+  <circle cx="62" cy="21" r="6" fill="#28c840"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="15" fill="#e6edf3" xml:space="preserve">
+    <text x="24" y="66"><tspan fill="#8b949e">$ </tspan><tspan font-weight="bold">npx depclean</tspan></text>
+    <text x="24" y="88" font-weight="bold">Unused dependencies (1)</text>
+    <text x="24" y="110">  <tspan fill="#ff7b72">moment</tspan>  <tspan fill="#8b949e">package.json:7:6</tspan></text>
+    <text x="24" y="154">Remove them:</text>
+    <text x="24" y="176" fill="#39c5cf">  npm uninstall moment</text>
+    <text x="24" y="220">Or keep one with this in package.json:</text>
+    <text x="24" y="242" fill="#39c5cf">  "depclean": { "ignoreDependencies": ["name"] }</text>
+  </g>
+</svg>
