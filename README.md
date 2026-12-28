@@ -40,16 +40,25 @@ npx depclean          # or: npx depclean ./app
 { "depclean": { "ignoreDependencies": ["moment"] } }
 ```
 
-**To check more**, there are a few options:
+### Options
 
-| Option | |
-| --- | --- |
-| `--include unlisted` | Packages that are imported, but not in `package.json` |
-| `--include files` | Files that nothing imports |
-| `--include exports` | Exports that nothing imports |
-| `--include all` | Everything |
-| `--production` | Leave out tests and tools |
-| `--reporter json` | JSON, for scripts |
+Choose what to look for with `--include`:
+
+```sh
+npx depclean --include unlisted   # packages that are imported, but not in package.json
+npx depclean --include files      # files that nothing imports
+npx depclean --include exports    # exports that nothing imports
+npx depclean --include all        # everything, also unused dependencies
+```
+
+The first three replace the search for unused dependencies. To have both, name both: `--include dependencies,files`.
+
+Two more:
+
+```sh
+npx depclean --production         # leave out tests and tools
+npx depclean --reporter json      # print JSON, for scripts
+```
 
 Coming from [depcheck] or [Knip]? Their configuration files and main options work here too.
 
