@@ -155,7 +155,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # for the release
-      id-token: write # for `npm publish --provenance`
+      id-token: write # npm trusts this workflow, there is no token
     steps:
       - uses: actions/checkout@v4
 
@@ -168,10 +168,11 @@ jobs:
           for file in *.zip; do unzip -qq "$file"; done
           for file in *.tar.gz; do tar xf "$file"; done
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false # never use caches in releases
 
       - name: Generate npm packages
         run: |
@@ -179,8 +180,7 @@ jobs:
           for package in npm/depclean*; do cat $package/package.json ; echo ; done
 
       - name: Publish npm packages as latest
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        # Each package on npm has this file as its trusted publisher.
         # The one that needs the others comes last, so that it always works. What is
         # already there is left out, so this can run again after a failure.
         # NOTE: The trailing slash on $package/ changes it to publishing the directory
@@ -191,7 +191,7 @@ jobs:
             if [ -n "$(npm view "$name" version 2>/dev/null)" ]; then
               echo "$name is already there"
             else
-              npm publish $package/ --tag latest --provenance --access public
+              npm publish $package/ --tag latest --access public
             fi
           done
 
