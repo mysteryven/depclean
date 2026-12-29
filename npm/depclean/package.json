@@ -1,6 +1,6 @@
 {
   "name": "depclean",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Finds unused dependencies of JavaScript and TypeScript projects. Fast, and without configuration.",
   "keywords": [
     "unused",

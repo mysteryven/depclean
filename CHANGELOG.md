@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+
+- The report has colors in terminals. `NO_COLOR` and `FORCE_COLOR` work.
+- It is faster for projects with large files that have characters outside of ASCII: three.js takes 0.3 s instead of 1.4 s.
+- The README says that `--include files`, `exports` and `unlisted` replace the search for unused dependencies. To have both, use `--include dependencies,files`.
+
 ## 0.1.1
 
 - The report has the commands that remove the unused dependencies, for npm, pnpm, Yarn and Bun, also in workspaces.
